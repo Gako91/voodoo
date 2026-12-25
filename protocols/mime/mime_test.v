@@ -54,3 +54,34 @@ fn test_broken_html_never_fails() {
 		html_to_text(source)
 	}
 }
+
+fn test_parameters() {
+	assert parameter({
+		'NAME*0*': "UTF-8''%C3%A9t"
+		'name*1*': '%C3%A9'
+		'name*2':  '.pdf'
+	}, 'name') == 'été.pdf'
+	assert parameter({
+		'name': '=?UTF-8?Q?=C3=A9t=C3=A9?='
+	}, 'name') == 'été'
+	assert filename('Content-Type: application/pdf; name="b.pdf"\r\nContent-Disposition: attachment; filename="a; \\"1\\".pdf"\r\n') == 'a; "1".pdf'
+	assert filename('Content-Type: text/plain') == ''
+}
+
+fn test_stream_decoder() {
+	for size in [1, 2, 3, 5, 100] {
+		for encoding, sample in {
+			'BASE64':           ['Qm9u\r\nam91cg==', 'Bonjour']
+			'quoted-printable': ['=C3=A9t=C3=A9=\r\n long\r\n', 'été long\r\n']
+			'8bit':             ['brut=41', 'brut=41']
+		} {
+			mut d := new_stream_decoder(encoding)
+			mut out := []u8{}
+			for i := 0; i < sample[0].len; i += size {
+				out << d.write(sample[0]#[i..i + size])
+			}
+			out << d.finish()
+			assert out.bytestr() == sample[1], '${encoding} par ${size}'
+		}
+	}
+}

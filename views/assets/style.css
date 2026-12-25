@@ -200,7 +200,8 @@ kbd { padding: 2px 7px; border: 1px solid var(--line); border-radius: 5px; backg
 .recipients + .body { margin-top: 20px; }
 .attachments { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); }
 .attachments ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
-.attachments li { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.attachments li { max-width: 100%; }
+.attachments .btn { max-width: 100%; height: auto; min-height: 36px; text-align: left; overflow-wrap: anywhere; }
 fieldset { display: grid; gap: 12px; max-width: 640px; min-width: 0; margin: 4px 0 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; }
 legend { padding: 0 6px; font-weight: 650; }
 @media (prefers-reduced-motion: reduce) { .busy .icon { animation: none; } }

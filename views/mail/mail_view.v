@@ -24,7 +24,7 @@ pub fn render_mail_view(state app.AppState) string {
 	} else {
 		'<div class="body">${markup.esc(email.body_text)}</div>'
 	}
-	return out + body + render_attachments(email.attachments) + '</article>'
+	return out + body + render_attachments(state, email) + '</article>'
 }
 
 fn render_recipients(label string, list []domain.EmailAddress) string {
@@ -35,16 +35,20 @@ fn render_recipients(label string, list []domain.EmailAddress) string {
 	return '<p class="recipients"><span>${label}</span>${markup.esc(names.join(', '))}</p>'
 }
 
-fn render_attachments(list []domain.Attachment) string {
-	if list.len == 0 {
+fn render_attachments(state app.AppState, email domain.Email) string {
+	if email.attachments.len == 0 {
 		return ''
 	}
 	mut out := '<section class="attachments"><h2>Pièces jointes</h2><ul>'
-	for a in list {
-		out += '<li>${markup.icon('attach')}<span>${markup.esc(a.filename)}</span><span class="muted">${size_label(a.size_bytes)}</span></li>'
+	for i, a in email.attachments {
+		name := markup.esc(a.filename)
+		busy := state.is_downloading(email.id, a.id)
+		disabled := if busy { ' disabled' } else { '' }
+		label := if busy { 'Téléchargement…' } else { size_label(a.size_bytes) }
+		icon := if busy { 'attach' } else { 'download' }
+		out += '<li><button class="btn" id="download_${i}" data-event="download_${i}" title="Télécharger ${name}"${disabled}>${markup.icon(icon)}<span>${name}</span><span class="muted">${label}</span></button></li>'
 	}
-	return out +
-		'</ul><p class="muted">Leur téléchargement n\'est pas encore disponible dans Voodoo.</p></section>'
+	return out + '</ul></section>'
 }
 
 fn size_label(bytes i64) string {

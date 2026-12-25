@@ -47,12 +47,12 @@ fn walk(part netimap.BodyStructure, section string, mut content Content) {
 		return
 	}
 	kind := part.mime_type()
-	filename := mime.decode_header(parameter(part, 'name'))
+	filename := mime.parameter(part.params, 'name')
 	if filename == '' && kind in ['text/plain', 'text/html'] {
 		text := TextPart{
 			section:  if section == '' { '1' } else { section }
 			encoding: part.encoding
-			charset:  parameter(part, 'charset')
+			charset:  mime.parameter(part.params, 'charset')
 			is_html:  kind == 'text/html'
 			size:     part.size
 		}
@@ -80,11 +80,18 @@ fn walk(part netimap.BodyStructure, section string, mut content Content) {
 	}
 }
 
-fn parameter(part netimap.BodyStructure, name string) string {
-	for key, value in part.params {
-		if key.to_lower() == name {
-			return value
-		}
+// find_part retrouve la partie désignée par `section`, par exemple « 2.1 ».
+fn find_part(structure netimap.BodyStructure, section string) ?netimap.BodyStructure {
+	if section == '' {
+		return if structure.parts.len == 0 { structure } else { none }
 	}
-	return ''
+	mut part := structure
+	for step in section.split('.') {
+		index := step.int() - 1
+		if index < 0 || index >= part.parts.len {
+			return none
+		}
+		part = part.parts[index]
+	}
+	return part
 }

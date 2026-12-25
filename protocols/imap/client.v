@@ -8,6 +8,7 @@ import domain
 
 const network_timeout = 30 * time.second
 // Au-delà, le texte est tronqué : un e-mail lisible est bien plus court.
+const chunk_bytes = 512 * 1024
 const max_text_bytes = 256 * 1024
 
 // ImapClient lit une boîte sans jamais la modifier : les dossiers sont ouverts
@@ -226,6 +227,64 @@ fn (mut c ImapClient) fetch_emails(folder domain.Folder, uids []u32) ![]domain.E
 		email.body_text = texts[email.uid]
 	}
 	return emails
+}
+
+// fetch_attachment lit un fichier joint par morceaux, remis décodés à `sink`,
+// et renvoie son nom.
+pub fn (mut c ImapClient) fetch_attachment(folder domain.Folder, uid u32, attachment domain.Attachment, sink fn ([]u8) !) !string {
+	box := c.session.examine_mailbox(folder.remote_path)!
+	if box.uid_validity != folder.uid_validity {
+		return error('le dossier a changé sur le serveur, actualisez-le')
+	}
+	set := netimap.seq_set([uid])
+	mut part := netimap.BodyStructure{}
+	mut found := false
+	for m in c.session.uid_fetch(set, '(UID BODYSTRUCTURE)')! {
+		if structure := m.structure {
+			if m.uid == uid {
+				part = find_part(structure, attachment.id) or { break }
+				found = true
+			}
+		}
+	}
+	if !found {
+		return error("ce message n'est plus sur le serveur")
+	}
+	section := if attachment.id == '' { '1' } else { attachment.id }
+	mut name := attachment.filename
+	if name == part.mime_type() {
+		// Le nom n'est parfois donné que par Content-Disposition.
+		headers := if attachment.id == '' { 'HEADER' } else { '${section}.MIME' }
+		name = mime.filename(c.fetch_section(set, uid, headers, '')!)
+		if name == '' {
+			name = if part.mime_type() == 'message/rfc822' { 'message.eml' } else { 'piece-jointe' }
+		}
+	}
+	mut decoder := mime.new_stream_decoder(part.encoding)
+	mut offset := u64(0)
+	for {
+		chunk := c.fetch_section(set, uid, section, '<${offset}.${chunk_bytes}>')!
+		sink(decoder.write(chunk))!
+		offset += u64(chunk.len)
+		// La taille annoncée est parfois fausse : seul un morceau vide prouve la fin.
+		if chunk.len == 0 || (chunk.len < chunk_bytes && offset >= part.size) {
+			break
+		}
+	}
+	if offset == 0 && part.size > 0 {
+		return error("le serveur n'a pas envoyé le fichier")
+	}
+	sink(decoder.finish())!
+	return name
+}
+
+fn (mut c ImapClient) fetch_section(set netimap.SeqSet, uid u32, section string, span string) !string {
+	for m in c.session.uid_fetch(set, '(UID BODY.PEEK[${section}]${span})')! {
+		if m.uid == uid && m.sections.len > 0 {
+			return m.body()
+		}
+	}
+	return error("ce message n'est plus sur le serveur")
 }
 
 fn fill_envelope(mut email domain.Email, e netimap.Envelope) {

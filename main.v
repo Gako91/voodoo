@@ -12,6 +12,7 @@ import app
 import domain
 import security
 import services
+import storage
 import views
 
 const window_width = 1240
@@ -102,7 +103,7 @@ fn (mut ui VoodooUI) save_account(password string) {
 	}
 	ui.mu.lock()
 	mut failure := ''
-	ui.app.save_account(account) or { failure = err.msg() }
+	ui.app.save_account(account) or { failure = reason(err) }
 	ui.mu.unlock()
 	if failure != '' {
 		if is_new {
@@ -115,7 +116,7 @@ fn (mut ui VoodooUI) save_account(password string) {
 fn (mut ui VoodooUI) delete_account(id string) {
 	ui.mu.lock()
 	mut failure := ''
-	ui.app.remove_account(id) or { failure = err.msg() }
+	ui.app.remove_account(id) or { failure = reason(err) }
 	ui.mu.unlock()
 	if failure != '' {
 		ui.set_error('Compte non supprimé : ${failure}')
@@ -124,6 +125,13 @@ fn (mut ui VoodooUI) delete_account(id string) {
 	ui.credentials.delete(security.account_key(id)) or {
 		ui.set_error('Compte supprimé, mais son mot de passe reste au trousseau : ${err}')
 	}
+}
+
+// reason décrit une erreur. Certaines erreurs réseau de V ont un texte vide,
+// qu'il ne faut surtout pas prendre pour une réussite.
+fn reason(err IError) string {
+	message := err.msg().trim_space()
+	return if message == '' { 'connexion interrompue' } else { message }
 }
 
 // send_pending_mail envoie le message en attente, sans bloquer l'interface.
@@ -136,7 +144,7 @@ fn (mut ui VoodooUI) send_pending_mail() {
 	ui.mu.unlock()
 
 	mut failure := ''
-	services.send_draft(job.account, job.draft, ui.credentials) or { failure = err.msg() }
+	services.send_draft(job.account, job.draft, ui.credentials) or { failure = reason(err) }
 
 	ui.mu.lock()
 	ui.app.finish_send(failure)
@@ -159,13 +167,33 @@ fn (mut ui VoodooUI) sync_mail() ! {
 	mut errors := []string{}
 	for request in requests {
 		snapshots << services.receive_mail(request, ui.credentials) or {
-			errors << '${request.account.email_address} : ${err}'
+			errors << '${request.account.email_address} : ${reason(err)}'
 			continue
 		}
 	}
 
 	ui.mu.lock()
 	ui.app.finish_sync(snapshots, errors)
+	ui.mu.unlock()
+}
+
+// download_next télécharge la pièce jointe en tête de file.
+fn (mut ui VoodooUI) download_next() {
+	ui.mu.lock()
+	request := ui.app.take_download() or {
+		ui.mu.unlock()
+		return
+	}
+	ui.mu.unlock()
+
+	mut failure := ''
+	path := services.download_attachment(request, ui.credentials, storage.downloads_dir()) or {
+		failure = reason(err)
+		''
+	}
+
+	ui.mu.lock()
+	ui.app.finish_download(path, failure)
 	ui.mu.unlock()
 }
 
@@ -212,9 +240,14 @@ fn run_window(mut ui VoodooUI) ! {
 		return ''
 	})
 
+	router.register('mail.download', fn [mut ui] (_ ipc.Message) !string {
+		ui.download_next()
+		return ''
+	})
+
 	// Vulpi refuse tout par défaut : seules ces commandes sont ouvertes.
 	mut perms := capabilities.new_permission_set()
-	for command in ['ui.event', 'mail.send', 'mail.sync'] {
+	for command in ['ui.event', 'mail.send', 'mail.sync', 'mail.download'] {
 		perms.grant(capabilities.Capability{
 			window:  window_name
 			command: command

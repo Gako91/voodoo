@@ -1,5 +1,15 @@
 module domain
 
+// AttachmentRequest désigne un fichier joint à télécharger.
+pub struct AttachmentRequest {
+pub:
+	account    Account
+	folder     Folder
+	email_id   string
+	uid        u32
+	attachment Attachment
+}
+
 // MessageFlags est l'état d'un message sur le serveur.
 pub struct MessageFlags {
 pub:

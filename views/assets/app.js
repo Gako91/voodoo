@@ -6,7 +6,7 @@ const confirmBox = document.getElementById('confirm');
 const running = new Set();
 let lastCall = 0;
 let toastTimer = 0;
-let syncing = false;
+const tasks = new Set();
 
 // Événements sans action de l'utilisateur : ils ne doivent pas le déranger.
 const background = new Set(['refresh', 'auto_sync']);
@@ -65,7 +65,8 @@ function display(html, current, quiet) {
     notice.remove();
     notify(notice.dataset.kind, notice.textContent);
   }
-  if (next.querySelector('.shell[data-sync]')) syncMail();
+  if (next.querySelector('.shell[data-sync]')) runTask('mail.sync');
+  if (next.querySelector('.shell[data-download]')) runTask('mail.download');
   if (!current) return; // une réponse plus récente a priorité
 
   // Pendant une saisie, seule la barre latérale est mise à jour.
@@ -101,16 +102,17 @@ function display(html, current, quiet) {
   }
 }
 
-async function syncMail() {
-  if (syncing) return;
-  syncing = true;
+// Une tâche de fond à la fois par commande ; le rendu suivant relance la file.
+async function runTask(command) {
+  if (tasks.has(command)) return;
+  tasks.add(command);
   try {
-    await window.__vulpi__.invoke('mail.sync', '');
+    await window.__vulpi__.invoke(command, '');
   } catch (err) {
     showError(err);
     return;
   } finally {
-    syncing = false;
+    tasks.delete(command);
   }
   await send('refresh');
 }

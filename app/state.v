@@ -41,6 +41,8 @@ pub mut:
 	is_syncing         bool
 	sync_error         string
 	synced_at          string
+	downloads          []domain.AttachmentRequest // le premier est en cours si download_running
+	download_running   bool
 	// Calendrier
 	month            time.Time = time.now()
 	events           []domain.Event

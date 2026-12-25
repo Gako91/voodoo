@@ -15,6 +15,7 @@ const icon_paths = {
 	'spam':     '<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8zM12 8v5M12 16v.500"/>'
 	'custom':   '<path d="M3 6h6l2 2h10v11H3z"/>'
 	'refresh':  '<path d="M20 11a8 8 0 0 0-14.500-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14.500 4l2.500-3M21 20v-6h-6"/>'
+	'download': '<path d="M12 4v11M7 11l5 5 5-5M4 20h16"/>'
 	'attach':   '<path d="m20 11-8.500 8.500a5 5 0 0 1-7-7L13 4a3.300 3.300 0 0 1 4.700 4.700l-8.500 8.500a1.700 1.700 0 0 1-2.400-2.400L14.500 7"/>'
 	'search':   '<circle cx="11" cy="11" r="6"/><path d="m16 16 5 5"/>'
 	'plus':     '<path d="M12 5v14M5 12h14"/>'

@@ -54,7 +54,9 @@ fn (mut a App) dispatch(event string) ! {
 
 // dispatch_item traite les événements qui portent un identifiant.
 fn (mut a App) dispatch_item(event string) ! {
-	if event.starts_with('folder_') {
+	if event.starts_with('download_') {
+		a.request_download(event.all_after('download_').int())
+	} else if event.starts_with('folder_') {
 		a.open_folder(event.all_after('folder_'))
 	} else if event.starts_with('email_') {
 		a.state.selected_email_id = event.all_after('email_')

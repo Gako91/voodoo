@@ -136,3 +136,24 @@ fn test_account_changes_drop_local_mail() {
 	assert a.state.emails.len == 0
 	assert a.state.folders.len == 0, 'un compte supprimé ne revient pas'
 }
+
+fn test_attachment_downloads_are_queued() {
+	mut a := new_test_app()!
+	sync(mut a, snapshot(1, 1, [domain.MessageFlags{ uid: 1 }], [mail(1, false)]))!
+	a.handle('download_0')
+	assert a.state.downloads.len == 0, 'aucun message ouvert'
+	a.handle('email_acc/INBOX#1')
+	a.handle('download_7')
+	assert a.state.downloads.len == 0
+	a.handle('download_0')
+	a.handle('download_0')
+	assert a.state.downloads.len == 1
+	request := a.take_download() or { panic('téléchargement attendu') }
+	assert request.uid == 1
+	assert request.folder.uid_validity == 1
+	assert request.attachment.filename == 'été.pdf'
+	assert a.take_download() == none
+	a.finish_download('', 'panne')
+	assert a.state.status_kind == .error
+	assert a.state.downloads.len == 0
+}

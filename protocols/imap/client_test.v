@@ -1,6 +1,7 @@
 module imap
 
 import domain
+import encoding.base64
 import net
 import net.imap as netimap
 
@@ -102,6 +103,77 @@ fn test_reads_folders_and_messages_without_changing_them() {
 			&& !command.contains('EXPUNGE'), command
 		assert !command.contains('BODY['), command
 	}
+}
+
+fn test_downloads_attachment_in_chunks() {
+	// Plus d'un morceau, dont la coupure tombe au milieu d'un groupe base64.
+	content := []u8{len: 700_001, init: u8(index * 7)}
+	encoded := base64.encode(content)
+	mut listener := net.listen_tcp(.ip, '127.0.0.1:0')!
+	port := listener.addr()!.port()!
+	server := spawn fn [encoded] (mut listener net.TcpListener) {
+		mut conn := listener.accept() or { return }
+		conn.write_string('* OK [CAPABILITY IMAP4rev1] pret\r\n') or { return }
+		for {
+			line := conn.read_line().trim_space()
+			if line == '' {
+				return
+			}
+			tag := line.all_before(' ')
+			mut out := ''
+			if line.contains('CAPABILITY') {
+				out = '* CAPABILITY IMAP4rev1\r\n'
+			} else if line.contains('EXAMINE') {
+				out = '* 1 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n'
+			} else if line.contains('BODYSTRUCTURE') {
+				out = '* 1 FETCH (UID 20 BODYSTRUCTURE (("TEXT" "PLAIN" NIL NIL NIL "7BIT" 2 1)("APPLICATION" "PDF" NIL NIL NIL "BASE64" ${encoded.len}) "MIXED"))\r\n'
+			} else if line.contains('2.MIME') {
+				out = '* 1 FETCH (UID 20 BODY[2.MIME] ${literal("Content-Disposition: attachment;\r\n filename*=UTF-8''%C3%A9t%C3%A9.pdf\r\n\r\n")})\r\n'
+			} else if line.contains('BODY.PEEK[2]') {
+				offset := line.all_after('<').int()
+				end := if offset + chunk_bytes < encoded.len {
+					offset + chunk_bytes
+				} else {
+					encoded.len
+				}
+				out = '* 1 FETCH (UID 20 BODY[2]<${offset}> ${literal(encoded[offset..end])})\r\n'
+			}
+			conn.write_string('${out}${tag} OK fini\r\n') or { return }
+		}
+	}(mut listener)
+
+	mut client := new_imap_client(domain.ServerConfig{
+		host:     '127.0.0.1'
+		port:     int(port)
+		security: .none
+	})
+	client.connect('')!
+	folder := domain.Folder{
+		remote_path:  'INBOX'
+		uid_validity: 7
+	}
+	file := domain.Attachment{
+		id:       '2'
+		filename: 'application/pdf'
+	}
+	received := chan []u8{cap: 20}
+	name := client.fetch_attachment(folder, 20, file, fn [received] (data []u8) ! {
+		received <- data
+	})!
+	received.close()
+	mut bytes := []u8{}
+	for {
+		bytes << <-received or { break }
+	}
+	assert name == 'été.pdf'
+	assert bytes == content
+
+	if _ := client.fetch_attachment(domain.Folder{ ...folder, uid_validity: 8 }, 20, file, fn (_ []u8) ! {}) {
+		assert false, 'un dossier renuméroté doit être refusé'
+	}
+	client.disconnect()
+	server.wait()
+	listener.close()!
 }
 
 fn test_structure_of_nested_message() {

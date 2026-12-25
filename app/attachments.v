@@ -23,6 +23,7 @@ pub fn (mut a App) attach_files(paths []string) ! {
 		}
 	}
 	a.state.draft.attachments = check_attachments(list)!
+	a.save_draft()!
 }
 
 fn (mut a App) detach_file(index int) {

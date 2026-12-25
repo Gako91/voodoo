@@ -70,6 +70,17 @@ fn (mut ui VoodooUI) on_event(payload string) !string {
 	return html
 }
 
+// save_draft enregistre la saisie en cours, sans nouveau rendu.
+fn (mut ui VoodooUI) save_draft(payload string) ! {
+	ev := json2.decode[UiEvent](payload)!
+	ui.mu.lock()
+	defer {
+		ui.mu.unlock()
+	}
+	ui.app.apply_fields(ev.fields)
+	ui.app.save_draft()!
+}
+
 fn (mut ui VoodooUI) set_error(message string) {
 	ui.mu.lock()
 	ui.app.state.set_error(message)
@@ -270,6 +281,10 @@ fn run_window(mut ui VoodooUI) ! {
 	router.register('ui.event', fn [mut ui] (msg ipc.Message) !string {
 		return ui.on_event(msg.payload)!
 	})
+	router.register('draft.save', fn [mut ui] (msg ipc.Message) !string {
+		ui.save_draft(msg.payload)!
+		return ''
+	})
 	router.register('mail.send', fn [mut ui] (_ ipc.Message) !string {
 		ui.send_pending_mail()
 		return ''
@@ -292,7 +307,7 @@ fn run_window(mut ui VoodooUI) ! {
 
 	// Vulpi refuse tout par défaut : seules ces commandes sont ouvertes.
 	mut perms := capabilities.new_permission_set()
-	for command in ['ui.event', 'mail.send', 'mail.sync', 'mail.download', 'mail.attach'] {
+	for command in ['ui.event', 'draft.save', 'mail.send', 'mail.sync', 'mail.download', 'mail.attach'] {
 		perms.grant(capabilities.Capability{
 			window:  window_name
 			command: command

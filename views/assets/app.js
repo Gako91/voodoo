@@ -127,6 +127,15 @@ async function runTask(command, then = 'refresh') {
   await send(then);
 }
 
+// Le message en cours est enregistré peu après chaque pause dans la saisie.
+const draftDelay = 600;
+let draftTimer = 0;
+let savingDraft = Promise.resolve();
+
+function saveDraft() {
+  savingDraft = window.__vulpi__.invoke('draft.save', payload('')).catch(showError);
+}
+
 async function send(event) {
   // La saisie est renvoyée après le choix : l'écran entier est alors mis à jour.
   if (event === 'btn_attach') {
@@ -137,6 +146,9 @@ async function send(event) {
   if (running.has(event) && !quiet) return;
   running.add(event);
   if (!quiet && toast.dataset.kind === 'error') toast.hidden = true; // l'utilisateur a réagi
+  // Un enregistrement tardif ferait revenir un brouillon supprimé ou envoyé.
+  clearTimeout(draftTimer);
+  await savingDraft;
   const id = ++lastCall;
   try {
     display(await window.__vulpi__.invoke('ui.event', payload(event)), id === lastCall, quiet);
@@ -206,6 +218,10 @@ toast.addEventListener('click', () => { toast.hidden = true; });
 
 root.addEventListener('input', (e) => {
   if (e.target.dataset.filter) applyFilter(e.target);
+  if ((e.target.name || '').startsWith('compose_')) {
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(saveDraft, draftDelay);
+  }
 });
 
 root.addEventListener('change', (e) => {

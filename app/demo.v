@@ -71,11 +71,15 @@ pub fn (mut a App) load_demo() ! {
 			subject:     m[2]
 			body_text:   m[3]
 			attachments: if i in [4, 7] {
-				[domain.Attachment{ id: '2', filename: if i == 4 {
-					'photos.zip'
-				} else {
-					'facture.pdf'
-				}, size_bytes: 184_000 * i }]
+				[domain.Attachment{
+					id:         '2'
+					filename:   if i == 4 {
+						'photos.zip'
+					} else {
+						'facture.pdf'
+					}
+					size_bytes: 184_000 * i
+				}]
 			} else {
 				[]
 			}

@@ -1,5 +1,6 @@
 module app
 
+import domain
 import storage
 
 // local_id rattache les contacts et événements créés dans Voodoo.
@@ -9,6 +10,9 @@ pub struct App {
 pub mut:
 	state AppState
 	db    storage.Database
+mut:
+	// Dernier brouillon écrit dans la base.
+	saved_draft domain.Draft
 }
 
 pub fn new_application(db_path string) !App {
@@ -19,6 +23,11 @@ pub fn new_application(db_path string) !App {
 		db:    db
 	}
 	application.state.theme = Theme.from_string(theme) or { Theme.system }
+	application.state.draft = db.load_draft() or {
+		eprintln('Brouillon illisible : ${err}')
+		domain.Draft{}
+	}
+	application.saved_draft = application.state.draft
 	application.reload_accounts()!
 	application.reload_view()!
 	return application
@@ -51,6 +60,14 @@ pub fn (mut a App) reload_view() ! {
 			a.state.contacts = contacts.list_contacts(local_id)!
 		}
 		else {}
+	}
+}
+
+// save_draft enregistre le brouillon s'il a changé.
+pub fn (mut a App) save_draft() ! {
+	if a.state.draft != a.saved_draft {
+		a.db.save_draft(a.state.draft) or { return error('Brouillon non enregistré : ${err}') }
+		a.saved_draft = a.state.draft
 	}
 }
 

@@ -197,4 +197,6 @@ pub fn (mut a App) finish_send(error_message string) {
 		a.state.set_view(.mail)
 	}
 	a.state.set_success('Message envoyé')
+	// Sans attendre l'événement suivant : un message parti ne doit pas revenir.
+	a.save_draft() or { a.state.set_error('Message envoyé. ${err}') }
 }

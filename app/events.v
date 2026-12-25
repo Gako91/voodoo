@@ -7,6 +7,7 @@ import storage
 // Toute erreur devient un message pour l'utilisateur.
 pub fn (mut a App) handle(event string) {
 	a.dispatch(event) or { a.state.set_error(err.msg()) }
+	a.save_draft() or { a.state.set_error(err.msg()) }
 	a.reload_view() or { a.state.set_error('Lecture des données impossible : ${err}') }
 }
 

@@ -98,3 +98,28 @@ fn test_folder_tabs_follow_the_selected_account() {
 	}
 	assert out.contains('<span class="badge">5<')
 }
+
+// Sans ligne bornée, un long message sort de la fenêtre et rien ne défile.
+fn test_shell_height_is_bounded_by_the_window() {
+	rule := style_css.all_after('.shell {').all_before('}')
+	assert rule.contains('grid-template: minmax(0, 1fr) /')
+	assert rule.contains('height: 100%')
+}
+
+fn test_attachments_come_before_recipients() {
+	mut state := app.new_app_state()
+	state.opened_email = domain.Email{
+		id:          'm1'
+		to:          [domain.EmailAddress{
+			address: 'dest@example.com'
+		}]
+		attachments: [domain.Attachment{
+			id:       '2'
+			filename: 'devis.pdf'
+		}]
+	}
+	html := render_shell(state)
+	file := html.index('data-event="download_0"') or { -1 }
+	recipient := html.index('dest@example.com') or { -1 }
+	assert file > 0 && file < recipient
+}

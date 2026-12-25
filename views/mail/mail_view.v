@@ -18,10 +18,12 @@ pub fn render_mail_view(state app.AppState) string {
 	} else {
 		'<div class="body">${markup.esc(email.body_text)}</div>'
 	}
-	out += '<aside><div class="sender">${markup.avatar(name)}<div><strong>${markup.esc(name)}</strong><span class="muted">${markup.esc(email.from.address)}</span></div></div><dl>'
+	out += '<aside><div class="sender">${markup.avatar(name)}<div><strong>${markup.esc(name)}</strong><span class="muted">${markup.esc(email.from.address)}</span></div></div>'
+	// Avant les destinataires, dont la liste peut être très longue.
+	out += render_attachments(state, email) + '<dl>'
 	out += '<div><dt>Date</dt><dd>${markup.long_date(email.date).capitalize()}, ${email.date.hhmm()}</dd></div>'
 	out += render_recipients('À', email.to) + render_recipients('Cc', email.cc) + '</dl>'
-	return out + render_attachments(state, email) + '</aside></div></article>'
+	return out + '</aside></div></article>'
 }
 
 fn render_recipients(label string, list []domain.EmailAddress) string {

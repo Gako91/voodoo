@@ -59,7 +59,8 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 3px; backg
 .tools { display: flex; align-items: center; gap: 6px; }
 
 /* Structure : rail, barre, contenu, état */
-.shell { display: grid; grid-template-columns: 52px minmax(0, 1fr); height: 100%; }
+/* La ligne est bornée à la fenêtre : sans cela, un long contenu l'étire et rien ne défile. */
+.shell { display: grid; grid-template: minmax(0, 1fr) / 52px minmax(0, 1fr); height: 100%; }
 .rail { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; background: var(--rail); --focus: #FFC530; }
 .nav { position: relative; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 6px; color: #A0A8B6; }
 .nav .icon { width: 20px; height: 20px; }

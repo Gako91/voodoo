@@ -252,8 +252,18 @@ fn main() {
 	println('Lancement de Voodoo Email Client (Vulpi)...')
 	// `voodoo --demo` montre l'interface avec des données fictives, en mémoire.
 	demo := '--demo' in os.args
-	mut application := app.new_application(if demo { ':memory:' } else { 'voodoo.db' }) or {
-		panic("Erreur d'initialisation de la base de données: ${err}")
+	// Sans la base existante, démarrer à vide ferait croire que tout est perdu.
+	path := if demo {
+		':memory:'
+	} else {
+		storage.user_database_path() or {
+			eprintln("Voodoo n'a pas démarré : ${err}")
+			exit(1)
+		}
+	}
+	mut application := app.new_application(path) or {
+		eprintln("Voodoo n'a pas démarré, base ${path} : ${err}")
+		exit(1)
 	}
 	defer {
 		application.close()

@@ -191,6 +191,16 @@ legend { padding: 0 5px; font-weight: 700; }
 .sheet .letter { flex: 1; min-height: 160px; max-width: calc(78ch + 60px); padding: 14px 0 14px 60px; border: 0; background: none; font-size: 14px; line-height: 1.55; resize: none; }
 .sheet .letter:focus-visible { outline: 0; }
 
+/* Fichiers joints au brouillon */
+.joined { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: start; flex: none; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.joined .label { padding-top: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.joined ul { display: flex; flex-wrap: wrap; gap: 6px; max-height: 96px; padding-left: 8px; overflow-y: auto; }
+.joined li { display: flex; align-items: center; gap: 6px; max-width: 320px; height: 26px; padding-left: 8px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; }
+.joined .name { overflow: hidden; text-overflow: ellipsis; font-weight: 550; }
+.joined button { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 4px; color: var(--muted); }
+.joined button:hover { background: var(--hover); color: var(--text); }
+.joined button .icon { width: 13px; height: 13px; }
+
 /* Calendrier */
 .month { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .weekdays, .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }

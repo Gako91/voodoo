@@ -164,6 +164,7 @@ pub fn (mut a App) queue_send() ! {
 	}
 	account := a.draft_account()!
 	a.state.draft.to_email(account)!
+	a.state.draft.attachments = check_attachments(a.state.draft.attachments)!
 	a.state.is_busy = true
 	a.state.send_pending = true
 }

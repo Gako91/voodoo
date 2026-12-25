@@ -35,7 +35,7 @@ fn hostile_state() app.AppState {
 		domain.Event{ id: hostile, title: hostile, location: hostile, start_time: state.month, end_time: state.month },
 	]
 	state.accounts = [domain.Account{ id: hostile, name: hostile, email_address: hostile }]
-	state.draft = domain.Draft{'x', hostile, hostile, hostile, hostile, '</textarea>${hostile}'}
+	state.draft = domain.Draft{ account_id: 'x', to: hostile, cc: hostile, bcc: hostile, subject: hostile, body: '</textarea>${hostile}', attachments: [domain.Attachment{ filename: hostile }] }
 	state.contact_form = domain.new_contact_form(state.contacts[0])
 	state.event_form = domain.EventForm{ title: hostile, location: hostile, description: '</textarea>${hostile}' }
 	state.set_error(hostile)

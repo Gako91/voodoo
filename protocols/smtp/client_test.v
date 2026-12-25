@@ -70,7 +70,7 @@ fn test_send_delivers_to_everyone_and_hides_bcc() {
 
 	mut client := new_smtp_client(domain.ServerConfig{ host: '127.0.0.1', port: int(port) })
 	mut email := sample()
-	email.attachments = [domain.Attachment{ filename: 'note.txt', local_path: path }]
+	email.attachments = [domain.Attachment{ filename: 'été.txt', local_path: path }]
 	client.send(email, '')!
 	log := <-received
 	listener.close()!
@@ -83,7 +83,7 @@ fn test_send_delivers_to_everyone_and_hides_bcc() {
 	assert !message.contains('cache@example.com')
 	assert message.contains('Cc: <c@example.com>')
 	assert message.contains('multipart/alternative')
-	assert message.contains('note.txt')
+	assert message.contains('filename="=?UTF-8?B?w6l0w6kudHh0?="')
 	assert message.contains('Y29udGVudQ==')
 	assert log.contains('QUIT')
 }
@@ -111,4 +111,19 @@ fn test_invalid_messages_are_refused() {
 			assert false
 		}
 	}
+}
+
+fn test_file_without_text_and_slow_link() {
+	path := os.join_path(os.vtmp_dir(), 'voodoo_seul_${os.getpid()}.bin')
+	os.write_file(path, 'x'.repeat(3 * 1024 * 1024))!
+	defer {
+		os.rm(path) or {}
+	}
+	mut email := sample()
+	email.body_text = ''
+	email.body_html = ''
+	email.attachments = [domain.Attachment{ filename: 'seul.bin', local_path: path }]
+	mail := build_mail(email)!
+	assert mail.attachments.len == 1
+	assert send_timeout(mail) == 94 * time.second
 }

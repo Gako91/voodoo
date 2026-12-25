@@ -16,7 +16,7 @@ Phase 2 : Requêtes SQL réelles & Persistance (storage)
 Phase 3 : Implémentation complète des Protocoles Réseau (protocols)
 3.1 Protocole IMAP (imap) :
 Fait, en lecture seule : dossiers et 50 derniers messages, via net.imap.
-Pièces jointes : téléchargement dans le dossier Téléchargements.
+Pièces jointes : téléchargement dans le dossier Téléchargements, et envoi (25 Mo au total).
 Reste : IDLE, marquage lu, déplacement et suppression sur le serveur, OAuth2.
 Décodage des en-têtes et corps de messages MIME / RFC822.
 3.2 Protocole CalDAV (caldav) :

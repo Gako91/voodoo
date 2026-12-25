@@ -2,11 +2,15 @@ module smtp
 
 import net.smtp as netsmtp
 import os
+import protocols.mime
 import protocols.tls
 import time
 import domain
 
 const network_timeout = 30 * time.second
+// net.smtp applique son délai à l'écriture du message entier : il doit laisser
+// passer un gros fichier sur une connexion lente.
+const slowest_bytes_per_second = 64 * 1024
 
 pub struct SmtpClient {
 pub mut:
@@ -31,7 +35,7 @@ pub fn (mut c SmtpClient) send(email domain.Email, password string) ! {
 		password:               password
 		ssl:                    c.config.security == .ssl_tls
 		starttls:               c.config.security == .starttls
-		timeout:                network_timeout
+		timeout:                send_timeout(mail)
 		verify:                 if use_tls { tls.system_ca_bundle()! } else { '' }
 		in_memory_verification: use_tls
 	)!
@@ -39,6 +43,18 @@ pub fn (mut c SmtpClient) send(email domain.Email, password string) ! {
 		client.quit() or {}
 	}
 	client.send(mail)!
+}
+
+fn send_timeout(mail netsmtp.Mail) time.Duration {
+	mut size := 0
+	for attachment in mail.text.attachments {
+		size += attachment.bytes.len
+	}
+	for attachment in mail.attachments {
+		size += attachment.bytes.len
+	}
+	// Le base64 ajoute un tiers.
+	return network_timeout + size / 3 * 4 / slowest_bytes_per_second * time.second
 }
 
 // build_mail convertit un e-mail du domaine vers le format de net.smtp.
@@ -53,7 +69,7 @@ fn build_mail(email domain.Email) !netsmtp.Mail {
 	for att in email.attachments {
 		attachments << netsmtp.Attachment{
 			cid:      att.content_id
-			filename: att.filename
+			filename: mime.encode_header(att.filename)
 			bytes:    os.read_bytes(att.local_path) or {
 				return error('SMTP: pièce jointe illisible "${att.filename}": ${err}')
 			}

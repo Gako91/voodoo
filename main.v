@@ -21,8 +21,9 @@ const min_window_width = 960
 const min_window_height = 600
 const window_name = 'main'
 const app_origin = 'vulpi://app'
-// Un envoi occupe un thread ; les autres gardent l'interface réactive.
-const ipc_workers = 4
+// Envoi, réception, téléchargement et choix d'un fichier occupent chacun un
+// thread au plus ; les autres gardent l'interface réactive.
+const ipc_workers = 6
 const ipc_queue_size = 64
 
 @[heap]
@@ -31,6 +32,8 @@ pub mut:
 	app app.App
 mut:
 	credentials security.CredentialStore = security.SystemCredentials{}
+	// Dossier où le sélecteur de fichiers s'ouvre.
+	attach_dir string = os.home_dir()
 	// Les gestionnaires IPC peuvent s'exécuter hors du thread principal.
 	mu &sync.Mutex = sync.new_mutex()
 }
@@ -197,6 +200,43 @@ fn (mut ui VoodooUI) download_next() {
 	ui.mu.unlock()
 }
 
+struct PickedFiles {
+	paths   []string
+	failure string
+}
+
+// attach_files ouvre le sélecteur du système et joint les fichiers choisis.
+fn (mut ui VoodooUI) attach_files() ! {
+	ui.mu.lock()
+	start_dir := ui.attach_dir
+	ui.mu.unlock()
+	picked := chan PickedFiles{cap: 1}
+	// GTK n'accepte d'ouvrir une fenêtre que depuis le thread principal.
+	webview.pick_path_async(webview.DialogOptions{
+		kind:         .open_file
+		title:        'Joindre des fichiers'
+		default_path: start_dir
+		multiple:     true
+	}, fn [picked] (result webview.DialogResult, failure string) {
+		picked <- PickedFiles{
+			paths:   if result.cancelled { []string{} } else { result.paths.clone() }
+			failure: failure
+		}
+	})!
+	files := <-picked
+	if files.failure != '' {
+		return error(files.failure)
+	}
+	ui.mu.lock()
+	defer {
+		ui.mu.unlock()
+	}
+	if files.paths.len > 0 {
+		ui.attach_dir = os.dir(files.paths[0])
+	}
+	ui.app.attach_files(files.paths) or { ui.app.state.set_error(err.msg()) }
+}
+
 fn main() {
 	println('Lancement de Voodoo Email Client (Vulpi)...')
 	// `voodoo --demo` montre l'interface avec des données fictives, en mémoire.
@@ -245,9 +285,14 @@ fn run_window(mut ui VoodooUI) ! {
 		return ''
 	})
 
+	router.register('mail.attach', fn [mut ui] (_ ipc.Message) !string {
+		ui.attach_files()!
+		return ''
+	})
+
 	// Vulpi refuse tout par défaut : seules ces commandes sont ouvertes.
 	mut perms := capabilities.new_permission_set()
-	for command in ['ui.event', 'mail.send', 'mail.sync', 'mail.download'] {
+	for command in ['ui.event', 'mail.send', 'mail.sync', 'mail.download', 'mail.attach'] {
 		perms.grant(capabilities.Capability{
 			window:  window_name
 			command: command

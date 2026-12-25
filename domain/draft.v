@@ -11,11 +11,14 @@ pub mut:
 	bcc        string
 	subject    string
 	body       string
+	// Fichiers lus à l'envoi, à l'emplacement `local_path`.
+	attachments []Attachment
 }
 
 // is_empty ignore le compte choisi : il ne constitue pas un contenu.
 pub fn (d Draft) is_empty() bool {
 	return d.to == '' && d.cc == '' && d.bcc == '' && d.subject == '' && d.body == ''
+		&& d.attachments.len == 0
 }
 
 // to_email valide le brouillon et le convertit en e-mail envoyé par `account`.
@@ -27,16 +30,17 @@ pub fn (d Draft) to_email(account Account) !Email {
 		return error('Indiquez au moins un destinataire')
 	}
 	return Email{
-		account_id: account.id
-		from:       EmailAddress{
+		account_id:  account.id
+		from:        EmailAddress{
 			name:    account.name
 			address: account.email_address
 		}
-		to:         to
-		cc:         cc
-		bcc:        bcc
-		subject:    d.subject.trim_space()
-		body_text:  d.body
+		to:          to
+		cc:          cc
+		bcc:         bcc
+		subject:     d.subject.trim_space()
+		body_text:   d.body
+		attachments: d.attachments
 	}
 }
 

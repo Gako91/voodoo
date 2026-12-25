@@ -113,7 +113,7 @@ function display(html, isLatest, quiet) {
 }
 
 // Une tâche de fond à la fois par commande ; le rendu suivant relance la file.
-async function runTask(command) {
+async function runTask(command, then = 'refresh') {
   if (tasks.has(command)) return;
   tasks.add(command);
   try {
@@ -124,10 +124,15 @@ async function runTask(command) {
   } finally {
     tasks.delete(command);
   }
-  await send('refresh');
+  await send(then);
 }
 
 async function send(event) {
+  // La saisie est renvoyée après le choix : l'écran entier est alors mis à jour.
+  if (event === 'btn_attach') {
+    await runTask('mail.attach', 'files_attached');
+    return;
+  }
   const quiet = background.has(event);
   if (running.has(event) && !quiet) return;
   running.add(event);

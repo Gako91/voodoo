@@ -1,5 +1,26 @@
 module mime
 
+import encoding.base64
+
+// encode_header encode un texte non ASCII en mots RFC 2047 de 75 caractères au
+// plus, sans couper un caractère.
+pub fn encode_header(text string) string {
+	if text.is_ascii() {
+		return text
+	}
+	mut words := []string{}
+	mut current := ''
+	for r in text.runes() {
+		if current.len + r.str().len > 45 {
+			words << '=?UTF-8?B?${base64.encode_str(current)}?='
+			current = ''
+		}
+		current += r.str()
+	}
+	words << '=?UTF-8?B?${base64.encode_str(current)}?='
+	return words.join(' ')
+}
+
 // parameter lit un paramètre MIME, y compris découpé ou encodé (RFC 2231).
 pub fn parameter(params map[string]string, name string) string {
 	mut lower := map[string]string{}

@@ -1,6 +1,7 @@
 module mail
 
 import app
+import domain
 import views.markup
 
 // render_compose_view affiche le brouillon, figé pendant l'envoi.
@@ -11,6 +12,7 @@ pub fn render_compose_view(state app.AppState) string {
 	send := if busy { 'Envoi en cours…' } else { 'Envoyer' }
 	mut out := '<section class="page compose"><header class="bar"><h1>Nouveau message</h1><span class="spacer"></span>'
 	out += '<button class="btn quiet danger" data-event="btn_discard_draft" data-confirm="Supprimer ce brouillon ?"${disabled}>Supprimer</button>'
+	out += '<button class="btn" id="btn_attach" data-event="btn_attach" title="Joindre des fichiers"${disabled}>${markup.icon('attach')}<span>Joindre</span></button>'
 	out += '<button class="btn quiet" data-event="nav_mail" data-cancel title="Le brouillon est gardé (Échap)">Fermer</button>'
 	out += '<button class="btn primary" data-event="btn_send_mail" data-submit title="Ctrl+Entrée"${disabled}>${markup.icon('sent')}<span>${send}</span></button></header><div class="sheet">'
 	out += '<div class="field"><label for="compose_from">De</label><select id="compose_from" name="compose_from"${disabled}>'
@@ -43,8 +45,22 @@ pub fn render_compose_view(state app.AppState) string {
 		value:    draft.subject
 		disabled: busy
 	)
+	out += render_draft_attachments(draft.attachments, disabled)
 	focus := if draft.to == '' { '' } else { ' data-autofocus' }
 	// Le premier saut de ligne est ignoré par HTML : il protège celui du message.
 	out += '<textarea class="letter" id="compose_body" name="compose_body" aria-label="Message" placeholder="Votre message"${disabled}${focus}>\n${markup.esc(draft.body)}</textarea>'
 	return out + '</div></section>'
+}
+
+fn render_draft_attachments(list []domain.Attachment, disabled string) string {
+	if list.len == 0 {
+		return ''
+	}
+	mut out := '<div class="joined"><span class="label">Fichiers</span><ul aria-label="Pièces jointes">'
+	for i, a in list {
+		name := markup.esc(a.filename)
+		out += '<li>${markup.icon('attach')}<span class="name" title="${name}">${name}</span><span class="muted">${size_label(a.size_bytes)}</span>'
+		out += '<button data-event="detach_${i}" aria-label="Retirer ${name}" title="Retirer"${disabled}>${markup.icon('close')}</button></li>'
+	}
+	return out + '</ul></div>'
 }

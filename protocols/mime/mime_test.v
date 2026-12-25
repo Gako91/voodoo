@@ -85,3 +85,12 @@ fn test_stream_decoder() {
 		}
 	}
 }
+
+fn test_encode_header() {
+	assert encode_header('note.txt') == 'note.txt'
+	name := 'Compte rendu détaillé de la réunion très animée du comité d’été 🎉.pdf'
+	encoded := encode_header(name)
+	assert encoded.is_ascii()
+	assert encoded.split(' ').all(it.len <= 75)
+	assert decode_header(encoded) == name
+}

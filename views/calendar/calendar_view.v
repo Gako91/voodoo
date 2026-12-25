@@ -15,11 +15,11 @@ fn spans(event domain.Event, day time.Time) bool {
 // render_calendar_view affiche le mois, à côté de l'agenda ou du formulaire.
 pub fn render_calendar_view(state app.AppState) string {
 	month := state.month
-	mut out := '<section class="month"><header><h1>${markup.months[month.month - 1].capitalize()} ${month.year}</h1><div class="tools">'
+	mut out := '<section class="page"><header class="bar"><h1>${markup.months[month.month - 1].capitalize()} ${month.year}</h1>'
 	out += '<button class="btn" id="cal_today" data-event="cal_today">Aujourd\'hui</button>'
 	out += '<button class="btn square" id="cal_prev" data-event="cal_prev" aria-label="Mois précédent" title="Mois précédent">${markup.icon('left')}</button>'
 	out += '<button class="btn square" id="cal_next" data-event="cal_next" aria-label="Mois suivant" title="Mois suivant">${markup.icon('right')}</button>'
-	out += '<button class="btn primary" data-event="btn_add_event">${markup.icon('plus')}<span>Événement</span></button></div></header>'
+	out += '<span class="spacer"></span><button class="btn primary" data-event="btn_add_event">${markup.icon('plus')}<span>Événement</span></button></header><div class="split"><div class="month">'
 	out += '<div class="weekdays" aria-hidden="true">'
 	for name in ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'] {
 		out += '<span>${name}</span>'
@@ -59,11 +59,11 @@ pub fn render_calendar_view(state app.AppState) string {
 		}
 		out += '</div>'
 	}
-	out += '</div></section><aside class="side">'
+	out += '</div></div><aside class="side">'
 	out += if state.editing_event {
 		render_event_editor(state.event_form)
 	} else {
 		render_agenda(state.events)
 	}
-	return out + '</aside>'
+	return out + '</aside></div></section>'
 }

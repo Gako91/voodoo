@@ -10,12 +10,27 @@ pub fn render_event_editor(form domain.EventForm) string {
 	out += markup.field(name: 'event_title', label: 'Titre', value: form.title, autofocus: true)
 	out += '<label class="check"><input type="checkbox" id="event_all_day" name="event_all_day"${checked}>Toute la journée</label>'
 	out += '<div class="pair">' +
-		markup.field(name: 'event_start_date', label: 'Début', value: form.start_date, kind: 'date')
-	out += markup.field(name: 'event_start_time', label: 'Heure de début', value: form.start_time, kind: 'time') +
+		markup.field(
+			name:  'event_start_date'
+			label: 'Début'
+			value: form.start_date
+			kind:  'date'
+		)
+	out += markup.field(
+		name:  'event_start_time'
+		label: 'Heure de début'
+		value: form.start_time
+		kind:  'time'
+	) +
 		'</div>'
 	out += '<div class="pair">' +
 		markup.field(name: 'event_end_date', label: 'Fin', value: form.end_date, kind: 'date')
-	out += markup.field(name: 'event_end_time', label: 'Heure de fin', value: form.end_time, kind: 'time') +
+	out += markup.field(
+		name:  'event_end_time'
+		label: 'Heure de fin'
+		value: form.end_time
+		kind:  'time'
+	) +
 		'</div>'
 	out += markup.field(name: 'event_location', label: 'Lieu', value: form.location)
 	out += markup.textarea('event_description', 'Notes', form.description)

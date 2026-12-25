@@ -10,7 +10,7 @@ const shortcuts = [
 	['R', 'Répondre'],
 	['F5', 'Actualiser le courrier'],
 	['Ctrl Entrée', 'Envoyer ou enregistrer'],
-	['Échap', 'Fermer le formulaire'],
+	['Échap', 'Fermer le message ou le formulaire'],
 ]
 
 pub fn render_preferences(theme app.Theme) string {

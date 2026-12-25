@@ -19,6 +19,8 @@ const icon_paths = {
 	'attach':   '<path d="m20 11-8.500 8.500a5 5 0 0 1-7-7L13 4a3.300 3.300 0 0 1 4.700 4.700l-8.500 8.500a1.700 1.700 0 0 1-2.400-2.400L14.500 7"/>'
 	'search':   '<circle cx="11" cy="11" r="6"/><path d="m16 16 5 5"/>'
 	'plus':     '<path d="M12 5v14M5 12h14"/>'
+	'down':     '<path d="m6 9 6 6 6-6"/>'
+	'close':    '<path d="M6 6l12 12M18 6 6 18"/>'
 	'left':     '<path d="m15 5-7 7 7 7"/>'
 	'right':    '<path d="m9 5 7 7-7 7"/>'
 	'reply':    '<path d="M10 5 4 11l6 6M4 11h9c4 0 7 2 7 7"/>'

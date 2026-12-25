@@ -6,13 +6,12 @@ import views.markup
 
 // render_settings réunit les réglages, ou le formulaire d'ajout de compte.
 pub fn render_settings(state app.AppState) string {
-	mut out := '<section class="settings" id="settings" data-scroll>'
 	if state.adding_account {
-		return out + render_account_form(state.account_form) + '</section>'
+		return render_account_form(state.account_form)
 	}
-	out += '<h1>Paramètres</h1>'
-	out += render_accounts_settings(state.accounts)
-	return out + render_preferences(state.theme) + '</section>'
+	return '<section class="page"><header class="bar"><h1>Paramètres</h1></header><div class="settings" id="settings" data-scroll>' +
+		render_accounts_settings(state.accounts) + render_preferences(state.theme) +
+		'</div></section>'
 }
 
 pub fn render_accounts_settings(accounts []domain.Account) string {
@@ -53,7 +52,9 @@ fn render_server(title string, hint string, prefix string, host string, port str
 pub fn render_account_form(form domain.AccountForm) string {
 	is_new := form.id == ''
 	title := if is_new { 'Nouveau compte' } else { 'Modifier le compte' }
-	mut out := '<div class="form"><header><h1>${title}</h1></header>'
+	mut out := '<section class="page"><header class="bar"><h1>${title}</h1><span class="spacer"></span>'
+	out += '<button class="btn quiet" data-event="btn_cancel_account" data-cancel>Annuler</button>'
+	out += '<button class="btn primary" data-event="btn_save_account" data-submit>Enregistrer</button></header><div class="settings form" id="account_editor" data-scroll>'
 	out += '<div class="pair">' +
 		markup.field(name: 'account_name', label: 'Nom affiché', value: form.name, autofocus: true)
 	out += markup.field(name: 'account_email', label: 'Adresse e-mail', value: form.email) + '</div>'
@@ -68,10 +69,9 @@ pub fn render_account_form(form domain.AccountForm) string {
 	keep := if is_new { '' } else { 'Vide : inchangé' }
 	out += '<div class="field"><label for="account_password">Mot de passe</label><input id="account_password" type="password" placeholder="${keep}" data-keep></div></div>'
 	out += '<p class="muted">Le mot de passe est gardé dans le trousseau de votre système.</p>'
+	out += '<div class="pair servers">'
 	out += render_server('Réception (IMAP)', "Laissez vide pour un compte d'envoi seulement.", 'account_imap_',
 		form.imap_host, form.imap_port, form.imap_security, 'imap.exemple.fr')
 	out += render_server('Envoi (SMTP)', '', 'account_', form.host, form.port, form.security, 'smtp.exemple.fr')
-	out += '<footer><button class="btn primary" data-event="btn_save_account" data-submit>Enregistrer</button>'
-	return out +
-		'<button class="btn quiet" data-event="btn_cancel_account" data-cancel>Annuler</button></footer></div>'
+	return out + '</div></div></section>'
 }

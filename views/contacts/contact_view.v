@@ -9,14 +9,7 @@ pub fn render_contact_pane(state app.AppState) string {
 	if state.editing_contact {
 		return render_contact_editor(state.contact_form)
 	}
-	contact := state.selected_contact() or {
-		if state.contacts.len == 0 {
-			return '<section class="detail"></section>'
-		}
-		return '<section class="detail">' +
-			markup.empty_state('contacts', 'Choisissez un contact', 'Sa fiche apparaîtra ici.') +
-			'</section>'
-	}
+	contact := state.selected_contact() or { return '' }
 	return render_contact_view(contact)
 }
 
@@ -31,7 +24,7 @@ fn row(label string, value string) string {
 pub fn render_contact_view(contact domain.Contact) string {
 	name := contact.full_name()
 	role := [contact.job_title, contact.organization].filter(it != '' && it != name).join(' · ')
-	mut out := '<article class="detail card" id="card_${markup.esc(contact.id)}" data-scroll><header class="identity">${markup.avatar(name)}<div><h1>${markup.esc(name)}</h1><p class="muted">${markup.esc(role)}</p></div></header>'
+	mut out := '<article class="side card" id="card_${markup.esc(contact.id)}" data-scroll><header class="identity">${markup.avatar(name)}<div><h1>${markup.esc(name)}</h1><p class="muted">${markup.esc(role)}</p></div></header>'
 	out += '<div class="tools">'
 	if contact.emails.len > 0 {
 		out += '<button class="btn primary" data-event="btn_write_contact">${markup.icon('mail')}<span>Écrire</span></button>'

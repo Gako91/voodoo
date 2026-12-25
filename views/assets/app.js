@@ -6,6 +6,7 @@ const confirmBox = document.getElementById('confirm');
 const running = new Set();
 let lastCall = 0;
 let toastTimer = 0;
+let lastItem = ''; // ligne d'où repartent les flèches, message fermé compris
 const tasks = new Set();
 
 // Événements sans action de l'utilisateur : ils ne doivent pas le déranger.
@@ -58,7 +59,7 @@ function syncAllDay() {
   for (const id of ['event_start_time', 'event_end_time']) byId(id).closest('.field').hidden = box.checked;
 }
 
-function display(html, current, quiet) {
+function display(html, isLatest, quiet) {
   const next = new DOMParser().parseFromString(html, 'text/html').body;
   const notice = next.querySelector('#notice');
   if (notice) {
@@ -67,11 +68,11 @@ function display(html, current, quiet) {
   }
   if (next.querySelector('.shell[data-sync]')) runTask('mail.sync');
   if (next.querySelector('.shell[data-download]')) runTask('mail.download');
-  if (!current) return; // une réponse plus récente a priorité
+  if (!isLatest) return; // une réponse plus récente a priorité
 
   // Pendant une saisie, seule la barre latérale est mise à jour.
   if (quiet && document.activeElement.closest('main [name]')) {
-    root.querySelector('.sidebar').replaceWith(next.querySelector('.sidebar'));
+    root.querySelector('.rail').replaceWith(next.querySelector('.rail'));
     return;
   }
 
@@ -82,12 +83,21 @@ function display(html, current, quiet) {
   const kept = [...root.querySelectorAll('[data-keep]')].map((el) => [el.id, el.value]);
   const known = new Set([...root.querySelectorAll('[data-autofocus]')].map((el) => el.id));
 
+  const menuOpen = quiet && byId('folder_menu')?.open;
+  const wasReading = root.querySelector('.reader');
+
   root.replaceChildren(...next.childNodes);
 
   for (const [id, value] of kept) if (byId(id)) byId(id).value = value;
   root.querySelectorAll('[data-filter]').forEach(applyFilter);
   syncAllDay();
   for (const [id, top] of scrolls) if (byId(id)) byId(id).scrollTop = top;
+
+  if (menuOpen && byId('folder_menu')) byId('folder_menu').open = true;
+  const current = root.querySelector('.list .item[aria-current]');
+  if (current) lastItem = current.id;
+  // La lecture réduit la liste : la ligne choisie doit rester visible.
+  if (current && !wasReading) current.scrollIntoView({ block: 'nearest' });
 
   // Un formulaire qui vient de s'ouvrir prend le focus, sinon il ne bouge pas.
   const opened = root.querySelector('[data-autofocus]:not(:disabled)');
@@ -154,6 +164,39 @@ function trigger(el) {
 }
 
 root.addEventListener('click', (e) => trigger(e.target.closest('[data-event]')));
+document.addEventListener('pointerdown', (e) => {
+  const menu = byId('folder_menu');
+  if (menu && menu.open && !menu.contains(e.target)) menu.open = false;
+});
+
+// Hauteur de la lecture, en pourcentage de la page ; gardée d'une session à l'autre.
+let readerSize = 58;
+try { readerSize = Number(localStorage.getItem('reader')) || readerSize; } catch { /* stockage indisponible */ }
+
+function resizeReader(size) {
+  readerSize = Math.min(80, Math.max(25, size));
+  document.documentElement.style.setProperty('--reader', `${readerSize}%`);
+}
+
+function saveReader() {
+  try { localStorage.setItem('reader', readerSize); } catch { /* stockage indisponible */ }
+}
+resizeReader(readerSize);
+
+root.addEventListener('pointerdown', (e) => {
+  if (e.target.id !== 'splitter') return;
+  e.preventDefault();
+  const move = (m) => {
+    const page = root.querySelector('.mail')?.getBoundingClientRect();
+    if (page) resizeReader(((page.bottom - m.clientY) / page.height) * 100);
+  };
+  const stop = () => {
+    document.removeEventListener('pointermove', move);
+    saveReader();
+  };
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', stop, { once: true });
+});
 toast.addEventListener('click', () => { toast.hidden = true; });
 
 root.addEventListener('input', (e) => {
@@ -174,7 +217,8 @@ root.addEventListener('change', (e) => {
 function moveInList(step) {
   const items = [...root.querySelectorAll('.list .item:not([hidden])')];
   if (!items.length) return;
-  const index = items.findIndex((el) => el.hasAttribute('aria-current'));
+  let index = items.findIndex((el) => el.hasAttribute('aria-current'));
+  if (index < 0) index = items.findIndex((el) => el.id === lastItem);
   const next = items[index < 0 ? 0 : Math.min(items.length - 1, Math.max(0, index + step))];
   next.focus();
   next.scrollIntoView({ block: 'nearest' });
@@ -184,6 +228,10 @@ function moveInList(step) {
 document.addEventListener('keydown', (e) => {
   if (confirmBox.open || e.isComposing) return;
   const typing = e.target.closest('input:not([type=checkbox]), textarea, select');
+  if (e.key === 'Escape' && byId('folder_menu')?.open) {
+    byId('folder_menu').open = false;
+    return;
+  }
   if (e.key === 'Escape') {
     if (e.target.dataset.filter) {
       e.target.value = '';
@@ -205,6 +253,12 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.target.id === 'splitter' && ['ArrowUp', 'ArrowDown'].includes(e.key)) {
+    e.preventDefault();
+    resizeReader(readerSize + (e.key === 'ArrowUp' ? 4 : -4));
+    saveReader();
+    return;
+  }
   // Dans un filtre, les flèches passent directement aux résultats.
   const inFilter = typing && e.target.dataset.filter;
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && (!typing || inFilter)) {

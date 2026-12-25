@@ -38,28 +38,50 @@ pub fn (mut a App) load_demo() ! {
 			remote_path: name
 		})!
 	}
+	folders.save_folder(domain.Folder{ id: 'projets', account_id: 'demo', name: 'Projets / Atelier', folder_type: .custom, remote_path: 'Projets' })!
 	mut mails := storage.new_mail_repository(&a.db)
 	for i, m in [
 		['Alexandre Morel', 'alex@example.com', 'Mise à jour du projet',
-			'Bonjour,\n\nLa nouvelle interface est en ligne. Peux-tu relire la vue calendrier avant jeudi ?\n\nLes points encore ouverts :\n- la synchronisation IMAP\n- les pièces jointes\n\nMerci,\nAlexandre'],
+			'Bonjour,\n\nLa nouvelle interface est en ligne. Peux-tu la relire avant jeudi ?\n\nLes points encore ouverts :\n- la vue calendrier\n- les raccourcis clavier\n\nMerci,\nAlexandre'],
 		['Équipe Voodoo', 'bienvenue@example.com', 'Bienvenue sur Voodoo',
 			'Votre client de messagerie est prêt.\n\nAppuyez sur N pour écrire un message, ou sur / pour filtrer une liste.'],
 		['Marie Lambert', 'marie@example.com', 'Déjeuner vendredi ?',
 			"Salut,\n\nOn se retrouve vers 12 h 30 à l'endroit habituel ?\n\nMarie"],
 		['Bibliothèque municipale', 'pret@example.com', 'Deux documents à rendre',
 			'Vos emprunts arrivent à échéance dans cinq jours.'],
+		['Nadia Benali', 'nadia@example.com', 'Photos du week-end',
+			'Coucou,\n\nVoici les photos de la randonnée. Celle du col est ma préférée.\n\nNadia'],
+		['Jean Dupont', 'jean@example.com', "Relecture de l'architecture",
+			"Bonjour,\n\nJ'ai relu le document. Deux remarques sur le stockage, le reste me convient."],
+		['Gare de Lyon-Part-Dieu', 'billets@example.com', 'Votre billet pour Lyon',
+			'Votre billet est confirmé. Présentez-vous sur le quai deux minutes avant le départ.'],
+		['Atelier Nord', 'compta@example.com', 'Facture de décembre',
+			'Bonjour,\n\nVous trouverez la facture en pièce jointe.\n\nCordialement'],
+		['Marie Lambert', 'marie@example.com', 'Re: Notes de lecture',
+			'Merci pour les notes ! Je te rends le livre vendredi.'],
+		['Association du quartier', 'contact@example.com', 'Réunion de janvier',
+			'La prochaine réunion aura lieu à la salle des fêtes. Chacun peut proposer un sujet.'],
 	] {
 		mails.save_email(domain.Email{
-			id:         'demo-${i}'
-			account_id: 'demo'
-			folder_id:  'inbox'
-			to:         [domain.EmailAddress{'Camille Martin', 'camille@example.com'}]
-			from:       domain.EmailAddress{m[0], m[1]}
-			subject:    m[2]
-			body_text:  m[3]
-			date:       now.add(-i * 19 * time.hour)
-			is_read:    i > 1
-			created_at: now
+			id:          'demo-${i}'
+			account_id:  'demo'
+			folder_id:   'inbox'
+			to:          [domain.EmailAddress{'Camille Martin', 'camille@example.com'}]
+			from:        domain.EmailAddress{m[0], m[1]}
+			subject:     m[2]
+			body_text:   m[3]
+			attachments: if i in [4, 7] {
+				[domain.Attachment{ id: '2', filename: if i == 4 {
+					'photos.zip'
+				} else {
+					'facture.pdf'
+				}, size_bytes: 184_000 * i }]
+			} else {
+				[]
+			}
+			date:        now.add(-i * 19 * time.hour)
+			is_read:     i > 1
+			created_at:  now
 		})!
 	}
 	mut contacts := storage.new_contact_repository(&a.db)

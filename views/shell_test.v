@@ -75,3 +75,26 @@ fn test_compose_is_frozen_while_sending() {
 	state.is_busy = true
 	assert render_shell(state).contains('title="Ctrl+Entrée" disabled')
 }
+
+fn test_folder_tabs_follow_the_selected_account() {
+	mut state := app.new_app_state()
+	state.accounts = [domain.Account{ id: 'a', email_address: 'a@x.fr' },
+		domain.Account{ id: 'b', email_address: 'b@x.fr' }]
+	state.folders = [
+		domain.Folder{ id: 'a/in', account_id: 'a', folder_type: .inbox },
+		domain.Folder{ id: 'b/in', account_id: 'b', folder_type: .inbox },
+		domain.Folder{ id: 'b/perso', account_id: 'b', name: 'Perso', folder_type: .custom },
+	]
+	state.selected_folder_id = 'b/perso'
+	state.unread = {
+		'a/in': 2
+		'b/in': 3
+	}
+	out := render_shell(state)
+	assert out.contains('id="tab_b/in"')
+	assert !out.contains('id="tab_a/in"')
+	for id in ['a/in', 'b/in', 'b/perso'] {
+		assert out.contains('id="choice_${id}"'), 'le menu montre tous les comptes'
+	}
+	assert out.contains('<span class="badge">5<')
+}

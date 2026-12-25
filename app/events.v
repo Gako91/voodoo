@@ -47,6 +47,7 @@ fn (mut a App) dispatch(event string) ! {
 		'btn_more_phones' { a.state.contact_form.phones << domain.PhoneNumber{} }
 		'btn_write_contact' { a.write_to_contact() }
 		'btn_reply' { a.reply() }
+		'btn_close_mail' { a.state.selected_email_id = '' }
 		'btn_sync', 'auto_sync' { a.request_sync() }
 		else { a.dispatch_item(event)! }
 	}

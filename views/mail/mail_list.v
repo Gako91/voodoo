@@ -14,22 +14,39 @@ fn subject(email domain.Email) string {
 
 fn preview(text string) string {
 	runes := text.fields().join(' ').runes()
-	return if runes.len > 110 { runes[..110].string() + '…' } else { runes.string() }
+	return if runes.len > 220 { runes[..220].string() + '…' } else { runes.string() }
 }
 
-// render_sync_status dit où en est la réception, sans interrompre la lecture.
-fn render_sync_status(state app.AppState) string {
-	if state.sync_error != '' && !state.is_syncing {
-		return '<p class="sync failed" role="status">Réception impossible. ${markup.esc(state.sync_error)}</p>'
+fn count_label(count int, one string, many string) string {
+	return if count < 2 { '${count} ${one}' } else { '${count} ${many}' }
+}
+
+// render_status résume le dossier et la réception au bas de la fenêtre.
+fn render_status(state app.AppState) string {
+	mut parts := []string{}
+	if folder := state.selected_folder() {
+		parts << count_label(state.emails.len, 'message', 'messages')
+		unread := state.unread[folder.id]
+		if unread > 0 {
+			parts << count_label(unread, 'non lu', 'non lus')
+		}
 	}
-	text := if state.is_syncing || state.sync_pending {
-		'Réception en cours…'
+	if state.is_syncing || state.sync_pending {
+		parts << 'Réception en cours…'
 	} else if state.synced_at != '' {
-		'Actualisé à ${state.synced_at}'
-	} else {
-		return ''
+		parts << 'Actualisé à ${state.synced_at}'
 	}
-	return '<p class="sync" role="status">${text}</p>'
+	mut out := '<footer class="status"><span role="status">${parts.join(' · ')}</span><span class="hints">'
+	for key, label in {
+		'↑↓':    'parcourir'
+		'N':     'écrire'
+		'R':     'répondre'
+		'/':     'filtrer'
+		'Échap': 'fermer'
+	} {
+		out += '<span><kbd>${key}</kbd> ${label}</span>'
+	}
+	return out + '</span></footer>'
 }
 
 fn render_no_mail(state app.AppState) string {
@@ -53,32 +70,46 @@ fn render_no_mail(state app.AppState) string {
 }
 
 pub fn render_mail_list(state app.AppState) string {
-	name := if folder := state.selected_folder() { folder_label(folder) } else { 'Courrier' }
-	mut out := '<section class="list" aria-label="${markup.esc(name)}"><header><h1>${markup.esc(name)}</h1>'
+	mut out := '<header class="bar">' + render_folder_tabs(state) + '<span class="spacer"></span>'
+	if state.emails.len > 0 {
+		out += markup.filter('filter_${markup.esc(state.selected_folder_id)}', 'mail_items', 'Filtrer')
+	}
 	if state.receives_mail() {
 		busy := if state.is_syncing || state.sync_pending { ' busy' } else { '' }
-		out += '<button class="btn square${busy}" id="btn_sync" data-event="btn_sync" aria-label="Actualiser" title="Actualiser (F5)">${markup.icon('refresh')}</button>'
+		out += '<button class="btn quiet square${busy}" id="btn_sync" data-event="btn_sync" aria-label="Actualiser" title="Actualiser (F5)">${markup.icon('refresh')}</button>'
 	}
-	out += '</header>' + render_sync_status(state)
+	out += '</header>'
+	if state.sync_error != '' && !state.is_syncing {
+		out += '<p class="alert" role="status">Réception impossible. ${markup.esc(state.sync_error)}</p>'
+	}
 	if state.emails.len == 0 {
-		return out + render_no_mail(state) + '</section>'
+		return out + '<div class="blank">' + render_no_mail(state) + '</div>'
 	}
-	out += markup.filter('filter_${markup.esc(state.selected_folder_id)}', 'mail_items', 'Filtrer les messages')
-	out += '<div class="items" id="mail_items" data-scroll>'
+	out += '<div class="list items" id="mail_items" aria-label="Messages" data-scroll>'
 	for email in state.emails {
-		id := markup.esc(email.id)
-		class := if email.is_read { 'item mail-item' } else { 'item mail-item unread' }
-		current := if email.id == state.selected_email_id { ' aria-current="true"' } else { '' }
-		unread := if email.is_read { '' } else { '<span class="sr">Non lu.</span>' }
-		clip := if email.attachments.len > 0 {
-			markup.icon('attach') + '<span class="sr">Pièce jointe.</span>'
-		} else {
-			''
-		}
-		out += '<button class="${class}" id="email_${id}" data-event="email_${id}"${current}>'
-		out += '<span class="line">${unread}<strong>${markup.esc(sender_name(email))}</strong>${clip}<time>${markup.short_date(email.date)}</time></span>'
-		out += '<span class="subject">${markup.esc(subject(email))}</span>'
-		out += '<span class="preview">${markup.esc(preview(email.body_text))}</span></button>'
+		out += render_row(email, email.id == state.selected_email_id)
 	}
-	return out + '<p class="no-match" hidden>Aucun résultat</p></div></section>'
+	return out + '<p class="no-match" hidden>Aucun résultat</p></div>'
+}
+
+fn render_row(email domain.Email, selected bool) string {
+	id := markup.esc(email.id)
+	class := if email.is_read { 'item mail-item' } else { 'item mail-item unread' }
+	current := if selected { ' aria-current="true"' } else { '' }
+	unread := if email.is_read { '' } else { '<span class="sr">Non lu.</span>' }
+	clip := if email.attachments.len > 0 {
+		markup.icon('attach') + '<span class="sr">Pièce jointe.</span>'
+	} else {
+		''
+	}
+	return '<button class="${class}" id="email_${id}" data-event="email_${id}"${current}>' +
+		'<span class="dot">${unread}</span><strong>${markup.esc(sender_name(email))}</strong>' +
+		'<span class="text"><span class="subject">${markup.esc(subject(email))}</span> <span class="preview">${markup.esc(preview(email.body_text))}</span></span>' +
+		'<span class="clip">${clip}</span><time>${markup.short_date(email.date)}</time></button>'
+}
+
+// render_mail réunit onglets, liste, lecture et barre d'état.
+pub fn render_mail(state app.AppState) string {
+	return '<section class="page mail">' + render_mail_list(state) + render_mail_view(state) +
+		render_status(state) + '</section>'
 }

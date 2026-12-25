@@ -3,27 +3,34 @@ module contacts
 import app
 import views.markup
 
-pub fn render_contact_list(state app.AppState) string {
-	mut out := '<section class="list" aria-label="Contacts"><header><h1>Contacts</h1><button class="btn square" data-event="btn_add_contact" aria-label="Nouveau contact" title="Nouveau contact">${markup.icon('plus')}</button></header>'
+// render_contacts affiche le répertoire ; la fiche s'ouvre à côté.
+pub fn render_contacts(state app.AppState) string {
+	return '<section class="page"><header class="bar"><h1>Contacts</h1><span class="spacer"></span>' +
+		(if state.contacts.len > 0 {
+			markup.filter('contact_filter', 'contact_items', 'Filtrer')
+		} else {
+			''
+		}) +
+		'<button class="btn primary" data-event="btn_add_contact">${markup.icon('plus')}<span>Contact</span></button></header>' +
+		'<div class="split">${render_contact_list(state)}${render_contact_pane(state)}</div></section>'
+}
+
+fn render_contact_list(state app.AppState) string {
 	if state.contacts.len == 0 {
-		return out + markup.empty_state('contacts', 'Aucun contact', 'Le bouton + crée votre première fiche.') +
-			'</section>'
+		return '<div class="blank">' +
+			markup.empty_state('contacts', 'Aucun contact', 'Le bouton Contact crée votre première fiche.') +
+			'</div>'
 	}
-	out += markup.filter('contact_filter', 'contact_items', 'Filtrer les contacts')
-	out += '<div class="items" id="contact_items" data-scroll>'
+	mut out := '<div class="list items" id="contact_items" aria-label="Contacts" data-scroll>'
 	for contact in state.contacts {
 		id := markup.esc(contact.id)
 		name := contact.full_name()
 		current := if contact.id == state.selected_contact_id { ' aria-current="true"' } else { '' }
-		detail := if contact.organization != '' && contact.organization != name {
-			contact.organization
-		} else if contact.emails.len > 0 {
-			contact.emails[0].address
-		} else {
-			''
-		}
-		out += '<button class="item with-avatar" id="contact_${id}" data-event="contact_${id}"${current}>${markup.avatar(name)}'
-		out += '<span><strong>${markup.esc(name)}</strong><span class="muted">${markup.esc(detail)}</span></span></button>'
+		company := if contact.organization == name { '' } else { contact.organization }
+		email := if contact.emails.len > 0 { contact.emails[0].address } else { '' }
+		phone := if contact.phone_numbers.len > 0 { contact.phone_numbers[0].number } else { '' }
+		out += '<button class="item contact-item" id="contact_${id}" data-event="contact_${id}"${current}>${markup.avatar(name)}<strong>${markup.esc(name)}</strong>'
+		out += '<span class="cell">${markup.esc(company)}</span><span class="cell">${markup.esc(email)}</span><span class="cell phone">${markup.esc(phone)}</span></button>'
 	}
-	return out + '<p class="no-match" hidden>Aucun résultat</p></div></section>'
+	return out + '<p class="no-match" hidden>Aucun résultat</p></div>'
 }

@@ -1,24 +1,29 @@
 module contacts
 
-import domain
+import app
 import views.markup
 
-pub struct ContactListView {}
-
-pub fn render_contact_list(contacts []domain.Contact) string {
-	mut out := '<section class="pane"><header><h1>📇  CARNET D\'ADRESSES</h1>'
-	out += '<button class="btn success" data-event="btn_add_contact">+ Nouveau contact</button></header>'
-
-	default_contacts := [
-		domain.Contact{ id: '1', first_name: 'Jean', last_name: 'Dupont', organization: 'Voodoo Tech', job_title: 'Architecte Logiciel' },
-		domain.Contact{ id: '2', first_name: 'Marie', last_name: 'Curie', organization: 'Laboratoire V', job_title: 'Chercheuse' },
-	]
-
-	contact_list := if contacts.len > 0 { contacts } else { default_contacts }
-
-	for contact in contact_list {
-		out += '<article class="card"><h2>${markup.esc(contact.full_name())}</h2>'
-		out += '<p class="meta">${markup.esc(contact.job_title)} chez ${markup.esc(contact.organization)}</p></article>'
+pub fn render_contact_list(state app.AppState) string {
+	mut out := '<section class="list" aria-label="Contacts"><header><h1>Contacts</h1><button class="btn square" data-event="btn_add_contact" aria-label="Nouveau contact" title="Nouveau contact">${markup.icon('plus')}</button></header>'
+	if state.contacts.len == 0 {
+		return out + markup.empty_state('contacts', 'Aucun contact', 'Le bouton + crée votre première fiche.') +
+			'</section>'
 	}
-	return out + '</section>'
+	out += markup.filter('contact_filter', 'contact_items', 'Filtrer les contacts')
+	out += '<div class="items" id="contact_items" data-scroll>'
+	for contact in state.contacts {
+		id := markup.esc(contact.id)
+		name := contact.full_name()
+		current := if contact.id == state.selected_contact_id { ' aria-current="true"' } else { '' }
+		detail := if contact.organization != '' && contact.organization != name {
+			contact.organization
+		} else if contact.emails.len > 0 {
+			contact.emails[0].address
+		} else {
+			''
+		}
+		out += '<button class="item with-avatar" id="contact_${id}" data-event="contact_${id}"${current}>${markup.avatar(name)}'
+		out += '<span><strong>${markup.esc(name)}</strong><span class="muted">${markup.esc(detail)}</span></span></button>'
+	}
+	return out + '<p class="no-match" hidden>Aucun résultat</p></div></section>'
 }

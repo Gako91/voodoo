@@ -1,0 +1,59 @@
+module domain
+
+import time
+
+// EventForm contient la saisie d'un événement (dates AAAA-MM-JJ, heures HH:MM).
+pub struct EventForm {
+pub mut:
+	id          string
+	title       string
+	location    string
+	description string
+	start_date  string
+	start_time  string = '09:00'
+	end_date    string
+	end_time    string = '10:00'
+	is_all_day  bool
+}
+
+pub fn new_event_form(e Event) EventForm {
+	return EventForm{
+		id:          e.id
+		title:       e.title
+		location:    e.location
+		description: e.description
+		start_date:  e.start_time.ymmdd()
+		start_time:  e.start_time.hhmm()
+		end_date:    e.end_time.ymmdd()
+		end_time:    e.end_time.hhmm()
+		is_all_day:  e.is_all_day
+	}
+}
+
+// apply met à jour l'événement `base` avec la saisie.
+pub fn (f EventForm) apply(base Event) !Event {
+	if f.title.trim_space() == '' {
+		return error("Donnez un titre à l'événement")
+	}
+	start_clock := if f.is_all_day { '00:00' } else { f.start_time }
+	end_clock := if f.is_all_day { '23:59' } else { f.end_time }
+	start := time.parse('${f.start_date} ${start_clock}:00') or {
+		return error('Date ou heure de début invalide')
+	}
+	end := time.parse('${f.end_date} ${end_clock}:00') or {
+		return error('Date ou heure de fin invalide')
+	}
+	if end < start {
+		return error('La fin doit suivre le début')
+	}
+	return Event{
+		...base
+		title:       f.title.trim_space()
+		location:    f.location.trim_space()
+		description: f.description
+		start_time:  start
+		end_time:    end
+		is_all_day:  f.is_all_day
+		updated_at:  time.now()
+	}
+}

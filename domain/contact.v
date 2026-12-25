@@ -46,10 +46,10 @@ pub mut:
 
 pub fn (c Contact) full_name() string {
 	if c.first_name == '' && c.last_name == '' {
-		if c.emails.len > 0 {
-			return c.emails[0].address
+		if c.organization != '' {
+			return c.organization
 		}
-		return 'Inconnu'
+		return if c.emails.len > 0 { c.emails[0].address } else { 'Sans nom' }
 	}
 	if c.first_name == '' {
 		return c.last_name

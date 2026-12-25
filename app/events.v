@@ -1,0 +1,69 @@
+module app
+
+import domain
+import storage
+
+// handle applique un événement de l'interface puis relit les données affichées.
+// Toute erreur devient un message pour l'utilisateur.
+pub fn (mut a App) handle(event string) {
+	a.dispatch(event) or { a.state.set_error(err.msg()) }
+	a.reload_view() or { a.state.set_error('Lecture des données impossible : ${err}') }
+}
+
+fn (mut a App) dispatch(event string) ! {
+	match event {
+		'nav_mail', 'nav_calendar', 'nav_contacts', 'nav_settings' {
+			execute_command(mut a, Command{
+				kind:    .change_view
+				payload: event.all_after('nav_')
+			})!
+		}
+		'btn_compose' { a.open_compose() }
+		'btn_send_mail' { a.queue_send()! }
+		'btn_discard_draft' { a.discard_draft() }
+		'btn_add_account' { a.state.adding_account = true }
+		'btn_cancel_account' { a.close_account_form() }
+		'cal_prev' { a.shift_month(-1) }
+		'cal_next' { a.shift_month(1) }
+		'cal_today' { a.show_today() }
+		'btn_add_event' { a.new_event('')! }
+		'btn_save_event' { a.save_event()! }
+		'btn_cancel_event' { a.state.editing_event = false }
+		'btn_delete_event' { a.delete_event()! }
+		'btn_add_contact' { a.new_contact()! }
+		'btn_edit_contact' { a.edit_contact() }
+		'btn_save_contact' { a.save_contact()! }
+		'btn_cancel_contact' { a.state.editing_contact = false }
+		'btn_delete_contact' { a.delete_contact()! }
+		'btn_more_emails' { a.state.contact_form.emails << domain.ContactEmail{} }
+		'btn_more_phones' { a.state.contact_form.phones << domain.PhoneNumber{} }
+		'btn_write_contact' { a.write_to_contact() }
+		'btn_reply' { a.reply() }
+		else { a.dispatch_item(event)! }
+	}
+}
+
+// dispatch_item traite les événements qui portent un identifiant.
+fn (mut a App) dispatch_item(event string) ! {
+	if event.starts_with('folder_') {
+		a.state.set_view(.mail)
+		a.state.selected_folder_id = event.all_after('folder_')
+		a.state.selected_email_id = ''
+	} else if event.starts_with('email_') {
+		a.state.selected_email_id = event.all_after('email_')
+		mut mails := storage.new_mail_repository(&a.db)
+		mails.mark_read(a.state.selected_email_id)!
+	} else if event.starts_with('day_') {
+		a.new_event(event.all_after('day_'))!
+	} else if event.starts_with('event_') {
+		a.edit_event(event.all_after('event_'))!
+	} else if event.starts_with('contact_') {
+		a.check_contact_form()!
+		a.state.selected_contact_id = event.all_after('contact_')
+		a.state.editing_contact = false
+	} else if event.starts_with('theme_') {
+		name := event.all_after('theme_')
+		a.state.theme = Theme.from_string(name) or { return error('Thème inconnu') }
+		a.db.set_setting('theme', name)!
+	}
+}

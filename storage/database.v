@@ -109,6 +109,11 @@ pub fn open_database(path string) !Database {
 		PRIMARY KEY (contact_id, position)
 	);')!
 
+	db.exec('CREATE TABLE IF NOT EXISTS settings (
+		key TEXT PRIMARY KEY,
+		value TEXT NOT NULL
+	);')!
+
 	db.exec('CREATE TABLE IF NOT EXISTS events (
 		id TEXT PRIMARY KEY,
 		calendar_id TEXT,

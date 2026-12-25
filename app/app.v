@@ -2,6 +2,9 @@ module app
 
 import storage
 
+// local_id rattache les contacts et événements créés dans Voodoo.
+pub const local_id = 'local'
+
 pub struct App {
 pub mut:
 	state AppState
@@ -10,14 +13,35 @@ pub mut:
 
 pub fn new_application(db_path string) !App {
 	mut db := storage.open_database(db_path)!
-	return App{
+	theme := db.get_setting('theme')!
+	mut application := App{
 		state: new_app_state()
 		db:    db
 	}
+	application.state.theme = Theme.from_string(theme) or { Theme.system }
+	application.reload_accounts()!
+	application.reload_view()!
+	return application
 }
 
-pub fn (mut a App) run() ! {
-	a.state.set_status('Application initialisée')
+// reload_view relit dans la base ce que la vue courante affiche.
+pub fn (mut a App) reload_view() ! {
+	mut mails := storage.new_mail_repository(&a.db)
+	a.state.unread = mails.unread_counts()!
+	match a.state.current_view {
+		.mail {
+			a.state.emails = mails.list_emails(a.state.selected_folder_id)!
+		}
+		.calendar {
+			mut events := storage.new_calendar_repository(&a.db)
+			a.state.events = events.list_events(local_id)!
+		}
+		.contacts {
+			mut contacts := storage.new_contact_repository(&a.db)
+			a.state.contacts = contacts.list_contacts(local_id)!
+		}
+		else {}
+	}
 }
 
 pub fn (mut a App) close() {

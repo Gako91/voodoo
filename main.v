@@ -1,83 +1,146 @@
 module main
 
+import json2
+import os
+import rand
 import sync
 import vulpi.capabilities
 import vulpi.ipc
 import vulpi.webview
 import app
+import security
+import services
 import views
 
-const window_width = 1000
-const window_height = 700
+const window_width = 1240
+const window_height = 800
+const min_window_width = 960
+const min_window_height = 600
 const window_name = 'main'
 const app_origin = 'vulpi://app'
+// Un envoi occupe un thread ; les autres gardent l'interface réactive.
+const ipc_workers = 4
+const ipc_queue_size = 64
 
 @[heap]
 pub struct VoodooUI {
 pub mut:
 	app app.App
 mut:
+	credentials security.CredentialStore = security.SystemCredentials{}
 	// Les gestionnaires IPC peuvent s'exécuter hors du thread principal.
 	mu &sync.Mutex = sync.new_mutex()
 }
 
-// render renvoie le HTML correspondant à l'état courant.
-fn (mut ui VoodooUI) render() string {
-	ui.mu.lock()
-	defer {
-		ui.mu.unlock()
-	}
-	return views.render_shell(ui.app.state)
+// UiEvent est un clic, accompagné des champs présents dans la page.
+struct UiEvent {
+	event    string
+	fields   map[string]string
+	password string
 }
 
 // on_event applique un événement d'interface puis renvoie le nouveau rendu.
-fn (mut ui VoodooUI) on_event(event string) string {
+fn (mut ui VoodooUI) on_event(payload string) !string {
+	ev := json2.decode[UiEvent](payload)!
+	ui.mu.lock()
+	ui.app.apply_fields(ev.fields)
+	ui.mu.unlock()
+
+	// Le trousseau peut attendre un déverrouillage : jamais sous le verrou.
+	if ev.event == 'btn_save_account' {
+		ui.save_account(ev.password)
+	} else if ev.event.starts_with('delete_account_') {
+		ui.delete_account(ev.event.all_after('delete_account_'))
+	}
+
 	ui.mu.lock()
 	defer {
 		ui.mu.unlock()
 	}
-	ui.handle_ui_event(event)
-	return views.render_shell(ui.app.state)
+	ui.app.handle(ev.event)
+	html := views.render_shell(ui.app.state)
+	// Un message n'est affiché qu'une fois.
+	ui.app.state.set_status('')
+	return html
 }
 
-fn (mut ui VoodooUI) handle_ui_event(event string) {
-	match event {
-		'nav_mail' {
-			app.execute_command(mut ui.app, app.Command{ kind: .change_view, payload: 'mail' }) or {}
-		}
-		'nav_calendar' {
-			app.execute_command(mut ui.app, app.Command{ kind: .change_view, payload: 'calendar' }) or {}
-		}
-		'nav_contacts' {
-			app.execute_command(mut ui.app, app.Command{ kind: .change_view, payload: 'contacts' }) or {}
-		}
-		'nav_settings' {
-			app.execute_command(mut ui.app, app.Command{ kind: .change_view, payload: 'settings' }) or {}
-		}
-		'btn_compose' {
-			ui.app.state.set_status("Rédaction d'un nouveau message...")
-		}
-		else {
-			if event.starts_with('folder_') {
-				folder_id := event.all_after('folder_')
-				ui.app.state.selected_folder_id = folder_id
-				ui.app.state.set_status('Dossier sélectionné : ${folder_id}')
-			} else if event.starts_with('email_') {
-				email_id := event.all_after('email_')
-				ui.app.state.selected_email_id = email_id
-				ui.app.state.set_status('E-mail sélectionné : ${email_id}')
-			}
-		}
+fn (mut ui VoodooUI) set_error(message string) {
+	ui.mu.lock()
+	ui.app.state.set_error(message)
+	ui.mu.unlock()
+}
+
+fn (mut ui VoodooUI) save_account(password string) {
+	ui.mu.lock()
+	form := ui.app.state.account_form
+	ui.mu.unlock()
+	account := form.to_account(rand.uuid_v4()) or {
+		ui.set_error(err.msg())
+		return
 	}
+	if password == '' {
+		ui.set_error('Indiquez le mot de passe')
+		return
+	}
+	key := security.smtp_key(account.id)
+	ui.credentials.set(key, password) or {
+		ui.set_error('Trousseau indisponible : ${err}')
+		return
+	}
+	ui.mu.lock()
+	mut failure := ''
+	ui.app.add_account(account) or { failure = err.msg() }
+	ui.mu.unlock()
+	if failure != '' {
+		ui.credentials.delete(key) or {}
+		ui.set_error('Compte non enregistré : ${failure}')
+	}
+}
+
+fn (mut ui VoodooUI) delete_account(id string) {
+	ui.mu.lock()
+	mut failure := ''
+	ui.app.remove_account(id) or { failure = err.msg() }
+	ui.mu.unlock()
+	if failure != '' {
+		ui.set_error('Compte non supprimé : ${failure}')
+		return
+	}
+	ui.credentials.delete(security.smtp_key(id)) or {
+		ui.set_error('Compte supprimé, mais son mot de passe reste au trousseau : ${err}')
+	}
+}
+
+// send_pending_mail envoie le message en attente, sans bloquer l'interface.
+fn (mut ui VoodooUI) send_pending_mail() {
+	ui.mu.lock()
+	job := ui.app.take_send_job() or {
+		ui.mu.unlock()
+		return
+	}
+	ui.mu.unlock()
+
+	mut failure := ''
+	services.send_draft(job.account, job.draft, ui.credentials) or { failure = err.msg() }
+
+	ui.mu.lock()
+	ui.app.finish_send(failure)
+	ui.mu.unlock()
 }
 
 fn main() {
 	println('Lancement de Voodoo Email Client (Vulpi)...')
-	mut application := app.new_application('voodoo.db') or {
+	// `voodoo --demo` montre l'interface avec des données fictives, en mémoire.
+	demo := '--demo' in os.args
+	mut application := app.new_application(if demo { ':memory:' } else { 'voodoo.db' }) or {
 		panic("Erreur d'initialisation de la base de données: ${err}")
 	}
 	defer {
 		application.close()
+	}
+
+	if demo {
+		application.load_demo() or { eprintln('Données de démonstration : ${err}') }
 	}
 
 	mut ui := &VoodooUI{
@@ -95,16 +158,17 @@ fn run_window(mut ui VoodooUI) ! {
 	webview.register_protocol_text_asset('app.js', views.app_js, 'text/javascript')!
 
 	mut router := ipc.new_router()
-	router.register('ui.render', fn [mut ui] (_ ipc.Message) !string {
-		return ui.render()
-	})
 	router.register('ui.event', fn [mut ui] (msg ipc.Message) !string {
-		return ui.on_event(msg.payload)
+		return ui.on_event(msg.payload)!
+	})
+	router.register('mail.send', fn [mut ui] (_ ipc.Message) !string {
+		ui.send_pending_mail()
+		return ''
 	})
 
 	// Vulpi refuse tout par défaut : seules ces deux commandes sont ouvertes.
 	mut perms := capabilities.new_permission_set()
-	for command in ['ui.render', 'ui.event'] {
+	for command in ['ui.event', 'mail.send'] {
 		perms.grant(capabilities.Capability{
 			window:  window_name
 			command: command
@@ -117,8 +181,34 @@ fn run_window(mut ui VoodooUI) ! {
 		url:    '${app_origin}/index.html'
 		width:  window_width
 		height: window_height
+		min_width: min_window_width
+		min_height: min_window_height
 		app_id: 'voodoo'
 	)!
 	webview.attach_view_bridge(mut view, mut router, perms, window_name, app_origin)!
+	mut queue := ipc.new_dispatch_queue(router, ipc_workers, ipc_queue_size)!
+	attach_queue(mut view, mut queue)!
 	webview.run_view(view)!
+}
+
+// attach_queue exécute les commandes sur des threads de travail : par défaut,
+// Vulpi les exécute dans le thread de la fenêtre et un envoi la figerait.
+fn attach_queue(mut view webview.WebView, mut queue ipc.DispatchQueue) ! {
+	$if linux {
+		if mut view is webview.LinuxWebView {
+			view.attach_async_queue(mut queue)
+			return
+		}
+	} $else $if darwin {
+		if mut view is webview.DarwinWebView {
+			view.attach_async_queue(mut queue)
+			return
+		}
+	} $else $if windows {
+		if mut view is webview.WindowsWebView {
+			view.attach_async_queue(mut queue)
+			return
+		}
+	}
+	return error('exécution en arrière-plan indisponible sur ce système')
 }

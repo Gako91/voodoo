@@ -1,33 +1,63 @@
 module app
 
 import domain
+import time
 
 pub enum ViewMode {
 	mail
+	compose
 	calendar
 	contacts
 	settings
 }
 
+pub enum NoticeKind {
+	info
+	success
+	error
+}
+
+pub enum Theme {
+	system
+	light
+	dark
+}
+
 pub struct AppState {
 pub mut:
-	current_view        ViewMode
-	active_account_id   string
-	selected_folder_id  string
-	selected_email_id   string
+	current_view ViewMode
+	theme        Theme
+	// Courrier
+	selected_folder_id string = 'inbox'
+	selected_email_id  string
+	emails             []domain.Email
+	unread             map[string]int
+	draft              domain.Draft
+	send_pending       bool
+	is_busy            bool
+	// Calendrier
+	month             time.Time = time.now()
+	events            []domain.Event
+	editing_event     bool
+	event_form        domain.EventForm
+	event_form_start  domain.EventForm // état à l'ouverture, pour repérer une saisie
+	// Contacts
+	contacts            []domain.Contact
 	selected_contact_id string
-	selected_event_id   string
-	accounts            []domain.Account
-	is_busy             bool
-	status_message      string
+	editing_contact     bool
+	contact_form        domain.ContactForm
+	contact_form_start  domain.ContactForm
+	// Comptes
+	accounts       []domain.Account
+	adding_account bool
+	account_form   domain.AccountForm
+	// Message bref affiché une seule fois
+	status_message string
+	status_kind    NoticeKind
 }
 
 pub fn new_app_state() AppState {
-	return AppState{
-		current_view:   .mail
-		is_busy:        false
-		status_message: 'Prêt'
-	}
+	return AppState{}
 }
 
 pub fn (mut s AppState) set_view(mode ViewMode) {
@@ -36,4 +66,33 @@ pub fn (mut s AppState) set_view(mode ViewMode) {
 
 pub fn (mut s AppState) set_status(msg string) {
 	s.status_message = msg
+	s.status_kind = .info
+}
+
+pub fn (mut s AppState) set_success(msg string) {
+	s.status_message = msg
+	s.status_kind = .success
+}
+
+pub fn (mut s AppState) set_error(msg string) {
+	s.status_message = msg
+	s.status_kind = .error
+}
+
+pub fn (s AppState) selected_email() ?domain.Email {
+	for email in s.emails {
+		if email.id == s.selected_email_id {
+			return email
+		}
+	}
+	return none
+}
+
+pub fn (s AppState) selected_contact() ?domain.Contact {
+	for contact in s.contacts {
+		if contact.id == s.selected_contact_id {
+			return contact
+		}
+	}
+	return none
 }

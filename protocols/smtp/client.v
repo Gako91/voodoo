@@ -79,7 +79,7 @@ fn build_mail(email domain.Email) !netsmtp.Mail {
 		bcc:         format_mailboxes(email.bcc)!
 		subject:     email.subject
 		text:        netsmtp.Message{
-			body:        email.body_text
+			body:        email.body_text.replace('\r\n', '\n').replace('\n', '\r\n')
 			attachments: if has_body { attachments } else { [] }
 		}
 		html:        netsmtp.Message{

@@ -30,6 +30,8 @@ pub fn (mut r CalendarRepository) get_event(id string) !domain.Event {
 		start_time:  time.parse_iso8601(row.vals[6]) or { time.now() }
 		end_time:    time.parse_iso8601(row.vals[7]) or { time.now() }
 		is_all_day:  row.vals[8] == '1'
+		status:      domain.EventStatus.from_string(row.vals[9]) or { domain.EventStatus.confirmed }
+		recurrence:  row.vals[10]
 		created_at:  time.parse_iso8601(row.vals[11]) or { time.now() }
 		updated_at:  time.parse_iso8601(row.vals[12]) or { time.now() }
 	}
@@ -49,6 +51,8 @@ pub fn (mut r CalendarRepository) list_events(calendar_id string) ![]domain.Even
 			start_time:  time.parse_iso8601(row.vals[6]) or { time.now() }
 			end_time:    time.parse_iso8601(row.vals[7]) or { time.now() }
 			is_all_day:  row.vals[8] == '1'
+			status:      domain.EventStatus.from_string(row.vals[9]) or { domain.EventStatus.confirmed }
+			recurrence:  row.vals[10]
 			created_at:  time.parse_iso8601(row.vals[11]) or { time.now() }
 			updated_at:  time.parse_iso8601(row.vals[12]) or { time.now() }
 		}
@@ -73,8 +77,8 @@ pub fn (mut r CalendarRepository) save_event(event domain.Event) ! {
 		start_str,
 		end_str,
 		is_all_day.str(),
-		'confirmed',
-		'',
+		event.status.str(),
+		event.recurrence,
 		created_str,
 		updated_str,
 	])!

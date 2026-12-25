@@ -97,3 +97,16 @@ pub fn (mut r MailRepository) save_email(email domain.Email) ! {
 pub fn (mut r MailRepository) delete_email(id string) ! {
 	r.db.db.exec_param('DELETE FROM emails WHERE id = ?;', id)!
 }
+
+pub fn (mut r MailRepository) mark_read(id string) ! {
+	r.db.db.exec_param('UPDATE emails SET is_read = 1 WHERE id = ?;', id)!
+}
+
+// unread_counts renvoie le nombre de messages non lus par dossier.
+pub fn (mut r MailRepository) unread_counts() !map[string]int {
+	mut counts := map[string]int{}
+	for row in r.db.db.exec('SELECT folder_id, count(*) FROM emails WHERE is_read = 0 GROUP BY folder_id;')! {
+		counts[row.vals[0]] = row.vals[1].int()
+	}
+	return counts
+}

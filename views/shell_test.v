@@ -2,38 +2,68 @@ module views
 
 import app
 import domain
-import views.mail
 
-fn test_each_view_renders() {
+const hostile = '"><img src=x onerror="alert(1)">'
+
+fn hostile_state() app.AppState {
 	mut state := app.new_app_state()
-	for mode, expected in {
-		'mail':     'MESSAGES'
-		'calendar': 'CALENDRIER'
-		'contacts': 'CARNET'
-		'settings': 'COMPTES'
-	} {
-		state.set_view(match mode {
-			'calendar' { app.ViewMode.calendar }
-			'contacts' { app.ViewMode.contacts }
-			'settings' { app.ViewMode.settings }
-			else { app.ViewMode.mail }
-		})
-		out := render_shell(state)
-		assert out.contains(expected)
-		assert out.contains('class="nav active" data-event="nav_${mode}"')
+	state.emails = [
+		domain.Email{ id: hostile, subject: hostile, body_text: hostile, from: domain.EmailAddress{hostile, hostile} },
+	]
+	state.selected_email_id = hostile
+	state.contacts = [
+		domain.Contact{
+			id:            hostile
+			first_name:    hostile
+			organization:  hostile
+			notes:         hostile
+			emails:        [domain.ContactEmail{ label: hostile, address: hostile }]
+			phone_numbers: [domain.PhoneNumber{ label: hostile, number: hostile }]
+			addresses:     [domain.Address{ label: hostile, city: hostile }]
+		},
+	]
+	state.selected_contact_id = hostile
+	state.events = [
+		domain.Event{ id: hostile, title: hostile, location: hostile, start_time: state.month, end_time: state.month },
+	]
+	state.accounts = [domain.Account{ id: hostile, name: hostile, email_address: hostile }]
+	state.draft = domain.Draft{'x', hostile, hostile, hostile, hostile, '</textarea>${hostile}'}
+	state.contact_form = domain.new_contact_form(state.contacts[0])
+	state.event_form = domain.EventForm{ title: hostile, location: hostile, description: '</textarea>${hostile}' }
+	state.set_error(hostile)
+	return state
+}
+
+fn test_every_view_escapes_external_text() {
+	for mode in [app.ViewMode.mail, .compose, .calendar, .contacts, .settings] {
+		for editing in [false, true] {
+			mut state := hostile_state()
+			state.set_view(mode)
+			state.editing_contact = editing
+			state.editing_event = editing
+			out := render_shell(state)
+			assert !out.contains('<img'), '${mode} ${editing}'
+			assert out.contains('&lt;img'), '${mode} ${editing}'
+		}
 	}
 }
 
-fn test_external_text_is_escaped() {
-	email := domain.Email{
-		id:      '1" onclick="x'
-		subject: '<img src=x onerror="alert(1)">'
-	}
-	for out in [mail.render_mail_list([email]), mail.render_mail_view(email)] {
-		assert !out.contains('<img')
-		assert !out.contains('" onclick="')
-	}
+fn test_empty_views_render() {
 	mut state := app.new_app_state()
-	state.set_status('<b>x</b>')
-	assert !render_shell(state).contains('<b>')
+	for mode, expected in {
+		'mail':     'Aucun message'
+		'calendar': 'Rien de prévu'
+		'contacts': 'Aucun contact'
+		'settings': 'Ajoutez un compte'
+	} {
+		state.set_view(app.ViewMode.from_string(mode) or { panic(mode) })
+		assert render_shell(state).contains(expected)
+	}
+}
+
+fn test_compose_is_frozen_while_sending() {
+	mut state := app.new_app_state()
+	state.set_view(.compose)
+	state.is_busy = true
+	assert render_shell(state).contains('title="Ctrl+Entrée" disabled')
 }

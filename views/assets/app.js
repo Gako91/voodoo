@@ -1,21 +1,188 @@
-// Pont minimal : V produit le HTML, cette page l'affiche et renvoie les clics.
+// Pont minimal : V produit le HTML, cette page l'affiche et renvoie les
+// événements. Elle préserve ce que V ignore : focus, défilement, filtres.
 const root = document.getElementById('root');
+const toast = document.getElementById('toast');
+const confirmBox = document.getElementById('confirm');
+const running = new Set();
+let lastCall = 0;
+let toastTimer = 0;
 
-async function call(command, payload) {
-  try {
-    root.innerHTML = await window.__vulpi__.invoke(command, payload);
-  } catch (err) {
-    console.error(command, err);
-    const status = document.getElementById('status_text');
-    const message = 'Erreur : ' + (err && err.message ? err.message : err);
-    if (status) status.textContent = message;
-    else root.textContent = message;
+const byId = (id) => document.getElementById(id);
+
+// Le mot de passe ne part qu'à l'enregistrement du compte ; V ne le renvoie jamais.
+function payload(event) {
+  const fields = {};
+  for (const el of root.querySelectorAll('[name]:not(:disabled)')) {
+    fields[el.name] = el.type === 'checkbox' ? (el.checked ? '1' : '') : el.value;
+  }
+  const password = byId('account_password');
+  const saving = event === 'btn_save_account' && password;
+  return JSON.stringify({ event, fields, password: saving ? password.value : '' });
+}
+
+function notify(kind, text) {
+  toast.textContent = text;
+  toast.dataset.kind = kind;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, kind === 'error' ? 9000 : 4000);
+}
+
+function showError(err) {
+  console.error(err);
+  notify('error', String(err && err.message ? err.message : err));
+}
+
+function applyFilter(input) {
+  const list = byId(input.dataset.filter);
+  if (!list) return;
+  const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const words = fold(input.value).split(/\s+/).filter(Boolean);
+  let visible = 0;
+  for (const item of list.querySelectorAll('.item')) {
+    const text = fold(item.textContent);
+    item.hidden = !words.every((w) => text.includes(w));
+    if (!item.hidden) visible++;
+  }
+  list.querySelector('.no-match').hidden = visible > 0;
+}
+
+function syncAllDay() {
+  const box = byId('event_all_day');
+  if (!box) return;
+  for (const id of ['event_start_time', 'event_end_time']) byId(id).closest('.field').hidden = box.checked;
+}
+
+function display(html, current) {
+  const next = new DOMParser().parseFromString(html, 'text/html').body;
+  const notice = next.querySelector('#notice');
+  if (notice) {
+    notice.remove();
+    notify(notice.dataset.kind, notice.textContent);
+  }
+  if (!current) return; // une réponse plus récente a priorité
+
+  const active = document.activeElement;
+  const focused = active && root.contains(active) ? active.id : '';
+  const caret = focused && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
+  const scrolls = [...root.querySelectorAll('[data-scroll]')].map((el) => [el.id, el.scrollTop]);
+  const kept = [...root.querySelectorAll('[data-keep]')].map((el) => [el.id, el.value]);
+  const known = new Set([...root.querySelectorAll('[data-autofocus]')].map((el) => el.id));
+
+  root.replaceChildren(...next.childNodes);
+
+  for (const [id, value] of kept) if (byId(id)) byId(id).value = value;
+  root.querySelectorAll('[data-filter]').forEach(applyFilter);
+  syncAllDay();
+  for (const [id, top] of scrolls) if (byId(id)) byId(id).scrollTop = top;
+
+  // Un formulaire qui vient de s'ouvrir prend le focus, sinon il ne bouge pas.
+  const opened = root.querySelector('[data-autofocus]:not(:disabled)');
+  if (opened && !known.has(opened.id)) {
+    opened.focus();
+    // Curseur au début d'une réponse, à la fin d'un champ : rien n'est sélectionné.
+    const at = opened.tagName === 'TEXTAREA' ? 0 : opened.value.length;
+    opened.setSelectionRange(at, at);
+  } else if (focused && byId(focused)) {
+    byId(focused).focus({ preventScroll: true });
+    if (caret && caret[0] !== null) byId(focused).setSelectionRange(...caret);
   }
 }
 
-root.addEventListener('click', (e) => {
-  const target = e.target.closest('[data-event]');
-  if (target) call('ui.event', target.dataset.event);
+async function send(event) {
+  if (running.has(event)) return;
+  running.add(event);
+  if (toast.dataset.kind === 'error') toast.hidden = true; // l'utilisateur a réagi
+  const id = ++lastCall;
+  try {
+    display(await window.__vulpi__.invoke('ui.event', payload(event)), id === lastCall);
+  } catch (err) {
+    showError(err);
+  } finally {
+    running.delete(event);
+  }
+  if (event === 'btn_send_mail') {
+    // Sans message en attente, cette commande ne fait rien.
+    try {
+      await window.__vulpi__.invoke('mail.send', '');
+      await send('refresh');
+    } catch (err) {
+      showError(err);
+    }
+  }
+}
+
+function trigger(el) {
+  if (!el || el.disabled) return;
+  if (!el.dataset.confirm) {
+    send(el.dataset.event);
+    return;
+  }
+  byId('confirm_text').textContent = el.dataset.confirm;
+  confirmBox.returnValue = '';
+  confirmBox.onclose = () => { if (confirmBox.returnValue === 'yes') send(el.dataset.event); };
+  confirmBox.showModal();
+}
+
+root.addEventListener('click', (e) => trigger(e.target.closest('[data-event]')));
+toast.addEventListener('click', () => { toast.hidden = true; });
+
+root.addEventListener('input', (e) => {
+  if (e.target.dataset.filter) applyFilter(e.target);
 });
 
-call('ui.render', '');
+root.addEventListener('change', (e) => {
+  const { id, value } = e.target;
+  if (id === 'event_all_day') syncAllDay();
+  if (id === 'event_start_date' && byId('event_end_date').value < value) byId('event_end_date').value = value;
+  if (id === 'account_security' && ['465', '587'].includes(byId('account_port').value)) {
+    byId('account_port').value = value === 'starttls' ? '587' : '465';
+  }
+});
+
+function moveInList(step) {
+  const items = [...root.querySelectorAll('.list .item:not([hidden])')];
+  if (!items.length) return;
+  const index = items.findIndex((el) => el.hasAttribute('aria-current'));
+  const next = items[index < 0 ? 0 : Math.min(items.length - 1, Math.max(0, index + step))];
+  next.focus();
+  next.scrollIntoView({ block: 'nearest' });
+  trigger(next);
+}
+
+document.addEventListener('keydown', (e) => {
+  if (confirmBox.open || e.isComposing) return;
+  const typing = e.target.closest('input:not([type=checkbox]), textarea, select');
+  if (e.key === 'Escape') {
+    if (e.target.dataset.filter) {
+      e.target.value = '';
+      applyFilter(e.target);
+      e.target.blur();
+    } else {
+      trigger(root.querySelector('[data-cancel]'));
+    }
+    return;
+  }
+  if (e.key === 'Enter' && e.ctrlKey) {
+    e.preventDefault();
+    trigger(root.querySelector('[data-submit]'));
+    return;
+  }
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  // Dans un filtre, les flèches passent directement aux résultats.
+  const inFilter = typing && e.target.dataset.filter;
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && (!typing || inFilter)) {
+    e.preventDefault();
+    moveInList(e.key === 'ArrowDown' ? 1 : -1);
+    return;
+  }
+  if (typing) return;
+  const views = { 1: 'nav_mail', 2: 'nav_calendar', 3: 'nav_contacts', 4: 'nav_settings' };
+  const key = e.key.toLowerCase();
+  if (views[key]) send(views[key]);
+  else if (key === 'n') { e.preventDefault(); send('btn_compose'); }
+  else if (key === 'r') { e.preventDefault(); trigger(root.querySelector('[data-event=btn_reply]')); }
+  else if (key === '/') { e.preventDefault(); root.querySelector('[data-filter]')?.focus(); }
+});
+
+send('refresh');

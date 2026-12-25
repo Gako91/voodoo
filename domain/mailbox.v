@@ -10,6 +10,21 @@ pub:
 	attachment Attachment
 }
 
+// ReadMarks désigne des messages d'un dossier lus dans Voodoo, que le serveur
+// croit encore non lus.
+pub struct ReadMarks {
+pub:
+	folder Folder
+	uids   []u32
+}
+
+// MarkRequest réunit les lectures à signaler au serveur d'un compte.
+pub struct MarkRequest {
+pub:
+	account Account
+	marks   []ReadMarks
+}
+
 // MessageFlags est l'état d'un message sur le serveur.
 pub struct MessageFlags {
 pub:

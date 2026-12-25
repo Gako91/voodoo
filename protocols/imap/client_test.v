@@ -37,6 +37,12 @@ fn serve(mut listener net.TcpListener, commands chan string) {
 				'* LIST () "." "Projets.&AMk-t&AOk-"\r\n'
 		} else if command.starts_with('EXAMINE') {
 			out = '* 3 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n'
+		} else if command.starts_with('SELECT') {
+			out = '* 3 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n'
+			if command.contains('Partage') {
+				conn.write_string('${out}${tag} OK [READ-ONLY] fini\r\n') or { return }
+				continue
+			}
 		} else if command.starts_with('UID FETCH') && command.contains('ENVELOPE') {
 			out =
 				'* 2 FETCH (UID 20 FLAGS () INTERNALDATE "25-Dec-2026 10:00:01 +0000" ${envelope('=?ISO-8859-1?Q?=C9t=E9?=')} BODYSTRUCTURE (("TEXT" "PLAIN" ("CHARSET" "UTF-8") NIL NIL "QUOTED-PRINTABLE" ${plain_text.len} 2)("APPLICATION" "PDF" ("NAME" "plan.pdf") NIL NIL "BASE64" 4000) "MIXED"))\r\n' +
@@ -103,6 +109,45 @@ fn test_reads_folders_and_messages_without_changing_them() {
 			&& !command.contains('EXPUNGE'), command
 		assert !command.contains('BODY['), command
 	}
+}
+
+fn test_mark_read_only_adds_the_seen_flag() {
+	mut listener := net.listen_tcp(.ip, '127.0.0.1:0')!
+	port := listener.addr()!.port()!
+	commands := chan string{cap: 50}
+	server := spawn serve(mut listener, commands)
+	mut client := new_imap_client(domain.ServerConfig{
+		host:     '127.0.0.1'
+		port:     int(port)
+		security: .none
+	})
+	client.connect('')!
+	folder := domain.Folder{
+		remote_path:  'INBOX'
+		uid_validity: 7
+	}
+	client.mark_read(folder: folder, uids: [u32(20), 30])!
+	mut refused := []string{}
+	client.mark_read(folder: domain.Folder{ ...folder, uid_validity: 8 }, uids: [u32(20)]) or {
+		refused << 'renuméroté'
+	}
+	client.mark_read(folder: domain.Folder{ ...folder, remote_path: 'Partage' }, uids: [u32(20)]) or {
+		refused << 'lecture seule'
+	}
+	client.disconnect()
+	server.wait()
+	listener.close()!
+	assert refused == ['renuméroté', 'lecture seule']
+
+	commands.close()
+	mut writes := []string{}
+	for {
+		command := <-commands or { break }
+		if command.contains('STORE') || command.contains('EXPUNGE') || command.starts_with('CLOSE') {
+			writes << command
+		}
+	}
+	assert writes == ['UID STORE 20,30 +FLAGS.SILENT (\\Seen)']
 }
 
 fn test_downloads_attachment_in_chunks() {

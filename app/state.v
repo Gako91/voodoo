@@ -40,6 +40,9 @@ pub mut:
 	sync_pending       bool
 	is_syncing         bool
 	sync_error         string
+	mark_pending       bool // des lectures sont à signaler au serveur
+	is_marking         bool
+	mark_failed        bool // échec déjà annoncé
 	synced_at          string
 	downloads          []domain.AttachmentRequest // le premier est en cours si download_running
 	download_running   bool

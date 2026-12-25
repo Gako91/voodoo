@@ -102,9 +102,38 @@ pub fn (mut r MailRepository) delete_email(id string) ! {
 	r.db.db.exec_param('DELETE FROM emails WHERE id = ?;', id)!
 }
 
-// mark_read retient la lecture dans Voodoo : le serveur, lui, n'est pas modifié.
-pub fn (mut r MailRepository) mark_read(id string) ! {
+// mark_read retient la lecture ; read_here reste à 1 tant que le serveur
+// l'ignore. Renvoie false si le message était déjà lu.
+pub fn (mut r MailRepository) mark_read(id string) !bool {
 	r.db.db.exec_param('UPDATE emails SET is_read = 1, read_here = 1 WHERE id = ? AND is_read = 0;', id)!
+	return r.db.db.get_affected_rows_count() > 0
+}
+
+// unsent_reads renvoie, par dossier, les lectures que le serveur ignore.
+pub fn (mut r MailRepository) unsent_reads() ![]domain.ReadMarks {
+	mut marks := []domain.ReadMarks{}
+	mut uids := map[string][]u32{}
+	for row in r.db.db.exec('SELECT folder_id, uid FROM emails WHERE read_here = 1;')! {
+		uids[row.vals[0]] << row.vals[1].u32()
+	}
+	mut folders := new_folder_repository(r.db)
+	for folder in folders.list_folders()! {
+		if folder.id in uids {
+			marks << domain.ReadMarks{
+				folder: folder
+				uids:   uids[folder.id]
+			}
+		}
+	}
+	return marks
+}
+
+// reads_sent retient que le serveur connaît désormais ces lectures.
+pub fn (mut r MailRepository) reads_sent(marks domain.ReadMarks) ! {
+	for uid in marks.uids {
+		r.db.db.exec_param2('UPDATE emails SET read_here = 0 WHERE folder_id = ? AND uid = ?;',
+			marks.folder.id, uid.str())!
+	}
 }
 
 // unread_counts renvoie le nombre de messages non lus par dossier.

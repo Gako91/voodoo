@@ -67,6 +67,7 @@ function display(html, isLatest, quiet) {
     notify(notice.dataset.kind, notice.textContent);
   }
   if (next.querySelector('.shell[data-sync]')) runTask('mail.sync');
+  if (next.querySelector('.shell[data-mark]')) runTask('mail.mark_read');
   if (next.querySelector('.shell[data-download]')) runTask('mail.download');
   if (!isLatest) return; // une réponse plus récente a priorité
 

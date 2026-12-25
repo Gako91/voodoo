@@ -11,8 +11,8 @@ const network_timeout = 30 * time.second
 const chunk_bytes = 512 * 1024
 const max_text_bytes = 256 * 1024
 
-// ImapClient lit une boîte sans jamais la modifier : les dossiers sont ouverts
-// par EXAMINE et les corps lus par BODY.PEEK.
+// ImapClient lit une boîte sans la modifier : les dossiers sont ouverts par
+// EXAMINE et les corps lus par BODY.PEEK. Seul mark_read écrit sur le serveur.
 pub struct ImapClient {
 pub mut:
 	config domain.ServerConfig
@@ -227,6 +227,20 @@ fn (mut c ImapClient) fetch_emails(folder domain.Folder, uids []u32) ![]domain.E
 		email.body_text = texts[email.uid]
 	}
 	return emails
+}
+
+// mark_read ajoute l'indicateur « lu » aux messages, et ne change rien d'autre.
+pub fn (mut c ImapClient) mark_read(marks domain.ReadMarks) ! {
+	box := c.session.select_mailbox(marks.folder.remote_path)!
+	if box.uid_validity != marks.folder.uid_validity {
+		return error('le dossier a changé sur le serveur, actualisez-le')
+	}
+	if box.read_only {
+		return error('le dossier est en lecture seule')
+	}
+	// Par UID : mark_seen de net.imap désigne les messages par leur position,
+	// qui change dès qu'un autre est supprimé.
+	c.session.uid_store(netimap.seq_set(marks.uids), '+FLAGS.SILENT', ['\\Seen'])!
 }
 
 // fetch_attachment lit un fichier joint par morceaux, remis décodés à `sink`,

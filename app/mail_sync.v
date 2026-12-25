@@ -16,9 +16,19 @@ pub fn (mut a App) request_sync() {
 	}
 }
 
+// wants_sync et wants_mark s'excluent : un état lu sur le serveur avant le
+// marquage, mais enregistré après, ferait redevenir le message non lu.
+pub fn (s AppState) wants_sync() bool {
+	return s.sync_pending && !s.is_syncing && !s.is_marking
+}
+
+pub fn (s AppState) wants_mark() bool {
+	return s.mark_pending && !s.is_syncing && !s.is_marking
+}
+
 // take_sync_requests remet la synchronisation en attente, une seule à la fois.
 pub fn (mut a App) take_sync_requests() ![]sync_engine.MailRequest {
-	if !a.state.sync_pending || a.state.is_syncing {
+	if !a.state.wants_sync() {
 		return []
 	}
 	a.state.sync_pending = false
@@ -60,6 +70,10 @@ pub fn (mut a App) finish_sync(snapshots []domain.AccountSnapshot, errors []stri
 	a.state.sync_error = failures.join(' · ')
 	if failures.len == 0 {
 		a.state.synced_at = time.now().hhmm()
+		// Le serveur répond : les lectures pas encore signalées sont retentées.
+		mut mails := storage.new_mail_repository(&a.db)
+		unsent := mails.unsent_reads() or { [] }
+		a.state.mark_pending = unsent.len > 0
 	}
 }
 

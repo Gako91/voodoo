@@ -23,6 +23,32 @@ pub fn receive_mail(request sync_engine.MailRequest, credentials security.Creden
 	return sync_engine.fetch_mail(request, password)!
 }
 
+// mark_read signale des lectures au serveur et renvoie celles qu'il a acceptées ;
+// un dossier refusé n'empêche pas les autres.
+pub fn mark_read(request domain.MarkRequest, credentials security.CredentialStore, mut errors []string) ![]domain.ReadMarks {
+	password := credentials.get(security.account_key(request.account.id))!
+	mut client := imap.new_imap_client(request.account.incoming)
+	client.connect(password)!
+	defer {
+		client.disconnect()
+	}
+	mut sent := []domain.ReadMarks{}
+	for marks in request.marks {
+		client.mark_read(marks) or {
+			errors << '${marks.folder.name} : ${describe(err)}'
+			continue
+		}
+		sent << marks
+	}
+	return sent
+}
+
+// describe donne un texte à toute erreur : certaines erreurs réseau de V n'en ont pas.
+pub fn describe(err IError) string {
+	message := err.msg().trim_space()
+	return if message == '' { 'connexion interrompue' } else { message }
+}
+
 // download_attachment enregistre un fichier joint dans `dir` et renvoie son chemin.
 pub fn download_attachment(request domain.AttachmentRequest, credentials security.CredentialStore, dir string) !string {
 	password := credentials.get(security.account_key(request.account.id))!

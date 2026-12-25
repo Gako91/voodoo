@@ -65,7 +65,9 @@ fn (mut a App) dispatch_item(event string) ! {
 	} else if event.starts_with('email_') {
 		a.state.selected_email_id = event.all_after('email_')
 		mut mails := storage.new_mail_repository(&a.db)
-		mails.mark_read(a.state.selected_email_id)!
+		if mails.mark_read(a.state.selected_email_id)! && a.state.receives_mail() {
+			a.state.mark_pending = true
+		}
 	} else if event.starts_with('edit_account_') {
 		a.edit_account(event.all_after('edit_account_'))
 	} else if event.starts_with('day_') {

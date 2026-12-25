@@ -21,9 +21,9 @@ const min_window_width = 960
 const min_window_height = 600
 const window_name = 'main'
 const app_origin = 'vulpi://app'
-// Envoi, réception, téléchargement et choix d'un fichier occupent chacun un
-// thread au plus ; les autres gardent l'interface réactive.
-const ipc_workers = 6
+// Envoi, réception, marquage, téléchargement et choix d'un fichier occupent
+// chacun un thread au plus ; les autres gardent l'interface réactive.
+const ipc_workers = 7
 const ipc_queue_size = 64
 
 @[heap]
@@ -141,11 +141,9 @@ fn (mut ui VoodooUI) delete_account(id string) {
 	}
 }
 
-// reason décrit une erreur. Certaines erreurs réseau de V ont un texte vide,
-// qu'il ne faut surtout pas prendre pour une réussite.
+// reason décrit une erreur ; un texte vide passerait pour une réussite.
 fn reason(err IError) string {
-	message := err.msg().trim_space()
-	return if message == '' { 'connexion interrompue' } else { message }
+	return services.describe(err)
 }
 
 // send_pending_mail envoie le message en attente, sans bloquer l'interface.
@@ -188,6 +186,32 @@ fn (mut ui VoodooUI) sync_mail() ! {
 
 	ui.mu.lock()
 	ui.app.finish_sync(snapshots, errors)
+	ui.mu.unlock()
+}
+
+// mark_read signale au serveur les messages lus, sans bloquer l'interface.
+fn (mut ui VoodooUI) mark_read() ! {
+	ui.mu.lock()
+	requests := ui.app.take_marks() or {
+		ui.mu.unlock()
+		return err
+	}
+	ui.mu.unlock()
+	if requests.len == 0 {
+		return
+	}
+
+	mut sent := []domain.ReadMarks{}
+	mut errors := []string{}
+	for request in requests {
+		sent << services.mark_read(request, ui.credentials, mut errors) or {
+			errors << '${request.account.email_address} : ${reason(err)}'
+			continue
+		}
+	}
+
+	ui.mu.lock()
+	ui.app.finish_marks(sent, errors)
 	ui.mu.unlock()
 }
 
@@ -305,6 +329,11 @@ fn run_window(mut ui VoodooUI) ! {
 		return ''
 	})
 
+	router.register('mail.mark_read', fn [mut ui] (_ ipc.Message) !string {
+		ui.mark_read()!
+		return ''
+	})
+
 	router.register('mail.download', fn [mut ui] (_ ipc.Message) !string {
 		ui.download_next()
 		return ''
@@ -317,7 +346,8 @@ fn run_window(mut ui VoodooUI) ! {
 
 	// Vulpi refuse tout par défaut : seules ces commandes sont ouvertes.
 	mut perms := capabilities.new_permission_set()
-	for command in ['ui.event', 'draft.save', 'mail.send', 'mail.sync', 'mail.download', 'mail.attach'] {
+	for command in ['ui.event', 'draft.save', 'mail.send', 'mail.sync', 'mail.mark_read',
+		'mail.download', 'mail.attach'] {
 		perms.grant(capabilities.Capability{
 			window:  window_name
 			command: command

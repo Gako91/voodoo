@@ -157,3 +157,69 @@ fn test_attachment_downloads_are_queued() {
 	assert a.state.status_kind == .error
 	assert a.state.downloads.len == 0
 }
+
+fn opened_mail() !App {
+	mut a := new_test_app()!
+	sync(mut a, snapshot(1, 1, [domain.MessageFlags{ uid: 1 }, domain.MessageFlags{ uid: 2 }],
+		[mail(1, false), mail(2, false)]))!
+	assert !a.state.wants_mark()
+	a.handle('email_acc/INBOX#1')
+	return a
+}
+
+fn test_reading_is_reported_once() {
+	mut a := opened_mail()!
+	assert a.state.wants_mark()
+	requests := a.take_marks()!
+	assert requests.len == 1
+	assert requests[0].marks.len == 1
+	assert requests[0].marks[0].uids == [u32(1)]
+	assert requests[0].marks[0].folder.uid_validity == 1
+
+	// Pendant l'envoi : ni réception ni second envoi, mais la lecture continue.
+	a.request_sync()
+	assert !a.state.wants_sync()
+	assert a.take_sync_requests()!.len == 0
+	a.handle('email_acc/INBOX#2')
+	assert a.take_marks()!.len == 0
+
+	a.finish_marks(requests[0].marks, [])
+	assert a.state.wants_sync()
+	next := a.take_marks()!
+	assert next[0].marks[0].uids == [u32(2)]
+	a.finish_marks(next[0].marks, [])
+	a.handle('email_acc/INBOX#1')
+	assert !a.state.wants_mark(), 'un message déjà lu ne demande rien'
+
+	// Remis « non lu » depuis un autre appareil : Voodoo suit le serveur.
+	sync(mut a, snapshot(1, 1, [domain.MessageFlags{ uid: 1 }, domain.MessageFlags{ uid: 2, is_read: true }],
+		[]))!
+	assert a.state.unread['acc/INBOX'] == 1
+	assert !a.state.wants_mark()
+}
+
+fn test_failed_report_is_retried_after_next_sync() {
+	mut a := opened_mail()!
+	a.take_marks()!
+	a.finish_marks([], ['panne'])
+	assert a.state.status_kind == .error
+	assert !a.state.wants_mark(), 'pas de nouvel essai en boucle'
+	a.state.set_status('')
+
+	sync(mut a, snapshot(1, 1, [domain.MessageFlags{ uid: 1 }, domain.MessageFlags{ uid: 2 }],
+		[]))!
+	assert a.state.unread['acc/INBOX'] == 1, 'le message reste lu ici'
+	assert a.take_marks()![0].marks[0].uids == [u32(1)]
+	a.finish_marks([], ['panne'])
+	assert a.state.status_message == '', 'le même échec n est annoncé qu une fois'
+}
+
+fn test_no_report_during_reception() {
+	mut a := opened_mail()!
+	a.request_sync()
+	a.take_sync_requests()!
+	assert !a.state.wants_mark()
+	assert a.take_marks()!.len == 0
+	a.finish_sync([], ['panne'])
+	assert a.state.wants_mark()
+}

@@ -11,6 +11,14 @@ fn hostile_state() app.AppState {
 		domain.Email{ id: hostile, subject: hostile, body_text: hostile, from: domain.EmailAddress{hostile, hostile} },
 	]
 	state.selected_email_id = hostile
+	state.opened_email = domain.Email{
+		...state.emails[0]
+		to:          [domain.EmailAddress{hostile, hostile}]
+		attachments: [domain.Attachment{ filename: hostile }]
+	}
+	state.folders = [domain.Folder{ id: hostile, name: hostile, account_id: hostile, folder_type: .custom }]
+	state.selected_folder_id = hostile
+	state.sync_error = hostile
 	state.contacts = [
 		domain.Contact{
 			id:            hostile
@@ -51,7 +59,7 @@ fn test_every_view_escapes_external_text() {
 fn test_empty_views_render() {
 	mut state := app.new_app_state()
 	for mode, expected in {
-		'mail':     'Aucun message'
+		'mail':     'Bienvenue'
 		'calendar': 'Rien de prévu'
 		'contacts': 'Aucun contact'
 		'settings': 'Ajoutez un compte'

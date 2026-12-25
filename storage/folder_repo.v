@@ -1,0 +1,126 @@
+module storage
+
+import domain
+
+// FolderRepository conserve les dossiers et y range ce que dit le serveur.
+pub struct FolderRepository {
+pub mut:
+	db &Database
+}
+
+pub fn new_folder_repository(db &Database) FolderRepository {
+	return FolderRepository{
+		db: db
+	}
+}
+
+pub fn (mut r FolderRepository) list_folders() ![]domain.Folder {
+	mut folders := []domain.Folder{}
+	for row in r.db.db.exec('SELECT id, account_id, name, folder_type, remote_path, uid_validity, is_synced FROM folders;')! {
+		v := row.vals
+		folders << domain.Folder{
+			id:           v[0]
+			account_id:   v[1]
+			name:         v[2]
+			folder_type:  domain.FolderType.from_string(v[3]) or { domain.FolderType.custom }
+			remote_path:  v[4]
+			uid_validity: v[5].u32()
+			is_synced:    v[6] == '1'
+		}
+	}
+	// Dossiers usuels d'abord, puis les autres par ordre alphabétique.
+	folders.sort_with_compare(fn (a &domain.Folder, b &domain.Folder) int {
+		if a.folder_type != b.folder_type {
+			return int(a.folder_type) - int(b.folder_type)
+		}
+		return compare_strings(a.name.to_lower(), b.name.to_lower())
+	})
+	return folders
+}
+
+pub fn (mut r FolderRepository) save_folder(f domain.Folder) ! {
+	// L'état de synchronisation d'un dossier déjà connu est conservé.
+	r.db.db.exec_param_many('INSERT INTO folders (id, account_id, name, folder_type, remote_path) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, folder_type = excluded.folder_type;', [
+		f.id,
+		f.account_id,
+		f.name,
+		f.folder_type.str(),
+		f.remote_path,
+	])!
+}
+
+// known renvoie ce que la base contient déjà d'un dossier.
+pub fn (mut r FolderRepository) known(folder_id string) !domain.KnownMailbox {
+	rows := r.db.db.exec_param('SELECT uid_validity FROM folders WHERE id = ?;', folder_id)!
+	if rows.len == 0 {
+		return domain.KnownMailbox{}
+	}
+	mut uids := []u32{}
+	for row in r.db.db.exec_param('SELECT uid FROM emails WHERE folder_id = ?;', folder_id)! {
+		uids << row.vals[0].u32()
+	}
+	return domain.KnownMailbox{
+		uid_validity: rows[0].vals[0].u32()
+		uids:         uids
+	}
+}
+
+// apply_snapshot enregistre une synchronisation, en tout ou rien.
+pub fn (mut r FolderRepository) apply_snapshot(snapshot domain.AccountSnapshot) ! {
+	r.db.transaction('apply_snapshot', fn [mut r, snapshot] () ! {
+		r.replace_folders(snapshot)!
+		for update in snapshot.updates {
+			r.apply_update(update)!
+		}
+	})!
+}
+
+fn (mut r FolderRepository) replace_folders(snapshot domain.AccountSnapshot) ! {
+	ids := snapshot.folders.map(it.id)
+	for row in r.db.db.exec_param('SELECT id FROM folders WHERE account_id = ?;', snapshot.account_id)! {
+		if row.vals[0] !in ids {
+			r.db.db.exec_param('DELETE FROM emails WHERE folder_id = ?;', row.vals[0])!
+			r.db.db.exec_param('DELETE FROM folders WHERE id = ?;', row.vals[0])!
+		}
+	}
+	for folder in snapshot.folders {
+		r.save_folder(folder)!
+	}
+}
+
+fn (mut r FolderRepository) apply_update(update domain.MailboxUpdate) ! {
+	if r.known(update.folder_id)!.uid_validity != update.uid_validity {
+		// Le serveur a renuméroté : les anciens UID ne désignent plus rien.
+		r.db.db.exec_param('DELETE FROM emails WHERE folder_id = ?;', update.folder_id)!
+	}
+	mut present := map[u32]bool{}
+	for f in update.flags {
+		present[f.uid] = true
+		// Un message lu ici le reste, même si le serveur l'ignore.
+		r.db.db.exec_param_many("UPDATE emails SET is_read = max(CAST(? AS INTEGER), read_here), read_here = CASE WHEN ? = '1' THEN 0 ELSE read_here END, is_flagged = ? WHERE folder_id = ? AND uid = ?;", [
+			flag(f.is_read),
+			flag(f.is_read),
+			flag(f.is_flagged),
+			update.folder_id,
+			f.uid.str(),
+		])!
+	}
+	for uid in r.known(update.folder_id)!.uids {
+		if uid >= update.first_uid && uid !in present {
+			r.db.db.exec_param2('DELETE FROM emails WHERE folder_id = ? AND uid = ?;', update.folder_id,
+				uid.str())!
+		}
+	}
+	mut mails := new_mail_repository(r.db)
+	for email in update.emails {
+		mails.save_email(email)!
+	}
+	r.db.db.exec_param2('UPDATE folders SET uid_validity = ?, is_synced = 1 WHERE id = ?;',
+		update.uid_validity.str(), update.folder_id)!
+}
+
+// delete_account_mail oublie la copie locale du courrier d'un compte.
+pub fn (mut r FolderRepository) delete_account_mail(account_id string) ! {
+	r.db.db.exec_param('DELETE FROM emails WHERE account_id = ?;', account_id)!
+	r.db.db.exec_param('DELETE FROM folders WHERE account_id = ?;', account_id)!
+}

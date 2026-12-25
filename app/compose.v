@@ -46,6 +46,9 @@ fn (mut a App) apply_account_field(name string, value string) {
 		'account_host' { a.state.account_form.host = value }
 		'account_port' { a.state.account_form.port = value }
 		'account_security' { a.state.account_form.security = value }
+		'account_imap_host' { a.state.account_form.imap_host = value }
+		'account_imap_port' { a.state.account_form.imap_port = value }
+		'account_imap_security' { a.state.account_form.imap_security = value }
 		'account_username' { a.state.account_form.username = value }
 		else {}
 	}
@@ -111,7 +114,7 @@ fn (mut a App) start_draft(draft domain.Draft) {
 }
 
 fn (mut a App) reply() {
-	email := a.state.selected_email() or { return }
+	email := a.state.opened_email or { return }
 	subject := if email.subject.to_lower().starts_with('re:') {
 		email.subject
 	} else {
@@ -120,7 +123,11 @@ fn (mut a App) reply() {
 	quoted := email.body_text.split_into_lines().map('> ' + it).join('\n')
 	author := if email.from.name == '' { email.from.address } else { email.from.name }
 	a.start_draft(domain.Draft{
-		to:      email.from.address
+		to:      if email.reply_to.len > 0 {
+			email.reply_to.map(it.address).join(', ')
+		} else {
+			email.from.address
+		}
 		subject: subject
 		body:    '\n\n${author} a écrit :\n${quoted}'
 	})

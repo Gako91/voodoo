@@ -60,13 +60,13 @@ pub fn open_database(path string) !Database {
 		created_at TEXT
 	);')!
 
-	db.exec('CREATE TABLE IF NOT EXISTS contacts (
+	db.exec("CREATE TABLE IF NOT EXISTS contacts (
 		id TEXT PRIMARY KEY,
 		account_id TEXT,
 		first_name TEXT,
 		last_name TEXT,
 		middle_name TEXT,
-		nickname TEXT NOT NULL DEFAULT \'\',
+		nickname TEXT NOT NULL DEFAULT '',
 		organization TEXT,
 		job_title TEXT,
 		notes TEXT,
@@ -74,12 +74,19 @@ pub fn open_database(path string) !Database {
 		vcard_uid TEXT,
 		created_at TEXT,
 		updated_at TEXT
-	);')!
+	);")!
 
 	// Bases créées avant l'ajout du surnom.
-	if 'nickname' !in db.columns('contacts')! {
-		db.exec('ALTER TABLE contacts ADD COLUMN nickname TEXT NOT NULL DEFAULT \'\';')!
+	add_column(db, 'contacts', 'nickname', "TEXT NOT NULL DEFAULT ''")!
+	// Bases antérieures à la réception IMAP.
+	add_column(db, 'folders', 'uid_validity', 'INTEGER NOT NULL DEFAULT 0')!
+	add_column(db, 'folders', 'is_synced', 'INTEGER NOT NULL DEFAULT 0')!
+	add_column(db, 'emails', 'uid', 'INTEGER NOT NULL DEFAULT 0')!
+	add_column(db, 'emails', 'read_here', 'INTEGER NOT NULL DEFAULT 0')!
+	for name in ['to_list', 'cc_list', 'reply_to_list', 'attachments'] {
+		add_column(db, 'emails', name, "TEXT NOT NULL DEFAULT ''")!
 	}
+	db.exec('CREATE INDEX IF NOT EXISTS emails_by_folder ON emails (folder_id, date);')!
 
 	db.exec('CREATE TABLE IF NOT EXISTS contact_emails (
 		contact_id TEXT NOT NULL,
@@ -133,6 +140,23 @@ pub fn open_database(path string) !Database {
 	return Database{
 		db: db
 	}
+}
+
+fn add_column(db sqlite.DB, table string, column string, definition string) ! {
+	if column !in db.columns(table)! {
+		db.exec('ALTER TABLE ${table} ADD COLUMN ${column} ${definition};')!
+	}
+}
+
+// transaction exécute `work` en tout ou rien.
+pub fn (mut d Database) transaction(name string, work fn () !) ! {
+	d.db.savepoint(name)!
+	work() or {
+		d.db.rollback_to(name) or {}
+		d.db.release_savepoint(name) or {}
+		return err
+	}
+	d.db.release_savepoint(name)!
 }
 
 pub fn (mut d Database) close() {

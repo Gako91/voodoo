@@ -9,7 +9,7 @@ import time
 pub fn (mut a App) load_demo() ! {
 	now := time.now()
 	today := time.new(year: now.year, month: now.month, day: now.day)
-	a.add_account(domain.Account{
+	a.save_account(domain.Account{
 		id:            'demo'
 		name:          'Camille Martin'
 		email_address: 'camille@example.com'
@@ -22,6 +22,22 @@ pub fn (mut a App) load_demo() ! {
 		updated_at:    now
 	})!
 	a.state.set_status('')
+	mut folders := storage.new_folder_repository(&a.db)
+	for id, name in {
+		'inbox':   'INBOX'
+		'sent':    'Envoyés'
+		'drafts':  'Brouillons'
+		'archive': 'Archives'
+		'trash':   'Corbeille'
+	} {
+		folders.save_folder(domain.Folder{
+			id:          id
+			account_id:  'demo'
+			name:        name
+			folder_type: domain.FolderType.from_string(id) or { domain.FolderType.custom }
+			remote_path: name
+		})!
+	}
 	mut mails := storage.new_mail_repository(&a.db)
 	for i, m in [
 		['Alexandre Morel', 'alex@example.com', 'Mise à jour du projet',
@@ -35,7 +51,9 @@ pub fn (mut a App) load_demo() ! {
 	] {
 		mails.save_email(domain.Email{
 			id:         'demo-${i}'
+			account_id: 'demo'
 			folder_id:  'inbox'
+			to:         [domain.EmailAddress{'Camille Martin', 'camille@example.com'}]
 			from:       domain.EmailAddress{m[0], m[1]}
 			subject:    m[2]
 			body_text:  m[3]

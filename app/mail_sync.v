@@ -1,0 +1,88 @@
+module app
+
+import domain
+import storage
+import sync_engine
+import time
+
+pub fn (s AppState) receives_mail() bool {
+	return s.accounts.any(it.incoming.host != '')
+}
+
+// request_sync demande une synchronisation, faite ensuite en arrière-plan.
+pub fn (mut a App) request_sync() {
+	if a.state.receives_mail() {
+		a.state.sync_pending = true
+	}
+}
+
+// take_sync_requests remet la synchronisation en attente, une seule à la fois.
+pub fn (mut a App) take_sync_requests() ![]sync_engine.MailRequest {
+	if !a.state.sync_pending || a.state.is_syncing {
+		return []
+	}
+	a.state.sync_pending = false
+	mut repo := storage.new_folder_repository(&a.db)
+	mut requests := []sync_engine.MailRequest{}
+	for account in a.state.accounts {
+		if account.incoming.host == '' {
+			continue
+		}
+		mut known := map[string]domain.KnownMailbox{}
+		for folder in a.state.folders {
+			if folder.account_id == account.id
+				&& (folder.folder_type == .inbox || folder.id == a.state.selected_folder_id) {
+				known[folder.id] = repo.known(folder.id)!
+			}
+		}
+		requests << sync_engine.MailRequest{
+			account:   account
+			folder_id: a.state.selected_folder_id
+			known:     known
+		}
+	}
+	a.state.is_syncing = requests.len > 0
+	return requests
+}
+
+// finish_sync enregistre ce qui a été reçu ; `errors` décrit les échecs.
+pub fn (mut a App) finish_sync(snapshots []domain.AccountSnapshot, errors []string) {
+	a.state.is_syncing = false
+	mut failures := errors.clone()
+	mut repo := storage.new_folder_repository(&a.db)
+	for snapshot in snapshots {
+		// Le compte a pu être supprimé entre-temps.
+		if !a.state.accounts.any(it.id == snapshot.account_id) {
+			continue
+		}
+		repo.apply_snapshot(snapshot) or { failures << err.msg() }
+	}
+	a.state.sync_error = failures.join(' · ')
+	if failures.len == 0 {
+		a.state.synced_at = time.now().hhmm()
+	}
+}
+
+fn (mut a App) open_folder(id string) {
+	a.state.set_view(.mail)
+	a.state.selected_folder_id = id
+	a.state.selected_email_id = ''
+	if folder := a.state.selected_folder() {
+		if !folder.is_synced {
+			a.request_sync()
+		}
+	}
+}
+
+// reload_folders garde un dossier valide sélectionné, la réception par défaut.
+fn (mut a App) reload_folders() ! {
+	mut repo := storage.new_folder_repository(&a.db)
+	a.state.folders = repo.list_folders()!
+	if a.state.selected_folder() == none {
+		a.state.selected_folder_id = if a.state.folders.len > 0 {
+			a.state.folders[0].id
+		} else {
+			''
+		}
+	}
+}

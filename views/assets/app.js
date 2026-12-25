@@ -6,6 +6,11 @@ const confirmBox = document.getElementById('confirm');
 const running = new Set();
 let lastCall = 0;
 let toastTimer = 0;
+let syncing = false;
+
+// Événements sans action de l'utilisateur : ils ne doivent pas le déranger.
+const background = new Set(['refresh', 'auto_sync']);
+const syncInterval = 5 * 60 * 1000;
 
 const byId = (id) => document.getElementById(id);
 
@@ -53,14 +58,21 @@ function syncAllDay() {
   for (const id of ['event_start_time', 'event_end_time']) byId(id).closest('.field').hidden = box.checked;
 }
 
-function display(html, current) {
+function display(html, current, quiet) {
   const next = new DOMParser().parseFromString(html, 'text/html').body;
   const notice = next.querySelector('#notice');
   if (notice) {
     notice.remove();
     notify(notice.dataset.kind, notice.textContent);
   }
+  if (next.querySelector('.shell[data-sync]')) syncMail();
   if (!current) return; // une réponse plus récente a priorité
+
+  // Pendant une saisie, seule la barre latérale est mise à jour.
+  if (quiet && document.activeElement.closest('main [name]')) {
+    root.querySelector('.sidebar').replaceWith(next.querySelector('.sidebar'));
+    return;
+  }
 
   const active = document.activeElement;
   const focused = active && root.contains(active) ? active.id : '';
@@ -89,13 +101,28 @@ function display(html, current) {
   }
 }
 
+async function syncMail() {
+  if (syncing) return;
+  syncing = true;
+  try {
+    await window.__vulpi__.invoke('mail.sync', '');
+  } catch (err) {
+    showError(err);
+    return;
+  } finally {
+    syncing = false;
+  }
+  await send('refresh');
+}
+
 async function send(event) {
-  if (running.has(event)) return;
+  const quiet = background.has(event);
+  if (running.has(event) && !quiet) return;
   running.add(event);
-  if (toast.dataset.kind === 'error') toast.hidden = true; // l'utilisateur a réagi
+  if (!quiet && toast.dataset.kind === 'error') toast.hidden = true; // l'utilisateur a réagi
   const id = ++lastCall;
   try {
-    display(await window.__vulpi__.invoke('ui.event', payload(event)), id === lastCall);
+    display(await window.__vulpi__.invoke('ui.event', payload(event)), id === lastCall, quiet);
   } catch (err) {
     showError(err);
   } finally {
@@ -135,8 +162,10 @@ root.addEventListener('change', (e) => {
   const { id, value } = e.target;
   if (id === 'event_all_day') syncAllDay();
   if (id === 'event_start_date' && byId('event_end_date').value < value) byId('event_end_date').value = value;
-  if (id === 'account_security' && ['465', '587'].includes(byId('account_port').value)) {
-    byId('account_port').value = value === 'starttls' ? '587' : '465';
+  const ports = { account_security: ['465', '587'], account_imap_security: ['993', '143'] }[id];
+  if (ports) {
+    const port = byId(id.replace('security', 'port'));
+    if (ports.includes(port.value)) port.value = ports[value === 'starttls' ? 1 : 0];
   }
 });
 
@@ -163,6 +192,11 @@ document.addEventListener('keydown', (e) => {
     }
     return;
   }
+  if (e.key === 'F5') {
+    e.preventDefault();
+    send('btn_sync');
+    return;
+  }
   if (e.key === 'Enter' && e.ctrlKey) {
     e.preventDefault();
     trigger(root.querySelector('[data-submit]'));
@@ -185,4 +219,5 @@ document.addEventListener('keydown', (e) => {
   else if (key === '/') { e.preventDefault(); root.querySelector('[data-filter]')?.focus(); }
 });
 
-send('refresh');
+send('auto_sync');
+setInterval(() => send('auto_sync'), syncInterval);

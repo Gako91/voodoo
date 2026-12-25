@@ -27,10 +27,20 @@ pub fn new_application(db_path string) !App {
 // reload_view relit dans la base ce que la vue courante affiche.
 pub fn (mut a App) reload_view() ! {
 	mut mails := storage.new_mail_repository(&a.db)
+	a.reload_folders()!
 	a.state.unread = mails.unread_counts()!
 	match a.state.current_view {
 		.mail {
 			a.state.emails = mails.list_emails(a.state.selected_folder_id)!
+			// Le message ouvert a pu disparaître du serveur.
+			a.state.opened_email = none
+			if a.state.selected_email_id != '' {
+				if email := mails.get_email_by_id(a.state.selected_email_id) {
+					a.state.opened_email = email
+				} else {
+					a.state.selected_email_id = ''
+				}
+			}
 		}
 		.calendar {
 			mut events := storage.new_calendar_repository(&a.db)

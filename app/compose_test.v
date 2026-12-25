@@ -9,7 +9,7 @@ fn new_test_app() !App {
 		email: 'moi@example.com'
 		host:  'smtp.example.com'
 	}
-	a.add_account(form.to_account('acc')!)!
+	a.save_account(form.apply(domain.Account{ id: 'acc' })!)!
 	return a
 }
 
@@ -28,14 +28,15 @@ fn test_account_is_stored_and_removed() {
 
 fn test_invalid_account_forms_are_refused() {
 	valid := domain.AccountForm{ email: 'a@b.fr', host: 'smtp.b.fr' }
-	valid.to_account('x')!
+	valid.apply(domain.Account{})!
 	for form in [
 		domain.AccountForm{ ...valid, email: 'pas une adresse' },
 		domain.AccountForm{ ...valid, host: '' },
 		domain.AccountForm{ ...valid, port: '99999' },
 		domain.AccountForm{ ...valid, security: 'none' },
+		domain.AccountForm{ ...valid, imap_host: 'imap.b.fr', imap_security: 'none' },
 	] {
-		if _ := form.to_account('x') {
+		if _ := form.apply(domain.Account{}) {
 			assert false, form.str()
 		}
 	}

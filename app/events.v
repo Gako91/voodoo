@@ -21,7 +21,15 @@ fn (mut a App) dispatch(event string) ! {
 		'btn_compose' { a.open_compose() }
 		'btn_send_mail' { a.queue_send()! }
 		'btn_discard_draft' { a.discard_draft() }
-		'btn_add_account' { a.state.adding_account = true }
+		'btn_add_account' {
+			a.close_account_form()
+			a.state.adding_account = true
+		}
+		'open_account_form' {
+			a.state.set_view(.settings)
+			a.close_account_form()
+			a.state.adding_account = true
+		}
 		'btn_cancel_account' { a.close_account_form() }
 		'cal_prev' { a.shift_month(-1) }
 		'cal_next' { a.shift_month(1) }
@@ -39,6 +47,7 @@ fn (mut a App) dispatch(event string) ! {
 		'btn_more_phones' { a.state.contact_form.phones << domain.PhoneNumber{} }
 		'btn_write_contact' { a.write_to_contact() }
 		'btn_reply' { a.reply() }
+		'btn_sync', 'auto_sync' { a.request_sync() }
 		else { a.dispatch_item(event)! }
 	}
 }
@@ -46,13 +55,13 @@ fn (mut a App) dispatch(event string) ! {
 // dispatch_item traite les événements qui portent un identifiant.
 fn (mut a App) dispatch_item(event string) ! {
 	if event.starts_with('folder_') {
-		a.state.set_view(.mail)
-		a.state.selected_folder_id = event.all_after('folder_')
-		a.state.selected_email_id = ''
+		a.open_folder(event.all_after('folder_'))
 	} else if event.starts_with('email_') {
 		a.state.selected_email_id = event.all_after('email_')
 		mut mails := storage.new_mail_repository(&a.db)
 		mails.mark_read(a.state.selected_email_id)!
+	} else if event.starts_with('edit_account_') {
+		a.edit_account(event.all_after('edit_account_'))
 	} else if event.starts_with('day_') {
 		a.new_event(event.all_after('day_'))!
 	} else if event.starts_with('event_') {

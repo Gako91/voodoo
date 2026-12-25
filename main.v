@@ -4,10 +4,12 @@ import json2
 import os
 import rand
 import sync
+import time
 import vulpi.capabilities
 import vulpi.ipc
 import vulpi.webview
 import app
+import domain
 import security
 import services
 import views
@@ -73,26 +75,39 @@ fn (mut ui VoodooUI) set_error(message string) {
 fn (mut ui VoodooUI) save_account(password string) {
 	ui.mu.lock()
 	form := ui.app.state.account_form
+	existing := ui.app.state.account(form.id)
 	ui.mu.unlock()
-	account := form.to_account(rand.uuid_v4()) or {
+	base := existing or {
+		domain.Account{
+			id:         rand.uuid_v4()
+			created_at: time.now()
+		}
+	}
+	account := form.apply(base) or {
 		ui.set_error(err.msg())
 		return
 	}
-	if password == '' {
+	is_new := existing == none
+	if password == '' && is_new {
 		ui.set_error('Indiquez le mot de passe')
 		return
 	}
-	key := security.smtp_key(account.id)
-	ui.credentials.set(key, password) or {
-		ui.set_error('Trousseau indisponible : ${err}')
-		return
+	key := security.account_key(account.id)
+	// En modification, un champ vide garde le mot de passe actuel.
+	if password != '' {
+		ui.credentials.set(key, password) or {
+			ui.set_error('Trousseau indisponible : ${err}')
+			return
+		}
 	}
 	ui.mu.lock()
 	mut failure := ''
-	ui.app.add_account(account) or { failure = err.msg() }
+	ui.app.save_account(account) or { failure = err.msg() }
 	ui.mu.unlock()
 	if failure != '' {
-		ui.credentials.delete(key) or {}
+		if is_new {
+			ui.credentials.delete(key) or {}
+		}
 		ui.set_error('Compte non enregistré : ${failure}')
 	}
 }
@@ -106,7 +121,7 @@ fn (mut ui VoodooUI) delete_account(id string) {
 		ui.set_error('Compte non supprimé : ${failure}')
 		return
 	}
-	ui.credentials.delete(security.smtp_key(id)) or {
+	ui.credentials.delete(security.account_key(id)) or {
 		ui.set_error('Compte supprimé, mais son mot de passe reste au trousseau : ${err}')
 	}
 }
@@ -125,6 +140,32 @@ fn (mut ui VoodooUI) send_pending_mail() {
 
 	ui.mu.lock()
 	ui.app.finish_send(failure)
+	ui.mu.unlock()
+}
+
+// sync_mail lit le courrier des comptes, sans bloquer l'interface.
+fn (mut ui VoodooUI) sync_mail() ! {
+	ui.mu.lock()
+	requests := ui.app.take_sync_requests() or {
+		ui.mu.unlock()
+		return err
+	}
+	ui.mu.unlock()
+	if requests.len == 0 {
+		return
+	}
+
+	mut snapshots := []domain.AccountSnapshot{}
+	mut errors := []string{}
+	for request in requests {
+		snapshots << services.receive_mail(request, ui.credentials) or {
+			errors << '${request.account.email_address} : ${err}'
+			continue
+		}
+	}
+
+	ui.mu.lock()
+	ui.app.finish_sync(snapshots, errors)
 	ui.mu.unlock()
 }
 
@@ -166,9 +207,14 @@ fn run_window(mut ui VoodooUI) ! {
 		return ''
 	})
 
-	// Vulpi refuse tout par défaut : seules ces deux commandes sont ouvertes.
+	router.register('mail.sync', fn [mut ui] (_ ipc.Message) !string {
+		ui.sync_mail()!
+		return ''
+	})
+
+	// Vulpi refuse tout par défaut : seules ces commandes sont ouvertes.
 	mut perms := capabilities.new_permission_set()
-	for command in ['ui.event', 'mail.send'] {
+	for command in ['ui.event', 'mail.send', 'mail.sync'] {
 		perms.grant(capabilities.Capability{
 			window:  window_name
 			command: command
@@ -177,13 +223,13 @@ fn run_window(mut ui VoodooUI) ! {
 	}
 
 	mut view := webview.create(
-		title:  'Voodoo — Client Email & Calendrier'
-		url:    '${app_origin}/index.html'
-		width:  window_width
-		height: window_height
-		min_width: min_window_width
+		title:      'Voodoo — Client Email & Calendrier'
+		url:        '${app_origin}/index.html'
+		width:      window_width
+		height:     window_height
+		min_width:  min_window_width
 		min_height: min_window_height
-		app_id: 'voodoo'
+		app_id:     'voodoo'
 	)!
 	webview.attach_view_bridge(mut view, mut router, perms, window_name, app_origin)!
 	mut queue := ipc.new_dispatch_queue(router, ipc_workers, ipc_queue_size)!

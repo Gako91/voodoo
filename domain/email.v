@@ -45,11 +45,15 @@ pub mut:
 	unread_cnt  int
 	total_cnt   int
 	remote_path string
+	// uid_validity change quand le serveur renumérote le dossier.
+	uid_validity u32
+	is_synced    bool
 }
 
 pub struct Email {
 pub mut:
 	id          string
+	uid         u32
 	account_id  string
 	folder_id   string
 	message_id  string

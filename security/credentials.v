@@ -34,7 +34,8 @@ pub fn (s SystemCredentials) delete(key string) ! {
 	s.vault.delete(key)!
 }
 
-// smtp_key nomme l'entrée du trousseau pour le compte `account_id`.
-pub fn smtp_key(account_id string) string {
+// account_key nomme l'entrée du trousseau du compte, commune à l'envoi et à la
+// réception. Le préfixe est historique : le changer perdrait les mots de passe.
+pub fn account_key(account_id string) string {
 	return 'smtp-${account_id}'
 }

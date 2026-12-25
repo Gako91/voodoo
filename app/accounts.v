@@ -8,22 +8,51 @@ pub fn (mut a App) reload_accounts() ! {
 	a.state.accounts = repo.list_accounts()!
 }
 
-// add_account enregistre le compte et referme le formulaire.
-pub fn (mut a App) add_account(account domain.Account) ! {
+pub fn (s AppState) account(id string) ?domain.Account {
+	for account in s.accounts {
+		if account.id == id {
+			return account
+		}
+	}
+	return none
+}
+
+fn (mut a App) edit_account(id string) {
+	account := a.state.account(id) or { return }
+	a.state.account_form = domain.new_account_form(account)
+	a.state.adding_account = true
+}
+
+// save_account crée ou remplace le compte, puis demande la réception.
+pub fn (mut a App) save_account(account domain.Account) ! {
+	if old := a.state.account(account.id) {
+		if old.incoming.host != account.incoming.host
+			|| old.incoming.username != account.incoming.username {
+			// Autre boîte : la copie locale n'a plus de sens.
+			mut folders := storage.new_folder_repository(&a.db)
+			folders.delete_account_mail(account.id)!
+		}
+	}
 	mut repo := storage.new_account_repository(&a.db)
 	repo.save_account(account)!
 	a.reload_accounts()!
+	a.reload_folders()!
 	a.close_account_form()
-	a.state.set_success('Compte ajouté : ${account.email_address}')
+	a.request_sync()
+	a.state.set_success('Compte enregistré : ${account.email_address}')
 }
 
 pub fn (mut a App) remove_account(id string) ! {
+	mut folders := storage.new_folder_repository(&a.db)
+	folders.delete_account_mail(id)!
 	mut repo := storage.new_account_repository(&a.db)
 	repo.delete_account(id)!
 	a.reload_accounts()!
+	a.reload_folders()!
 	if a.state.draft.account_id == id {
 		a.state.draft.account_id = ''
 	}
+	a.state.sync_error = ''
 	a.state.set_success('Compte supprimé')
 }
 

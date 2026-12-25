@@ -1,8 +1,8 @@
 module smtp
 
-import net.mbedtls
 import net.smtp as netsmtp
 import os
+import protocols.tls
 import time
 import domain
 
@@ -32,23 +32,13 @@ pub fn (mut c SmtpClient) send(email domain.Email, password string) ! {
 		ssl:                    c.config.security == .ssl_tls
 		starttls:               c.config.security == .starttls
 		timeout:                network_timeout
-		verify:                 if use_tls { system_ca_bundle()! } else { '' }
+		verify:                 if use_tls { tls.system_ca_bundle()! } else { '' }
 		in_memory_verification: use_tls
 	)!
 	defer {
 		client.quit() or {}
 	}
 	client.send(mail)!
-}
-
-// system_ca_bundle renvoie les autorités de certification du système (PEM).
-// SSL_CERT_FILE et SSL_CERT_DIR permettent de les remplacer.
-fn system_ca_bundle() !string {
-	store := mbedtls.probe_system_ca_store()
-	if store.state != .available {
-		return error('SMTP: certificats racine du système indisponibles (${store.state}) ${store.path}')
-	}
-	return store.pem
 }
 
 // build_mail convertit un e-mail du domaine vers le format de net.smtp.

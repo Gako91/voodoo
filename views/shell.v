@@ -23,7 +23,9 @@ pub fn render_shell(state app.AppState) string {
 	} else {
 		'Mon brouillon'
 	}
-	mut out := '<div class="shell" data-theme="${state.theme}"><nav class="sidebar" aria-label="Navigation"><div class="brand">Voodoo</div>'
+	// Demande au script de lancer la synchronisation en attente.
+	sync := if state.sync_pending { ' data-sync' } else { '' }
+	mut out := '<div class="shell" data-theme="${state.theme}"${sync}><nav class="sidebar" aria-label="Navigation"><div class="brand">Voodoo</div>'
 	out += '<button class="btn primary wide" id="btn_compose" data-event="btn_compose" title="${compose} (N)">${markup.icon('edit')}<span>${compose}</span></button>'
 	out += '<div class="group">'
 	out += nav_button('mail', 'Courrier', 1, in_mail)

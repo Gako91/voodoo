@@ -28,19 +28,25 @@ pub mut:
 	current_view ViewMode
 	theme        Theme
 	// Courrier
-	selected_folder_id string = 'inbox'
+	folders            []domain.Folder
+	selected_folder_id string
 	selected_email_id  string
-	emails             []domain.Email
+	emails             []domain.Email // textes réduits à un aperçu
+	opened_email       ?domain.Email
 	unread             map[string]int
 	draft              domain.Draft
 	send_pending       bool
 	is_busy            bool
+	sync_pending       bool
+	is_syncing         bool
+	sync_error         string
+	synced_at          string
 	// Calendrier
-	month             time.Time = time.now()
-	events            []domain.Event
-	editing_event     bool
-	event_form        domain.EventForm
-	event_form_start  domain.EventForm // état à l'ouverture, pour repérer une saisie
+	month            time.Time = time.now()
+	events           []domain.Event
+	editing_event    bool
+	event_form       domain.EventForm
+	event_form_start domain.EventForm // état à l'ouverture, pour repérer une saisie
 	// Contacts
 	contacts            []domain.Contact
 	selected_contact_id string
@@ -79,10 +85,10 @@ pub fn (mut s AppState) set_error(msg string) {
 	s.status_kind = .error
 }
 
-pub fn (s AppState) selected_email() ?domain.Email {
-	for email in s.emails {
-		if email.id == s.selected_email_id {
-			return email
+pub fn (s AppState) selected_folder() ?domain.Folder {
+	for folder in s.folders {
+		if folder.id == s.selected_folder_id {
+			return folder
 		}
 	}
 	return none

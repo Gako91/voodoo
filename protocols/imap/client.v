@@ -1,13 +1,22 @@
 module imap
 
-import net
+import net.imap as netimap
+import protocols.mime
+import protocols.tls
+import time
 import domain
 
+const network_timeout = 30 * time.second
+// Au-delà, le texte est tronqué : un e-mail lisible est bien plus court.
+const max_text_bytes = 256 * 1024
+
+// ImapClient lit une boîte sans jamais la modifier : les dossiers sont ouverts
+// par EXAMINE et les corps lus par BODY.PEEK.
 pub struct ImapClient {
 pub mut:
-	config  domain.ServerConfig
-	is_conn bool
-	conn    ?net.TcpConn
+	config domain.ServerConfig
+mut:
+	session &netimap.Client = unsafe { nil }
 }
 
 pub fn new_imap_client(config domain.ServerConfig) ImapClient {
@@ -17,25 +26,234 @@ pub fn new_imap_client(config domain.ServerConfig) ImapClient {
 }
 
 pub fn (mut c ImapClient) connect(password string) ! {
-	// Simulation/Squelette de connexion IMAP via Socket TCP
-	mut conn := net.dial_tcp('${c.config.host}:${c.config.port}')!
-	c.conn = conn
-	c.is_conn = true
+	use_tls := c.config.security != .none
+	c.session = netimap.new_client(
+		server:                 c.config.host
+		port:                   c.config.port
+		username:               c.config.username
+		password:               password
+		ssl:                    c.config.security == .ssl_tls
+		starttls:               c.config.security == .starttls
+		timeout:                network_timeout
+		verify:                 if use_tls { tls.system_ca_bundle()! } else { '' }
+		in_memory_verification: use_tls
+	) or { return error(explain(err.msg(), c.config)) }
 }
 
-pub fn (mut c ImapClient) fetch_folders() ![]domain.Folder {
-	mut folders := []domain.Folder{}
-	return folders
-}
-
-pub fn (mut c ImapClient) fetch_emails(folder_name string, limit int) ![]domain.Email {
-	mut emails := []domain.Email{}
-	return emails
+// explain traduit les échecs de connexion les plus courants.
+fn explain(message string, config domain.ServerConfig) string {
+	text := message.to_lower()
+	if text.contains('dial_tcp') || text.contains('resolve') || text.contains('timed out') {
+		return 'serveur injoignable (${config.host}:${config.port})'
+	}
+	// Le serveur a répondu « NO » : à la connexion, c'est presque toujours LOGIN.
+	if text.starts_with('imap: no ') {
+		return "connexion refusée, vérifiez l'identifiant et le mot de passe (${message['imap: no '.len..]})"
+	}
+	return message
 }
 
 pub fn (mut c ImapClient) disconnect() {
-	if mut conn := c.conn {
-		conn.close() or {}
+	if c.session != unsafe { nil } {
+		c.session.close() or {}
 	}
-	c.is_conn = false
+}
+
+// fetch_folders liste les dossiers qui peuvent contenir des messages.
+pub fn (mut c ImapClient) fetch_folders(account_id string) ![]domain.Folder {
+	boxes := c.session.list_mailboxes('', '*')!
+	mut folders := []domain.Folder{}
+	mut taken := []domain.FolderType{}
+	for box in boxes {
+		attributes := box.attributes.map(it.to_lower())
+		if '\\noselect' in attributes || '\\nonexistent' in attributes {
+			continue
+		}
+		kind := folder_type(box.name, attributes)
+		if kind != .custom {
+			taken << kind
+		}
+		folders << domain.Folder{
+			id:          '${account_id}/${box.name}'
+			account_id:  account_id
+			name:        display_name(box.name, box.delimiter)
+			folder_type: kind
+			remote_path: box.name
+		}
+	}
+	// Sans indication du serveur, le nom habituel du dossier fait foi.
+	for mut folder in folders {
+		kind := guess_type(folder.name)
+		if folder.folder_type == .custom && kind !in taken {
+			folder.folder_type = kind
+			if kind != .custom {
+				taken << kind
+			}
+		}
+	}
+	return folders
+}
+
+fn folder_type(name string, attributes []string) domain.FolderType {
+	if name.to_upper() == 'INBOX' {
+		return .inbox
+	}
+	for attribute in attributes {
+		match attribute {
+			'\\sent' { return .sent }
+			'\\drafts' { return .drafts }
+			'\\trash' { return .trash }
+			'\\junk' { return .spam }
+			'\\archive' { return .archive }
+			else {}
+		}
+	}
+	return .custom
+}
+
+fn guess_type(name string) domain.FolderType {
+	return match name.to_lower() {
+		'sent', 'sent items', 'sent messages', 'envoyés', 'éléments envoyés',
+		'messages envoyés' {
+			.sent
+		}
+		'drafts', 'brouillons' { .drafts }
+		'trash', 'deleted items', 'deleted messages', 'corbeille', 'éléments supprimés' {
+			.trash
+		}
+		'junk', 'spam', 'junk e-mail', 'indésirables', 'courrier indésirable' { .spam }
+		'archive', 'archives' { .archive }
+		else { .custom }
+	}
+}
+
+// display_name retire le préfixe INBOX que certains serveurs imposent.
+fn display_name(path string, delimiter string) string {
+	if delimiter == '' {
+		return path
+	}
+	prefix := 'INBOX${delimiter}'
+	name := if path.to_upper().starts_with(prefix) { path[prefix.len..] } else { path }
+	return name.split(delimiter).join(' / ')
+}
+
+// fetch_mailbox lit l'état des `limit` derniers messages du dossier, et le
+// contenu de ceux que `known` ne contient pas encore.
+pub fn (mut c ImapClient) fetch_mailbox(folder domain.Folder, known domain.KnownMailbox, limit int) !domain.MailboxUpdate {
+	box := c.session.examine_mailbox(folder.remote_path)!
+	mut flags := []domain.MessageFlags{}
+	mut first_uid := u32(1)
+	mut missing := []u32{}
+	if box.exists > 0 {
+		first := if box.exists > u32(limit) { box.exists - u32(limit) + 1 } else { u32(1) }
+		for m in c.session.fetch(netimap.seq_range(first, box.exists), '(UID FLAGS)')! {
+			if m.uid == 0 {
+				continue
+			}
+			flags << domain.MessageFlags{
+				uid:        m.uid
+				is_read:    has_flag(m.flags, '\\Seen')
+				is_flagged: has_flag(m.flags, '\\Flagged')
+			}
+			if box.uid_validity != known.uid_validity || m.uid !in known.uids {
+				missing << m.uid
+			}
+		}
+		if first > 1 && flags.len > 0 {
+			first_uid = flags[0].uid
+			for f in flags {
+				if f.uid < first_uid {
+					first_uid = f.uid
+				}
+			}
+		}
+	}
+	return domain.MailboxUpdate{
+		folder_id:    folder.id
+		uid_validity: box.uid_validity
+		first_uid:    first_uid
+		flags:        flags
+		emails:       if missing.len > 0 { c.fetch_emails(folder, missing)! } else { [] }
+	}
+}
+
+fn has_flag(flags []string, name string) bool {
+	return flags.any(it.to_lower() == name.to_lower())
+}
+
+fn (mut c ImapClient) fetch_emails(folder domain.Folder, uids []u32) ![]domain.Email {
+	mut emails := []domain.Email{}
+	mut parts := map[u32]TextPart{}
+	mut by_section := map[string][]u32{}
+	for m in c.session.uid_fetch(netimap.seq_set(uids), '(UID FLAGS INTERNALDATE ENVELOPE BODYSTRUCTURE)')! {
+		if m.uid == 0 || m.uid !in uids {
+			continue
+		}
+		mut email := domain.Email{
+			id:         '${folder.id}#${m.uid}'
+			uid:        m.uid
+			account_id: folder.account_id
+			folder_id:  folder.id
+			is_read:    has_flag(m.flags, '\\Seen')
+			is_flagged: has_flag(m.flags, '\\Flagged')
+			is_draft:   has_flag(m.flags, '\\Draft')
+			date:       m.internal_date.local()
+			created_at: time.now()
+		}
+		if envelope := m.envelope {
+			fill_envelope(mut email, envelope)
+		}
+		if structure := m.structure {
+			content := inspect(structure)
+			email.attachments = content.attachments
+			if part := content.text {
+				parts[m.uid] = part
+				by_section[part.section] << m.uid
+			}
+		}
+		emails << email
+	}
+	// Les messages de même structure sont demandés ensemble.
+	mut texts := map[u32]string{}
+	for section, group in by_section {
+		for m in c.session.uid_fetch(netimap.seq_set(group), '(UID BODY.PEEK[${section}]<0.${max_text_bytes}>)')! {
+			if m.uid in parts && m.sections.len > 0 {
+				texts[m.uid] = parts[m.uid].decode(m.body())
+			}
+		}
+	}
+	for mut email in emails {
+		email.body_text = texts[email.uid]
+	}
+	return emails
+}
+
+fn fill_envelope(mut email domain.Email, e netimap.Envelope) {
+	email.subject = mime.decode_header(e.subject)
+	from := addresses(e.from)
+	if from.len > 0 {
+		email.from = from[0]
+	}
+	email.to = addresses(e.to)
+	email.cc = addresses(e.cc)
+	email.reply_to = addresses(e.reply_to)
+	email.message_id = e.message_id
+	email.in_reply_to = e.in_reply_to
+	// Une date illisible laisse place à celle de réception.
+	if sent := time.parse_rfc2822(e.date.trim_space()) {
+		email.date = sent.local()
+	}
+}
+
+fn addresses(list []netimap.Address) []domain.EmailAddress {
+	mut out := []domain.EmailAddress{}
+	for a in list {
+		if a.addr() != '' {
+			out << domain.EmailAddress{
+				name:    mime.decode_header(a.name)
+				address: a.addr()
+			}
+		}
+	}
+	return out
 }

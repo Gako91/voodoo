@@ -8,6 +8,7 @@ const shortcuts = [
 	['/', 'Filtrer la liste'],
 	['↑ ↓', 'Parcourir la liste'],
 	['R', 'Répondre'],
+	['F5', 'Actualiser le courrier'],
 	['Ctrl Entrée', 'Envoyer ou enregistrer'],
 	['Échap', 'Fermer le formulaire'],
 ]

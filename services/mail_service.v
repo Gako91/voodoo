@@ -39,17 +39,15 @@ fn open_mailbox(account domain.Account, timeout time.Duration, mut access Access
 // send_draft envoie le brouillon avec les identifiants gardés au trousseau.
 // `files` sont ses fichiers joints encore sur le serveur.
 pub fn send_draft(account domain.Account, draft domain.Draft, files []domain.AttachmentRequest, mut access Access) !SentMail {
-	mut dir := ''
-	defer(fn) {
-		if dir != '' {
-			os.rmdir_all(dir) or {}
-		}
-	}
 	mut complete := draft
 	if files.len > 0 {
-		// Lisible par l'utilisateur seul, et effacé dès le message composé.
-		dir = os.join_path(os.temp_dir(), 'voodoo-${rand.uuid_v4()}')
+		// Lisible par l'utilisateur seul. smtp.compose lit encore ces fichiers après
+		// ce bloc : le dossier n'est effacé qu'à la fin de la fonction.
+		dir := os.join_path(os.temp_dir(), 'voodoo-${rand.uuid_v4()}')
 		os.mkdir(dir, mode: 0o700)!
+		defer(fn) {
+			os.rmdir_all(dir) or {}
+		}
 		complete.attachments = fetch_files(draft.attachments, files, mut access, dir)!
 	}
 	email := domain.Email{

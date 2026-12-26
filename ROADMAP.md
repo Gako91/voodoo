@@ -14,8 +14,8 @@ Reste :
 
 Phase 3 : Protocoles Réseau & Sécurité (protocols & security)
 3.1 IMAP / SMTP / MIME :
-- Fait : dossiers et 50 derniers messages via net.imap, puis suivi de tous les messages déjà reçus et chargement des plus anciens à la demande (marquage « lu », déplacement et suppression par UID), décodage MIME / HTML→texte, téléchargement de pièces jointes, envoi SMTP avec pièces jointes (25 Mo max), copie dans « Envoyés » par APPEND (sauf Gmail et Outlook, qui la font eux-mêmes).
-- Reste : IDLE, en-têtes In-Reply-To / References à la réponse (non exposés par net.smtp.Mail), affichage HTML assaini optionnel, OAuth2.
+- Fait : dossiers et 50 derniers messages via net.imap, puis suivi de tous les messages déjà reçus et chargement des plus anciens à la demande (marquage « lu », déplacement et suppression par UID), décodage MIME / HTML→texte, téléchargement de pièces jointes, envoi SMTP par un client propre à Voodoo (net.smtp ne permet pas de fixer les en-têtes) avec pièces jointes (25 Mo max), réponses rattachées à leur conversation (Message-ID, In-Reply-To, References), copie dans « Envoyés » par APPEND (sauf Gmail et Outlook, qui la font eux-mêmes).
+- Reste : IDLE, affichage HTML assaini optionnel, OAuth2.
 3.2 Protocole CalDAV (caldav) :
 - Fait : lecture seule des agendas (découverte, REPORT, iCalendar avec fuseaux, répétitions et exceptions), d'un an avant à deux ans après aujourd'hui ; comparée à dateutil et essayée avec Radicale.
 - Reste : création, modification et suppression sur le serveur, choix des agendas affichés, connexion OAuth2 (Google).
@@ -34,5 +34,5 @@ Phase 5 : Recherche, Polissage UI & Tests
 5.2 Amélioration visuelle :
 - Fait : layout compact HTML/CSS, thème clair / sombre / système, raccourcis clavier.
 5.3 Tests unitaires :
-- Fait : 20 fichiers *_test.v (mail_search, mime, ical, caldav, calendar_sync, imap, smtp, mail_service, contact_repo, mail_repo, download, location, views, attachments, compose, draft, events, mail_sync, moves, main).
+- Fait : 22 fichiers *_test.v (mail_search, thread, wire, mime, ical, caldav, calendar_sync, imap, smtp, mail_service, contact_repo, mail_repo, download, location, views, attachments, compose, draft, events, mail_sync, moves, main).
 - Reste : tests dédiés pour storage/account_repo.v, storage/folder_repo.v et storage/calendar_repo.v.

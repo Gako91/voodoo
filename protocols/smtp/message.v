@@ -9,22 +9,33 @@ import domain
 
 const base64_line = 76
 
-// sent_copy produit la copie d'un message envoyé, à ranger dans « Envoyés ».
-// net.smtp ne donne pas accès au message qu'il a transmis : le contenu est le
-// même, mais pas la mise en forme. Le champ Cci n'existe que dans cette copie.
-pub fn sent_copy(email domain.Email) ![]u8 {
+// compose produit le message transmis au serveur. Les destinataires en Cci n'y
+// figurent pas : sent_copy les ajoute à la copie gardée par l'expéditeur.
+pub fn compose(email domain.Email) ![]u8 {
 	if email.body_html != '' {
-		return error('la copie des messages HTML n’est pas prise en charge')
+		return error('l’envoi de messages HTML n’est pas pris en charge')
 	}
 	mut out := strings.new_builder(4096)
 	out.write_string('From: ${header_mailboxes([email.from])!}\r\n')
 	for name, list in {
-		'To':  email.to
-		'Cc':  email.cc
-		'Bcc': email.bcc
+		'To': email.to
+		'Cc': email.cc
 	} {
 		if list.len > 0 {
 			out.write_string('${name}: ${header_mailboxes(list)!}\r\n')
+		}
+	}
+	if email.to.len + email.cc.len == 0 {
+		out.write_string('To: undisclosed-recipients:;\r\n')
+	}
+	for name, ids in {
+		'Message-ID':  [email.message_id]
+		'In-Reply-To': [email.in_reply_to]
+		'References':  email.references
+	} {
+		valid := ids.filter(domain.is_message_id(it))
+		if valid.len > 0 {
+			out.write_string('${name}: ${valid.join('\r\n ')}\r\n')
 		}
 	}
 	out.write_string('Date: ${email.date.custom_format('ddd, D MMM YYYY HH:mm:ss ZZ')}\r\n')
@@ -47,6 +58,16 @@ pub fn sent_copy(email domain.Email) ![]u8 {
 			bytes)
 	}
 	out.write_string('--${boundary}--\r\n')
+	return out
+}
+
+// sent_copy est le message parti, complété des destinataires en Cci.
+pub fn sent_copy(email domain.Email, message []u8) ![]u8 {
+	if email.bcc.len == 0 {
+		return message
+	}
+	mut out := 'Bcc: ${header_mailboxes(email.bcc)!}\r\n'.bytes()
+	out << message
 	return out
 }
 
@@ -80,4 +101,27 @@ fn header_mailboxes(list []domain.EmailAddress) !string {
 fn header_text(text string) string {
 	flat := text.replace_each(['\r', ' ', '\n', ' '])
 	return if flat.is_ascii() { flat } else { mime.encode_header(flat).replace(' ', '\r\n ') }
+}
+
+// address_of valide une adresse, qui ne doit pas pouvoir en introduire une autre.
+fn address_of(mailbox domain.EmailAddress) !string {
+	address := mailbox.address.trim_space()
+	if !address.contains('@') || address.contains_any(' ;,<>()"')
+		|| address.bytes().any(it < 32 || it == 127) {
+		return error('adresse invalide « ${address} »')
+	}
+	if address.bytes().any(it >= 128) {
+		return error('adresse accentuée non prise en charge « ${address} »')
+	}
+	return address
+}
+
+fn format_mailbox(mailbox domain.EmailAddress) !string {
+	address := address_of(mailbox)!
+	name := mailbox.name.trim_space()
+	if name == '' {
+		return address
+	}
+	quoted := name.replace('\\', '\\\\').replace('"', '\\"')
+	return '"${quoted}" <${address}>'
 }

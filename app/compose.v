@@ -100,6 +100,11 @@ pub fn (mut a App) open_compose() {
 		a.state.set_status("Ajoutez d'abord un compte pour envoyer des messages")
 		return
 	}
+	if a.state.draft.is_empty() {
+		// Une réponse vidée de son contenu devient un nouveau message.
+		a.state.draft.in_reply_to = ''
+		a.state.draft.references = []
+	}
 	a.state.set_view(.compose)
 }
 
@@ -122,15 +127,19 @@ fn (mut a App) reply() {
 		'Re: ${email.subject}'
 	}
 	quoted := email.body_text.split_into_lines().map('> ' + it).join('\n')
+	in_reply_to, references := email.thread()
 	author := if email.from.name == '' { email.from.address } else { email.from.name }
 	a.start_draft(domain.Draft{
-		to:      if email.reply_to.len > 0 {
+		account_id:  email.account_id
+		in_reply_to: in_reply_to
+		references:  references
+		to:          if email.reply_to.len > 0 {
 			email.reply_to.map(it.address).join(', ')
 		} else {
 			email.from.address
 		}
-		subject: subject
-		body:    '\n\n${author} a écrit :\n${quoted}'
+		subject:     subject
+		body:        '\n\n${author} a écrit :\n${quoted}'
 	})
 }
 

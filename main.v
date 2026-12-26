@@ -165,9 +165,9 @@ fn (mut ui VoodooUI) send_pending_mail() {
 	ui.mu.unlock()
 
 	mut failure := ''
-	email := services.send_draft(job.account, job.draft, ui.credentials) or {
+	sent := services.send_draft(job.account, job.draft, ui.credentials) or {
 		failure = reason(err)
-		domain.Email{}
+		services.SentMail{}
 	}
 
 	// Le brouillon est effacé avant la copie : un message parti ne doit pas
@@ -179,7 +179,7 @@ fn (mut ui VoodooUI) send_pending_mail() {
 		return
 	}
 
-	services.save_sent_copy(job.account, email, ui.credentials) or { failure = reason(err) }
+	services.save_sent_copy(job.account, sent, ui.credentials) or { failure = reason(err) }
 
 	ui.mu.lock()
 	ui.app.finish_copy(job.account.id, failure)

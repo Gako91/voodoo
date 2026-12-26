@@ -3,6 +3,7 @@ module services
 import domain
 import protocols.imap
 import protocols.smtp
+import rand
 import security
 import storage
 import sync_engine
@@ -12,35 +13,55 @@ import time
 const self_filing_hosts = ['smtp.gmail.com', 'smtp.googlemail.com', 'smtp.office365.com',
 	'smtp-mail.outlook.com']
 
+const slowest_bytes_per_second = 64 * 1024
+
 // Ces appels sont bloquants : ne pas les exécuter dans le thread de l'interface.
 
-// send_draft envoie le brouillon avec le mot de passe gardé au trousseau, et
-// renvoie le message parti.
-pub fn send_draft(account domain.Account, draft domain.Draft, credentials security.CredentialStore) !domain.Email {
+// SentMail est un message parti, tel qu'il a été transmis.
+pub struct SentMail {
+pub:
+	email   domain.Email
+	message []u8
+}
+
+// send_draft envoie le brouillon avec le mot de passe gardé au trousseau.
+pub fn send_draft(account domain.Account, draft domain.Draft, credentials security.CredentialStore) !SentMail {
 	email := domain.Email{
 		...draft.to_email(account)!
-		date: time.now()
+		date:       time.now()
+		message_id: '<${rand.uuid_v4()}@${account.email_address.all_after_last('@')}>'
 	}
+	// Le message est complet avant toute connexion.
+	message := smtp.compose(email)!
 	password := credentials.get(security.account_key(account.id))!
 	mut client := smtp.new_smtp_client(account.outgoing)
-	client.send(email, password)!
-	return email
+	client.send(email, message, password)!
+	return SentMail{
+		email:   email
+		message: message
+	}
 }
 
 // save_sent_copy range un message parti dans le dossier « Envoyés » du compte.
-pub fn save_sent_copy(account domain.Account, email domain.Email, credentials security.CredentialStore) ! {
+pub fn save_sent_copy(account domain.Account, sent SentMail, credentials security.CredentialStore) ! {
 	if account.incoming.host == '' || account.outgoing.host.to_lower() in self_filing_hosts {
 		return
 	}
-	message := smtp.sent_copy(email)!
+	message := smtp.sent_copy(sent.email, sent.message)!
 	password := credentials.get(security.account_key(account.id))!
 	mut client := imap.new_imap_client(account.incoming)
-	client.timeout = smtp.transfer_timeout(message.len)
+	client.timeout = transfer_timeout(message.len)
 	client.connect(password)!
 	defer {
 		client.disconnect()
 	}
 	client.save_sent(message)!
+}
+
+// transfer_timeout laisse le temps de transmettre `size` octets : net.imap
+// applique son délai à l'écriture du message entier.
+fn transfer_timeout(size int) time.Duration {
+	return 30 * time.second + size / slowest_bytes_per_second * time.second
 }
 
 // receive_mail lit le courrier d'un compte, sans rien modifier sur le serveur.

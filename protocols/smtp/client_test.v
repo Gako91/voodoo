@@ -1,13 +1,15 @@
 module smtp
 
+import domain
+import encoding.base64
 import net
 import os
 import protocols.mime
 import time
-import domain
 
-// serve joue un serveur SMTP minimal pour une connexion et renvoie ce qu'il a reçu.
-fn serve(mut listener net.TcpListener, received chan string) {
+// serve joue un serveur SMTP pour une connexion et renvoie ce qu'il a reçu.
+// `replies` remplace la réponse aux commandes qui commencent par sa clé.
+fn serve(mut listener net.TcpListener, replies map[string]string, received chan string) {
 	mut conn := listener.accept() or {
 		received <- 'accept: ${err}'
 		return
@@ -15,29 +17,38 @@ fn serve(mut listener net.TcpListener, received chan string) {
 	conn.set_read_timeout(5 * time.second)
 	mut log := ''
 	mut in_data := false
-	conn.write_string('220 test\r\n') or {}
+	conn.write_string('220-bienvenue\r\n220 test\r\n') or {}
 	for {
 		line := conn.read_line()
 		if line == '' {
 			break
 		}
 		log += line
-		command := line.trim_space()
+		mut command := line.trim_space()
 		if in_data {
-			if command == '.' {
-				in_data = false
-				conn.write_string('250 ok\r\n') or {}
+			if command != '.' {
+				continue
 			}
-			continue
+			in_data = false
+			command = 'FIN'
 		}
-		if command == 'DATA' {
-			in_data = true
-			conn.write_string('354 go\r\n') or {}
-		} else if command == 'QUIT' {
-			conn.write_string('221 bye\r\n') or {}
+		mut answer := match command {
+			'DATA' { '354 go' }
+			'QUIT' { '221 bye' }
+			else { '250 ok' }
+		}
+		for prefix, reply in replies {
+			if command.starts_with(prefix) {
+				answer = reply
+			}
+		}
+		if answer == '' {
 			break
-		} else {
-			conn.write_string('250 ok\r\n') or {}
+		}
+		in_data = answer.starts_with('354')
+		conn.write_string(answer + '\r\n') or {}
+		if command == 'QUIT' {
+			break
 		}
 	}
 	conn.close() or {}
@@ -46,116 +57,146 @@ fn serve(mut listener net.TcpListener, received chan string) {
 
 fn sample() domain.Email {
 	return domain.Email{
-		from:      domain.EmailAddress{'Équipe', 'moi@example.com'}
-		to:        [domain.EmailAddress{'Dupont; Jean', 'a@example.com'},
+		message_id: '<neuf@example.com>'
+		from:       domain.EmailAddress{'Équipe', 'moi@example.com'}
+		to:         [domain.EmailAddress{'Dupont; Jean', 'a@example.com'},
 			domain.EmailAddress{'', 'b@example.com'}]
-		cc:        [domain.EmailAddress{'', 'c@example.com'}]
-		bcc:       [domain.EmailAddress{'', 'cache@example.com'}]
-		subject:   'Été'
-		body_text: 'Bonjour'
-		body_html: '<p>Bonjour</p>'
+		cc:         [domain.EmailAddress{'', 'c@example.com'}]
+		bcc:        [domain.EmailAddress{'', 'cache@example.com'},
+			domain.EmailAddress{'', 'a@example.com'}]
+		subject:    'Été'
+		body_text:  'Bonjour'
+		date:       time.now()
 	}
 }
 
-fn test_send_delivers_to_everyone_and_hides_bcc() {
-	path := os.join_path(os.vtmp_dir(), 'voodoo_pj_${os.getpid()}.txt')
-	os.write_file(path, 'contenu')!
-	defer {
-		os.rm(path) or {}
-	}
+// exchange envoie `message` au faux serveur ; renvoie l'échange et l'échec éventuel.
+fn exchange(message string, replies map[string]string) !(string, string) {
 	mut listener := net.listen_tcp(.ip, '127.0.0.1:0')!
+	defer {
+		listener.close() or {}
+	}
 	listener.set_accept_timeout(5 * time.second)
 	port := listener.addr()!.port()!
 	received := chan string{cap: 1}
-	spawn serve(mut listener, received)
-
+	spawn serve(mut listener, replies, received)
 	mut client := new_smtp_client(domain.ServerConfig{ host: '127.0.0.1', port: int(port) })
-	mut email := sample()
-	email.attachments = [domain.Attachment{ filename: 'été.txt', local_path: path }]
-	client.send(email, '')!
-	log := <-received
-	listener.close()!
+	mut failure := ''
+	client.send(sample(), message.bytes(), '') or { failure = err.msg() }
+	return <-received, failure
+}
 
+fn test_send_delivers_to_everyone_once() {
+	log, failure := exchange('Subject: x\r\n\r\n.point\r\n..\r\nfin', {
+		'EHLO': '250-test\r\n250 SIZE 1000'
+	})!
+	assert failure == ''
 	for address in ['a', 'b', 'c', 'cache'] {
-		assert log.contains('RCPT TO:<${address}@example.com>'), log
+		assert log.contains('RCPT TO:<${address}@example.com>\r\n'), log
 	}
 	assert log.count('RCPT TO:') == 4
-	message := log.all_after('DATA')
-	assert !message.contains('cache@example.com')
-	assert message.contains('Cc: <c@example.com>')
-	assert message.contains('multipart/alternative')
-	assert message.contains('filename="=?UTF-8?B?w6l0w6kudHh0?="')
-	assert message.contains('Y29udGVudQ==')
-	assert log.contains('QUIT')
+	assert log.contains('MAIL FROM:<moi@example.com> SIZE=29\r\n')
+	assert log.ends_with('DATA\r\nSubject: x\r\n\r\n..point\r\n...\r\nfin\r\n.\r\nQUIT\r\n')
+}
+
+fn test_refusals_are_explained() {
+	mut log, mut failure := exchange('x', {
+		'RCPT TO:<c@': '550-inconnu\r\n550 ici'
+	})!
+	assert failure.contains('c@example.com') && failure.contains('550 inconnu ici')
+	assert !log.contains('DATA'), 'rien ne part si un destinataire est refusé'
+	log, failure = exchange('x', {
+		'FIN': '554 indésirable'
+	})!
+	assert failure == 'message refusé : 554 indésirable'
+	log, failure = exchange('x', {
+		'FIN': ''
+	})!
+	assert failure.contains('peut-être parti')
+	log, failure = exchange('x', {
+		'QUIT': ''
+	})!
+	assert failure == '', 'le message était accepté'
+	log, failure = exchange('x', {
+		'EHLO': 'n’importe quoi'
+	})!
+	assert failure == 'réponse SMTP incomprise'
 }
 
 fn test_password_is_refused_without_tls() {
 	mut client := new_smtp_client(domain.ServerConfig{ host: '127.0.0.1', port: 1, username: 'moi' })
-	client.send(sample(), 'secret') or {
-		assert err.msg().contains('without TLS')
+	client.send(sample(), [], 'secret') or {
+		assert err.msg().contains('chiffrée')
 		return
 	}
 	assert false
 }
 
-fn test_invalid_messages_are_refused() {
-	mut no_recipient := sample()
-	no_recipient.to = []
-	no_recipient.cc = []
-	no_recipient.bcc = []
-	mut injected := sample()
-	injected.to = [domain.EmailAddress{'', 'a@example.com;intrus@example.com'}]
-	mut missing_file := sample()
-	missing_file.attachments = [domain.Attachment{ filename: 'x', local_path: '/inexistant/x' }]
-	for email in [no_recipient, injected, missing_file] {
-		if _ := build_mail(email) {
-			assert false
+fn test_invalid_recipients_are_refused() {
+	mut client := new_smtp_client(domain.ServerConfig{ host: '127.0.0.1', port: 1 })
+	mut nobody := sample()
+	nobody.to = []
+	nobody.cc = []
+	nobody.bcc = []
+	mut emails := [nobody]
+	for address in ['a@example.com;intrus@example.com', 'a@b\r\nDATA', 'a@b> SIZE=1', 'é@example.com',
+		'personne'] {
+		mut injected := sample()
+		injected.bcc = [domain.EmailAddress{'', address}]
+		emails << injected
+	}
+	for email in emails {
+		client.send(email, [], '') or {
+			assert err.msg().contains('invalide') || err.msg().contains('aucun destinataire')
+				|| err.msg().contains('accentuée')
+			continue
 		}
+		assert false
 	}
 }
 
-fn test_file_without_text_and_slow_link() {
-	path := os.join_path(os.vtmp_dir(), 'voodoo_seul_${os.getpid()}.bin')
-	os.write_file(path, 'x'.repeat(3 * 1024 * 1024))!
-	defer {
-		os.rm(path) or {}
-	}
-	mut email := sample()
-	email.body_text = ''
-	email.body_html = ''
-	email.attachments = [domain.Attachment{ filename: 'seul.bin', local_path: path }]
-	mail := build_mail(email)!
-	assert mail.attachments.len == 1
-	assert send_timeout(mail) == 94 * time.second
-}
-
-fn test_sent_copy() {
-	path := os.join_path(os.vtmp_dir(), 'voodoo_copie_${os.getpid()}.txt')
+fn test_compose() {
+	path := os.join_path(os.vtmp_dir(), 'voodoo_message_${os.getpid()}.txt')
 	os.write_file(path, 'contenu')!
 	defer {
 		os.rm(path) or {}
 	}
 	mut email := sample()
-	email.date = time.now()
-	if _ := sent_copy(email) {
-		assert false, 'le HTML ne doit pas être perdu en silence'
-	}
-	email.body_html = ''
 	email.subject = 'Été\r\nX-Intrus: 1'
+	email.in_reply_to = '<parent@example.com>'
+	email.references = ['<racine@example.com>', '<x@y>\r\nX-Intrus: 2', '<parent@example.com>']
 	email.attachments = [domain.Attachment{ filename: 'été.txt', local_path: path }]
-	copy := sent_copy(email)!.bytestr()
-	headers := copy.all_before('\r\n\r\n')
+	message := compose(email)!
+	text := message.bytestr()
+	headers := text.all_before('\r\n\r\n')
 	assert headers.contains('To: "Dupont; Jean" <a@example.com>,\r\n b@example.com\r\n')
-	assert headers.contains('Bcc: cache@example.com')
+	assert headers.contains('Cc: c@example.com\r\n')
+	assert headers.contains('\r\nMessage-ID: <neuf@example.com>\r\n')
+	assert headers.contains('\r\nIn-Reply-To: <parent@example.com>\r\nReferences: <racine@example.com>\r\n <parent@example.com>\r\n')
 	assert !headers.contains('\r\nX-Intrus')
 	assert mime.decode_header(headers.all_after('Subject: ').all_before('\r\nMIME')) == 'Été  X-Intrus: 1'
-	assert copy.contains('\r\nQm9uam91cg==\r\n')
-	assert copy.contains('\r\nY29udGVudQ==\r\n')
-	assert copy.bytes().all(it < 128)
-	assert !copy.replace('\r\n', '').contains_any('\r\n')
+	assert text.contains('\r\nQm9uam91cg==\r\n')
+	assert text.contains('\r\n' + base64.encode_str('contenu') + '\r\n')
+	assert message.all(it < 128)
+	assert !text.replace('\r\n', '').contains_any('\r\n')
+
+	// Le Cci n'apparaît que dans la copie de l'expéditeur.
+	assert !text.contains('cache@example.com')
+	assert sent_copy(email, message)!.bytestr() == 'Bcc: cache@example.com,\r\n a@example.com\r\n' + text
 
 	email.attachments[0].local_path = '/inexistant/x'
-	if _ := sent_copy(email) {
+	if _ := compose(email) {
 		assert false
 	}
+	email.attachments = []
+	email.body_html = '<p>x</p>'
+	if _ := compose(email) {
+		assert false, 'le HTML ne doit pas être perdu en silence'
+	}
+	hidden := domain.Email{
+		...sample()
+		to: []
+		cc: []
+	}
+	assert compose(hidden)!.bytestr().contains('To: undisclosed-recipients:;\r\n')
 }

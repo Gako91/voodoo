@@ -2,6 +2,7 @@ module services
 
 import domain
 import security
+import time
 
 struct NoCredentials {}
 
@@ -27,8 +28,8 @@ fn account(smtp_host string, imap_host string) domain.Account {
 
 fn test_copy_is_skipped_when_useless() {
 	credentials := security.CredentialStore(NoCredentials{})
-	email := domain.Email{
-		from: domain.EmailAddress{'', 'moi@example.com'}
+	email := SentMail{
+		message: 'x'.bytes()
 	}
 	// Le serveur garde déjà une copie, ou le compte ne fait qu'envoyer.
 	save_sent_copy(account('SMTP.gmail.com', 'imap.gmail.com'), email, credentials)!
@@ -38,4 +39,8 @@ fn test_copy_is_skipped_when_useless() {
 		return
 	}
 	assert false, 'une copie était attendue'
+}
+
+fn test_large_copy_on_a_slow_link() {
+	assert transfer_timeout(4 * 1024 * 1024) == 94 * time.second
 }

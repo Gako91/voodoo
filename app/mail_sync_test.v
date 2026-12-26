@@ -402,3 +402,40 @@ fn test_search_covers_every_folder_then_returns() {
 	assert !a.state.is_searching()
 	a.close()
 }
+
+fn test_reply_uses_the_receiving_account_and_thread() {
+	mut a := new_test_app()!
+	other := domain.AccountForm{
+		email: 'autre@example.com'
+		host:  'smtp.example.com'
+	}
+	a.save_account(other.apply(domain.Account{ id: 'aaa' })!)!
+	original := domain.Email{
+		...mail(1, true)
+		message_id:  '<b@x>'
+		in_reply_to: '<a@x>'
+	}
+	sync(mut a, snapshot(1, 1, [domain.MessageFlags{ uid: 1, is_read: true }], [original]))!
+	a.handle('email_acc/INBOX#1')
+	a.handle('btn_reply')
+	assert a.state.draft.account_id == 'acc'
+	a.handle('btn_send_mail')
+	job := a.take_send_job() or { panic('envoi attendu') }
+	assert job.account.id == 'acc'
+	email := job.draft.to_email(job.account)!
+	assert email.in_reply_to == '<b@x>'
+	assert email.references == ['<a@x>', '<b@x>']
+	a.finish_send('réseau')
+
+	// Vidée de son contenu, la réponse ne suit plus la conversation.
+	a.apply_fields({
+		'compose_to':      ''
+		'compose_subject': ''
+		'compose_body':    ''
+	})
+	a.handle('nav_mail')
+	a.handle('btn_compose')
+	assert a.state.draft.in_reply_to == ''
+	assert a.state.draft.references.len == 0
+	a.close()
+}

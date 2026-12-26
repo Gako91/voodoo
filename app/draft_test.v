@@ -63,6 +63,12 @@ fn test_draft_survives_restart() {
 	a = reopen(mut a, path)!
 	assert a.state.draft.is_empty()
 
+	// Un brouillon d'une version antérieure reste lisible.
+	a.db.set_setting('draft', '{"account_id":"acc","to":"jean@example.com","cc":"","bcc":"","subject":"S","body":"B","attachments":[]}')!
+	a = reopen(mut a, path)!
+	assert a.state.draft.subject == 'S'
+	assert a.state.draft.in_reply_to == ''
+
 	// Un brouillon abîmé n'empêche pas Voodoo de démarrer.
 	a.db.set_setting('draft', '{"to": ')!
 	a = reopen(mut a, path)!

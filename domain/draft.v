@@ -13,9 +13,12 @@ pub mut:
 	body       string
 	// Fichiers lus à l'envoi, à l'emplacement `local_path`.
 	attachments []Attachment
+	// Réponse : identifiants du message d'origine et de ceux qui le précèdent.
+	in_reply_to string
+	references  []string
 }
 
-// is_empty ignore le compte choisi : il ne constitue pas un contenu.
+// is_empty ignore le compte et le message d'origine : ils ne constituent pas un contenu.
 pub fn (d Draft) is_empty() bool {
 	return d.to == '' && d.cc == '' && d.bcc == '' && d.subject == '' && d.body == ''
 		&& d.attachments.len == 0
@@ -41,6 +44,8 @@ pub fn (d Draft) to_email(account Account) !Email {
 		subject:     d.subject.trim_space()
 		body_text:   d.body
 		attachments: d.attachments
+		in_reply_to: d.in_reply_to
+		references:  d.references
 	}
 }
 

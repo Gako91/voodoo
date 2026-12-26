@@ -30,6 +30,18 @@ pub fn open_database(path string) !Database {
 		updated_at TEXT
 	);')!
 
+	add_column(db, 'accounts', 'caldav_url', "TEXT NOT NULL DEFAULT ''")!
+
+	db.exec('CREATE TABLE IF NOT EXISTS calendars (
+		id TEXT PRIMARY KEY,
+		account_id TEXT NOT NULL,
+		name TEXT NOT NULL,
+		color TEXT NOT NULL,
+		caldav_url TEXT NOT NULL,
+		version TEXT NOT NULL,
+		read_on TEXT NOT NULL
+	);')!
+
 	db.exec('CREATE TABLE IF NOT EXISTS folders (
 		id TEXT PRIMARY KEY,
 		account_id TEXT,
@@ -138,6 +150,9 @@ pub fn open_database(path string) !Database {
 		created_at TEXT,
 		updated_at TEXT
 	);')!
+
+	db.exec('CREATE INDEX IF NOT EXISTS events_by_start ON events (start_time);')!
+	db.exec('CREATE INDEX IF NOT EXISTS events_by_calendar ON events (calendar_id);')!
 
 	return Database{
 		db: db

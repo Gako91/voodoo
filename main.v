@@ -21,9 +21,9 @@ const min_window_width = 960
 const min_window_height = 600
 const window_name = 'main'
 const app_origin = 'vulpi://app'
-// Envoi, réception, marquage, déplacement, téléchargement et choix d'un fichier occupent
+// Envoi, réception, agendas, marquage, déplacement, téléchargement et choix d'un fichier occupent
 // chacun un thread au plus ; les autres gardent l'interface réactive.
-const ipc_workers = 8
+const ipc_workers = 9
 const ipc_queue_size = 64
 
 @[heap]
@@ -212,6 +212,32 @@ fn (mut ui VoodooUI) sync_mail() ! {
 	ui.mu.unlock()
 }
 
+// sync_calendars lit les agendas en ligne, sans bloquer l'interface.
+fn (mut ui VoodooUI) sync_calendars() ! {
+	ui.mu.lock()
+	requests := ui.app.take_calendar_requests() or {
+		ui.mu.unlock()
+		return err
+	}
+	ui.mu.unlock()
+	if requests.len == 0 {
+		return
+	}
+
+	mut snapshots := []domain.CalendarSnapshot{}
+	mut errors := []string{}
+	for request in requests {
+		snapshots << services.receive_calendars(request, ui.credentials, mut errors) or {
+			errors << '${request.account.email_address} : ${reason(err)}'
+			continue
+		}
+	}
+
+	ui.mu.lock()
+	ui.app.finish_calendar_sync(snapshots, errors)
+	ui.mu.unlock()
+}
+
 // mark_read signale au serveur les messages lus, sans bloquer l'interface.
 fn (mut ui VoodooUI) mark_read() ! {
 	ui.mu.lock()
@@ -380,6 +406,11 @@ fn run_window(mut ui VoodooUI) ! {
 		return ''
 	})
 
+	router.register('calendar.sync', fn [mut ui] (_ ipc.Message) !string {
+		ui.sync_calendars()!
+		return ''
+	})
+
 	router.register('mail.mark_read', fn [mut ui] (_ ipc.Message) !string {
 		ui.mark_read()!
 		return ''
@@ -402,8 +433,8 @@ fn run_window(mut ui VoodooUI) ! {
 
 	// Vulpi refuse tout par défaut : seules ces commandes sont ouvertes.
 	mut perms := capabilities.new_permission_set()
-	for command in ['ui.event', 'draft.save', 'mail.send', 'mail.sync', 'mail.mark_read', 'mail.move',
-		'mail.download', 'mail.attach'] {
+	for command in ['ui.event', 'draft.save', 'mail.send', 'mail.sync', 'calendar.sync',
+		'mail.mark_read', 'mail.move', 'mail.download', 'mail.attach'] {
 		perms.grant(capabilities.Capability{
 			window:  window_name
 			command: command

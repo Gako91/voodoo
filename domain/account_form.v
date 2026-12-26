@@ -1,6 +1,7 @@
 module domain
 
 import net.mail
+import net.urllib
 import time
 
 // AccountForm contient la saisie d'un compte ; `id` est vide à la création.
@@ -17,17 +18,19 @@ pub mut:
 	imap_host     string
 	imap_port     string = '993'
 	imap_security string = 'ssl_tls'
+	caldav_url    string
 }
 
 pub fn new_account_form(a Account) AccountForm {
 	mut form := AccountForm{
-		id:       a.id
-		name:     a.name
-		email:    a.email_address
-		username: if a.outgoing.username == a.email_address { '' } else { a.outgoing.username }
-		host:     a.outgoing.host
-		port:     a.outgoing.port.str()
-		security: a.outgoing.security.str()
+		id:         a.id
+		name:       a.name
+		email:      a.email_address
+		username:   if a.outgoing.username == a.email_address { '' } else { a.outgoing.username }
+		host:       a.outgoing.host
+		port:       a.outgoing.port.str()
+		security:   a.outgoing.security.str()
+		caldav_url: a.caldav_url
 	}
 	if a.incoming.host != '' {
 		form.imap_host = a.incoming.host
@@ -56,8 +59,37 @@ pub fn (f AccountForm) apply(base Account) !Account {
 			server('IMAP', f.imap_host, f.imap_port, f.imap_security, username)!
 		}
 		outgoing:      server('SMTP', f.host, f.port, f.security, username)!
+		caldav_url:    caldav_address(f.caldav_url)!
 		is_active:     true
 		updated_at:    time.now()
+	}
+}
+
+fn caldav_address(raw string) !string {
+	text := raw.trim_space()
+	if text == '' {
+		return ''
+	}
+	url := if text.contains('://') { text } else { 'https://${text}' }
+	check_caldav_url(url)!
+	return url
+}
+
+// check_caldav_url n'accepte qu'une adresse chiffrée, sauf sur cet ordinateur :
+// le mot de passe accompagne chaque requête.
+pub fn check_caldav_url(raw string) ! {
+	url := urllib.parse(raw) or { return error("Adresse d'agenda invalide") }
+	if url.hostname() == '' {
+		return error("Adresse d'agenda invalide")
+	}
+	if user := url.user {
+		if user.username != '' || user.password != '' {
+			return error("Retirez l'identifiant et le mot de passe de l'adresse de l'agenda")
+		}
+	}
+	if url.scheme != 'https'
+		&& !(url.scheme == 'http' && url.hostname() in ['localhost', '127.0.0.1', '::1']) {
+		return error("L'adresse de l'agenda doit commencer par https://")
 	}
 }
 

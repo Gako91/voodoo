@@ -1,0 +1,213 @@
+module caldav
+
+import encoding.base64
+import net.http
+import net.urllib
+import protocols.ical
+import time
+import domain
+
+const max_redirects = 5
+const namespaces = 'xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:S="http://calendarserver.org/ns/" xmlns:A="http://apple.com/ns/ical/"'
+
+// CalDavClient lit des agendas ; aucune de ses requêtes ne modifie le serveur.
+pub struct CalDavClient {
+	url      string
+	username string
+	password string
+}
+
+pub fn new_caldav_client(url string, username string, password string) CalDavClient {
+	return CalDavClient{
+		url:      url
+		username: username
+		password: password
+	}
+}
+
+struct Answer {
+	url       string // adresse finale, après redirections
+	resources []Resource
+}
+
+struct HttpError {
+	Error
+	status int
+	text   string
+}
+
+fn (e HttpError) msg() string {
+	return e.text
+}
+
+// fetch_calendars liste les agendas de l'utilisateur. L'adresse saisie peut être
+// celle du serveur, du compte ou d'un seul agenda.
+pub fn (c CalDavClient) fetch_calendars(account_id string) ![]domain.Calendar {
+	home := c.find_home()!
+	answer := c.query(.propfind, home, 1,
+		'<D:propfind ${namespaces}><D:prop><D:resourcetype/><D:displayname/><A:calendar-color/><S:getctag/><D:sync-token/><C:supported-calendar-component-set/></D:prop></D:propfind>')!
+	mut calendars := []domain.Calendar{}
+	for resource in answer.resources {
+		if descend(resource.props, 'resourcetype', 'calendar') == none
+			|| !holds_events(resource) {
+			continue
+		}
+		url := resolve(answer.url, resource.href)!
+		name := text_at(resource.props, 'displayname')
+		ctag := text_at(resource.props, 'getctag')
+		calendars << domain.Calendar{
+			id:         '${account_id}|${url}'
+			account_id: account_id
+			name:       if name == '' { url.trim_right('/').all_after_last('/') } else { name }
+			color:      clean_color(text_at(resource.props, 'calendar-color'))
+			caldav_url: url
+			version:    if ctag == '' { text_at(resource.props, 'sync-token') } else { ctag }
+		}
+	}
+	return calendars
+}
+
+// fetch_events lit les événements d'un agenda, répétitions calculées.
+pub fn (c CalDavClient) fetch_events(calendar domain.Calendar, from time.Time, to time.Time) !ical.Reading {
+	// Un jour de marge couvre tous les fuseaux.
+	start := from.add_days(-1).custom_format('YYYYMMDD')
+	end := to.add_days(1).custom_format('YYYYMMDD')
+	answer := c.query(.report, calendar.caldav_url, 1,
+		'<C:calendar-query ${namespaces}><D:prop><D:getetag/><C:calendar-data/></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="${start}T000000Z" end="${end}T000000Z"/></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>')!
+	mut reading := ical.Reading{}
+	for resource in answer.resources {
+		data := descend(resource.props, 'calendar-data') or { continue }
+		part := ical.read_events(text(data), from, to)
+		for event in part.events {
+			reading.events << domain.Event{
+				...event
+				id:          '${calendar.id}|${event.id}'
+				calendar_id: calendar.id
+			}
+		}
+		reading.skipped << part.skipped
+	}
+	return reading
+}
+
+fn holds_events(resource Resource) bool {
+	set := descend(resource.props, 'supported-calendar-component-set') or { return true }
+	kinds := children(set, 'comp').map(it.attributes['name'].to_upper())
+	return kinds.len == 0 || 'VEVENT' in kinds
+}
+
+// clean_color ne garde que « #RRVVBB » : la valeur finit dans la page.
+fn clean_color(raw string) string {
+	if raw.len < 7 || raw[0] != `#` || !raw[1..7].bytes().all(it.is_hex_digit()) {
+		return ''
+	}
+	return raw[..7].to_lower()
+}
+
+// find_home trouve l'adresse qui contient les agendas (RFC 4791 et 6764).
+fn (c CalDavClient) find_home() !string {
+	mut starts := [c.url]
+	if urllib.parse(c.url)!.path in ['', '/'] {
+		starts.prepend(resolve(c.url, '/.well-known/caldav')!)
+	}
+	mut failure := IError(error("aucun agenda trouvé à l'adresse ${c.url}"))
+	for start in starts {
+		answer := c.find_properties(start) or {
+			if err is HttpError {
+				// Mot de passe refusé : inutile d'insister, au risque d'un blocage.
+				if err.status in [401, 403] {
+					return err
+				}
+				failure = err
+				continue
+			}
+			return err
+		}
+		if home := home_of(answer) {
+			return home
+		}
+		principal := answer.resources[0] or { continue }
+		href := text_at(principal.props, 'current-user-principal', 'href')
+		if href != '' {
+			if home := home_of(c.find_properties(resolve(answer.url, href)!)!) {
+				return home
+			}
+		}
+	}
+	return failure
+}
+
+fn (c CalDavClient) find_properties(url string) !Answer {
+	return c.query(.propfind, url, 0, '<D:propfind ${namespaces}><D:prop><D:resourcetype/><D:current-user-principal/><C:calendar-home-set/></D:prop></D:propfind>')!
+}
+
+fn home_of(answer Answer) ?string {
+	resource := answer.resources[0] or { return none }
+	if descend(resource.props, 'resourcetype', 'calendar') != none {
+		return answer.url
+	}
+	href := text_at(resource.props, 'calendar-home-set', 'href')
+	if href == '' {
+		return none
+	}
+	return resolve(answer.url, href) or { return none }
+}
+
+// query suit elle-même les redirections : le mot de passe ne doit jamais partir
+// vers une adresse non chiffrée.
+fn (c CalDavClient) query(method http.Method, address string, depth int, body string) !Answer {
+	mut url := address
+	for _ in 0 .. max_redirects {
+		domain.check_caldav_url(url)!
+		mut header := http.new_header()
+		header.add(.authorization, 'Basic ' + base64.encode_str('${c.username}:${c.password}'))
+		header.add(.content_type, 'application/xml; charset=utf-8')
+		header.add_custom('Depth', depth.str())!
+		request := http.Request{
+			method:         method
+			url:            url
+			header:         header
+			data:           '<?xml version="1.0" encoding="utf-8"?>${body}'
+			user_agent:     'Voodoo'
+			allow_redirect: false
+			max_retries:    1
+		}
+		response := request.do() or {
+			return error('serveur d’agenda injoignable (${urllib.parse(url)!.hostname()}) : ${err}')
+		}
+		match response.status_code {
+			207 {
+				return Answer{
+					url:       url
+					resources: parse_multistatus(response.body)!
+				}
+			}
+			301, 302, 303, 307, 308 {
+				url = resolve(url, response.header.get(.location) or { '' })!
+			}
+			401, 403 {
+				return HttpError{
+					status: response.status_code
+					text:   "agenda refusé, vérifiez l'identifiant et le mot de passe"
+				}
+			}
+			404, 405, 501 {
+				return HttpError{
+					status: response.status_code
+					text:   'aucun agenda à cette adresse : ${url}'
+				}
+			}
+			else {
+				return HttpError{
+					status: response.status_code
+					text:   'le serveur d’agenda a répondu ${response.status_code}'
+				}
+			}
+		}
+	}
+	return error('trop de redirections depuis ${address}')
+}
+
+fn resolve(base string, reference string) !string {
+	return urllib.parse(base)!.resolve_reference(urllib.parse(reference)!)!.str()
+}

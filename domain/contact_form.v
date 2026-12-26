@@ -25,7 +25,11 @@ pub fn new_contact_form(c Contact) ContactForm {
 		job_title:    c.job_title
 		notes:        c.notes
 		emails:       if c.emails.len > 0 { c.emails.clone() } else { [ContactEmail{}] }
-		phones:       if c.phone_numbers.len > 0 { c.phone_numbers.clone() } else { [PhoneNumber{}] }
+		phones:       if c.phone_numbers.len > 0 {
+			c.phone_numbers.clone()
+		} else {
+			[PhoneNumber{}]
+		}
 	}
 }
 

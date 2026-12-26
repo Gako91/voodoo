@@ -48,7 +48,11 @@ fn (mut a App) dispatch(event string) ! {
 		'btn_delete_mail' { a.delete_opened()! }
 		'btn_close_mail' { a.state.selected_email_id = '' }
 		'btn_load_more' { a.load_more() }
-		'btn_sync', 'auto_sync' { a.request_sync() }
+		'btn_close_event' { a.state.viewed_event = none }
+		'btn_sync', 'auto_sync' {
+			a.request_sync()
+			a.request_calendar_sync()
+		}
 		else { a.dispatch_item(event)! }
 	}
 }
@@ -74,7 +78,7 @@ fn (mut a App) dispatch_item(event string) ! {
 	} else if event.starts_with('day_') {
 		a.new_event(event.all_after('day_'))!
 	} else if event.starts_with('event_') {
-		a.edit_event(event.all_after('event_'))!
+		a.open_event(event.all_after('event_'))!
 	} else if event.starts_with('contact_') {
 		a.check_contact_form()!
 		a.state.selected_contact_id = event.all_after('contact_')

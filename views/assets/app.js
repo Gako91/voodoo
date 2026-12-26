@@ -68,6 +68,7 @@ function display(html, isLatest, quiet) {
     notify(notice.dataset.kind, notice.textContent);
   }
   if (next.querySelector('.shell[data-sync]')) runTask('mail.sync');
+  if (next.querySelector('.shell[data-calendars]')) runTask('calendar.sync');
   if (next.querySelector('.shell[data-mark]')) runTask('mail.mark_read');
   if (next.querySelector('.shell[data-move]')) runTask('mail.move');
   if (next.querySelector('.shell[data-download]')) runTask('mail.download');

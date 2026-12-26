@@ -73,5 +73,12 @@ pub fn render_account_form(form domain.AccountForm) string {
 	out += render_server('Réception (IMAP)', "Laissez vide pour un compte d'envoi seulement.", 'account_imap_',
 		form.imap_host, form.imap_port, form.imap_security, 'imap.exemple.fr')
 	out += render_server('Envoi (SMTP)', '', 'account_', form.host, form.port, form.security, 'smtp.exemple.fr')
-	return out + '</div></div></section>'
+	out += '</div><fieldset><legend>Agenda (CalDAV)</legend><p class="muted">Facultatif, en lecture seule. Utilise l\'identifiant et le mot de passe ci-dessus.</p>'
+	out += markup.field(
+		name:        'account_caldav_url'
+		label:       'Adresse'
+		value:       form.caldav_url
+		placeholder: 'https://cloud.exemple.fr'
+	)
+	return out + '</fieldset></div></section>'
 }

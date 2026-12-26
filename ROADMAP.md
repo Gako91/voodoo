@@ -17,14 +17,15 @@ Phase 3 : Protocoles Réseau & Sécurité (protocols & security)
 - Fait : dossiers et 50 derniers messages via net.imap, puis suivi de tous les messages déjà reçus et chargement des plus anciens à la demande (marquage « lu », déplacement et suppression par UID), décodage MIME / HTML→texte, téléchargement de pièces jointes, envoi SMTP avec pièces jointes (25 Mo max), copie dans « Envoyés » par APPEND (sauf Gmail et Outlook, qui la font eux-mêmes).
 - Reste : IDLE, en-têtes In-Reply-To / References à la réponse (non exposés par net.smtp.Mail), affichage HTML assaini optionnel, OAuth2.
 3.2 Protocole CalDAV (caldav) :
-- Reste : authentification, PROPFIND réel, génération et parsing .ics (iCalendar / RFC 5545).
+- Fait : lecture seule des agendas (découverte, REPORT, iCalendar avec fuseaux, répétitions et exceptions), d'un an avant à deux ans après aujourd'hui ; comparée à dateutil et essayée avec Radicale.
+- Reste : création, modification et suppression sur le serveur, choix des agendas affichés, connexion OAuth2 (Google).
 3.3 Protocole CardDAV (carddav) :
 - Reste : authentification, PROPFIND réel, génération et parsing .vcf (vCard / RFC 6350).
 3.4 Sécurité (security) :
 - Fait : stockage des mots de passe dans le trousseau système (libsecret via Vulpi) dans credentials.v ; TLS avec certificats racine du système.
 
 Phase 4 : Synchronisation d'arrière-plan (sync_engine & services)
-- Fait : envoi, synchronisation mail, marquage « lu », téléchargement et sélecteur de fichiers exécutés sur le DispatchQueue Vulpi (7 workers), sans bloquer l'UI, avec remontée d'erreurs.
+- Fait : envoi, synchronisation mail et agendas, marquage « lu », téléchargement et sélecteur de fichiers exécutés sur le DispatchQueue Vulpi (9 workers), sans bloquer l'UI, avec remontée d'erreurs.
 
 Phase 5 : Recherche, Polissage UI & Tests
 5.1 Recherche :
@@ -33,5 +34,5 @@ Phase 5 : Recherche, Polissage UI & Tests
 5.2 Amélioration visuelle :
 - Fait : layout compact HTML/CSS, thème clair / sombre / système, raccourcis clavier.
 5.3 Tests unitaires :
-- Fait : 16 fichiers *_test.v (mime, imap, smtp, mail_service, contact_repo, mail_repo, download, location, views, attachments, compose, draft, events, mail_sync, moves, main).
+- Fait : 19 fichiers *_test.v (mime, ical, caldav, calendar_sync, imap, smtp, mail_service, contact_repo, mail_repo, download, location, views, attachments, compose, draft, events, mail_sync, moves, main).
 - Reste : tests dédiés pour storage/account_repo.v, storage/folder_repo.v et storage/calendar_repo.v.

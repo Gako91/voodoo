@@ -37,6 +37,7 @@ pub mut:
 	account_type  AccountType
 	incoming      ServerConfig
 	outgoing      ServerConfig
+	caldav_url    string // vide : pas d'agenda en ligne
 	is_active     bool
 	created_at    time.Time
 	updated_at    time.Time

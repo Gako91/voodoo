@@ -9,7 +9,19 @@ const max_events_per_day = 3
 
 fn spans(event domain.Event, day time.Time) bool {
 	key := day.ymmdd()
-	return event.start_time.ymmdd() <= key && key <= event.end_time.ymmdd()
+	// Une soirée finie à minuit n'occupe pas le lendemain.
+	end := if event.end_time > event.start_time {
+		event.end_time.add(-time.second)
+	} else {
+		event.end_time
+	}
+	return event.start_time.ymmdd() <= key && key <= end.ymmdd()
+}
+
+// color_style donne à un événement la couleur de son agenda, déjà vérifiée.
+fn color_style(state app.AppState, event domain.Event) string {
+	calendar := state.calendar(event) or { return '' }
+	return if calendar.color == '' { '' } else { ' style="--mark:${markup.esc(calendar.color)}"' }
 }
 
 // render_calendar_view affiche le mois, à côté de l'agenda ou du formulaire.
@@ -19,7 +31,16 @@ pub fn render_calendar_view(state app.AppState) string {
 	out += '<button class="btn" id="cal_today" data-event="cal_today">Aujourd\'hui</button>'
 	out += '<button class="btn square" id="cal_prev" data-event="cal_prev" aria-label="Mois précédent" title="Mois précédent">${markup.icon('left')}</button>'
 	out += '<button class="btn square" id="cal_next" data-event="cal_next" aria-label="Mois suivant" title="Mois suivant">${markup.icon('right')}</button>'
-	out += '<span class="spacer"></span><button class="btn primary" data-event="btn_add_event">${markup.icon('plus')}<span>Événement</span></button></header><div class="split"><div class="month">'
+	out += '<span class="spacer"></span>'
+	if state.reads_calendars() {
+		busy := if state.calendar_syncing || state.calendar_pending { ' busy' } else { '' }
+		out += '<button class="btn quiet square${busy}" id="btn_sync" data-event="btn_sync" aria-label="Actualiser" title="Actualiser (F5)">${markup.icon('refresh')}</button>'
+	}
+	out += '<button class="btn primary" data-event="btn_add_event">${markup.icon('plus')}<span>Événement</span></button></header>'
+	if state.calendar_error != '' && !state.calendar_syncing {
+		out += '<p class="alert" role="status">Agenda non actualisé. ${markup.esc(state.calendar_error)}</p>'
+	}
+	out += '<div class="split"><div class="month">'
 	out += '<div class="weekdays" aria-hidden="true">'
 	for name in ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'] {
 		out += '<span>${name}</span>'
@@ -51,7 +72,7 @@ pub fn render_calendar_view(state app.AppState) string {
 			} else {
 				'${event.start_time.hhmm()} ${event.title}'
 			}
-			out += '<button class="chip" data-event="event_${markup.esc(event.id)}" title="${markup.esc(label)}">${markup.esc(label)}</button>'
+			out += '<button class="chip"${color_style(state, event)} data-event="event_${markup.esc(event.id)}" title="${markup.esc(label)}">${markup.esc(label)}</button>'
 		}
 		if events.len > shown {
 			names := events[shown..].map(it.title).join(', ')
@@ -59,11 +80,15 @@ pub fn render_calendar_view(state app.AppState) string {
 		}
 		out += '</div>'
 	}
-	out += '</div></div><aside class="side">'
+	out += '</div></div>'
+	if event := state.viewed_event {
+		return out + render_event(state, event) + '</div></section>'
+	}
+	out += '<aside class="side">'
 	out += if state.editing_event {
 		render_event_editor(state.event_form)
 	} else {
-		render_agenda(state.events)
+		render_agenda(state)
 	}
 	return out + '</aside></div></section>'
 }

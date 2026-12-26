@@ -2,6 +2,7 @@ module app
 
 import domain
 import storage
+import time
 
 // local_id rattache les contacts et événements créés dans Voodoo.
 pub const local_id = 'local'
@@ -58,7 +59,13 @@ pub fn (mut a App) reload_view() ! {
 		}
 		.calendar {
 			mut events := storage.new_calendar_repository(&a.db)
-			a.state.events = events.list_events(local_id)!
+			// La grille déborde du mois de six jours au plus.
+			first := time.new(year: a.state.month.year, month: a.state.month.month, day: 1)
+			a.state.events = events.list_events(first.add_days(-7), first.add_days(38))!
+			now := time.now()
+			today := time.new(year: now.year, month: now.month, day: now.day)
+			a.state.upcoming = events.upcoming(today, max_upcoming_events)!
+			a.state.calendars = events.list_calendars()!
 		}
 		.contacts {
 			mut contacts := storage.new_contact_repository(&a.db)

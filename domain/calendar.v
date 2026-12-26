@@ -15,16 +15,34 @@ pub enum AttendeeStatus {
 	tentative
 }
 
+// Calendar est un agenda lu sur un serveur.
 pub struct Calendar {
 pub mut:
-	id          string
-	account_id  string
-	name        string
-	color       string
-	description string
-	is_visible  bool
-	caldav_url  string
-	created_at  time.Time
+	id         string
+	account_id string
+	name       string
+	color      string // #rrvvbb, ou vide
+	caldav_url string
+	version    string // change dès que le serveur modifie l'agenda
+	read_on    string // jour de la dernière lecture
+}
+
+// CalendarUpdate est le nouveau contenu d'un agenda.
+pub struct CalendarUpdate {
+pub:
+	calendar Calendar
+	events   []Event
+	skipped  []string // événements à la répétition non prise en charge
+}
+
+// CalendarSnapshot réunit les agendas d'un compte et ceux qui ont été relus.
+pub struct CalendarSnapshot {
+pub:
+	account_id string
+	source_url string // adresse et identifiant réellement utilisés
+	username   string
+	calendars  []Calendar
+	updates    []CalendarUpdate
 }
 
 pub struct Attendee {

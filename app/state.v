@@ -5,6 +5,7 @@ import time
 
 // Au-delà, « Charger plus » allonge la liste.
 const emails_per_page = 300
+const max_upcoming_events = 20
 
 pub enum ViewMode {
 	mail
@@ -57,7 +58,13 @@ pub mut:
 	moving             int                  // nombre de demandes en cours, en tête de `moves`
 	// Calendrier
 	month            time.Time = time.now()
-	events           []domain.Event
+	events           []domain.Event // autour du mois affiché
+	upcoming         []domain.Event
+	calendars        []domain.Calendar
+	viewed_event     ?domain.Event // événement d'un serveur, en lecture seule
+	calendar_pending bool
+	calendar_syncing bool
+	calendar_error   string
 	editing_event    bool
 	event_form       domain.EventForm
 	event_form_start domain.EventForm // état à l'ouverture, pour repérer une saisie
@@ -103,6 +110,16 @@ pub fn (s AppState) selected_folder() ?domain.Folder {
 	for folder in s.folders {
 		if folder.id == s.selected_folder_id {
 			return folder
+		}
+	}
+	return none
+}
+
+// calendar renvoie l'agenda en ligne de cet événement, ou none s'il est local.
+pub fn (s AppState) calendar(event domain.Event) ?domain.Calendar {
+	for calendar in s.calendars {
+		if calendar.id == event.calendar_id {
+			return calendar
 		}
 	}
 	return none

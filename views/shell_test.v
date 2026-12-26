@@ -35,6 +35,11 @@ fn hostile_state() app.AppState {
 		domain.Event{ id: hostile, title: hostile, location: hostile, start_time: state.month, end_time: state.month },
 	]
 	state.accounts = [domain.Account{ id: hostile, name: hostile, email_address: hostile, incoming: domain.ServerConfig{ host: 'imap.example.com' } }]
+	state.accounts[0].caldav_url = hostile
+	state.account_form = domain.AccountForm{ caldav_url: hostile }
+	state.upcoming = state.events
+	state.calendars = [domain.Calendar{ id: 'c', name: hostile, color: hostile }]
+	state.calendar_error = hostile
 	state.draft = domain.Draft{ account_id: 'x', to: hostile, cc: hostile, bcc: hostile, subject: hostile, body: '</textarea>${hostile}', attachments: [domain.Attachment{ filename: hostile }] }
 	state.contact_form = domain.new_contact_form(state.contacts[0])
 	state.event_form = domain.EventForm{ title: hostile, location: hostile, description: '</textarea>${hostile}' }
@@ -154,4 +159,16 @@ fn test_load_more_is_offered_only_when_useful() {
 	assert render_shell(state).contains('data-event="btn_load_more">Charger')
 	state.older_folder = 'a/in'
 	assert render_shell(state).contains('data-event="btn_load_more" disabled>Chargement')
+}
+
+fn test_online_event_is_read_only_and_escaped() {
+	mut state := hostile_state()
+	state.set_view(.calendar)
+	state.viewed_event = domain.Event{ id: hostile, calendar_id: 'c', title: hostile, location: hostile, description: hostile, start_time: state.month, end_time: state.month }
+	state.events << state.viewed_event or { panic('') }
+	out := render_shell(state)
+	assert !out.contains('<img')
+	assert out.contains('Lecture seule')
+	assert !out.contains('btn_save_event')
+	assert !out.contains('btn_delete_event')
 }

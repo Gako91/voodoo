@@ -31,6 +31,11 @@ pub fn (mut a App) save_account(account domain.Account) ! {
 			mut folders := storage.new_folder_repository(&a.db)
 			folders.delete_account_mail(account.id)!
 		}
+		if old.caldav_url != account.caldav_url
+			|| old.outgoing.username != account.outgoing.username {
+			mut calendars := storage.new_calendar_repository(&a.db)
+			calendars.delete_account_calendars(account.id)!
+		}
 	}
 	mut repo := storage.new_account_repository(&a.db)
 	repo.save_account(account)!
@@ -38,12 +43,15 @@ pub fn (mut a App) save_account(account domain.Account) ! {
 	a.reload_folders()!
 	a.close_account_form()
 	a.request_sync()
+	a.request_calendar_sync()
 	a.state.set_success('Compte enregistré : ${account.email_address}')
 }
 
 pub fn (mut a App) remove_account(id string) ! {
 	mut folders := storage.new_folder_repository(&a.db)
 	folders.delete_account_mail(id)!
+	mut calendars := storage.new_calendar_repository(&a.db)
+	calendars.delete_account_calendars(id)!
 	mut repo := storage.new_account_repository(&a.db)
 	repo.delete_account(id)!
 	a.reload_accounts()!
@@ -53,6 +61,9 @@ pub fn (mut a App) remove_account(id string) ! {
 	}
 	if !a.state.receives_mail() {
 		a.state.sync_error = ''
+	}
+	if !a.state.reads_calendars() {
+		a.state.calendar_error = ''
 	}
 	a.state.set_success('Compte supprimé')
 }

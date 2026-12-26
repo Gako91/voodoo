@@ -30,6 +30,7 @@ fn (mut a App) new_event(date string) ! {
 	}
 	a.state.event_form_start = a.state.event_form
 	a.state.editing_event = true
+	a.state.viewed_event = none
 }
 
 // check_event_form refuse d'abandonner une saisie sans décision explicite.
@@ -39,16 +40,19 @@ fn (a &App) check_event_form() ! {
 	}
 }
 
-fn (mut a App) edit_event(id string) ! {
+// open_event ouvre un événement : modifiable s'il est local, sinon en lecture.
+fn (mut a App) open_event(id string) ! {
 	a.check_event_form()!
-	for event in a.state.events {
-		if event.id == id {
-			a.state.event_form = domain.new_event_form(event)
-			a.state.event_form_start = a.state.event_form
-			a.state.editing_event = true
-			return
-		}
+	mut repo := storage.new_calendar_repository(&a.db)
+	event := repo.get_event(id)!
+	a.state.editing_event = event.calendar_id == local_id
+	if !a.state.editing_event {
+		a.state.viewed_event = event
+		return
 	}
+	a.state.viewed_event = none
+	a.state.event_form = domain.new_event_form(event)
+	a.state.event_form_start = a.state.event_form
 }
 
 fn (mut a App) save_event() ! {

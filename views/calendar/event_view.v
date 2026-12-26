@@ -1,35 +1,56 @@
 module calendar
 
+import app
 import domain
-import time
 import views.markup
 
-const max_agenda_events = 20
-
 // render_agenda liste les prochains événements.
-pub fn render_agenda(events []domain.Event) string {
-	today := time.now().ymmdd()
-	upcoming := events.filter(it.end_time.ymmdd() >= today)
+pub fn render_agenda(state app.AppState) string {
+	upcoming := state.upcoming
 	mut out := '<header><h2>À venir</h2></header>'
 	if upcoming.len == 0 {
 		return out + markup.empty_state('calendar', 'Rien de prévu', 'Cliquez sur un jour pour ajouter un événement.')
 	}
 	out += '<div class="items" id="agenda" data-scroll>'
-	for i, event in upcoming {
-		if i == max_agenda_events {
-			break
-		}
-		when := if event.is_all_day {
-			'Toute la journée'
-		} else {
-			'${event.start_time.hhmm()} – ${event.end_time.hhmm()}'
-		}
+	for event in upcoming {
 		out += '<button class="item" data-event="event_${markup.esc(event.id)}"><span class="muted">${markup.long_date(event.start_time).capitalize()}</span>'
-		out += '<strong>${markup.esc(event.title)}</strong><span class="muted">${when}</span>'
+		out += '<strong>${markup.esc(event.title)}</strong><span class="muted">${hours(event)}</span>'
 		if event.location != '' {
 			out += '<span class="muted place">${markup.icon('place')}${markup.esc(event.location)}</span>'
 		}
 		out += '</button>'
 	}
 	return out + '</div>'
+}
+
+fn hours(event domain.Event) string {
+	return if event.is_all_day {
+		'Toute la journée'
+	} else {
+		'${event.start_time.hhmm()} – ${event.end_time.hhmm()}'
+	}
+}
+
+fn detail(label string, value string) string {
+	return if value == '' {
+		''
+	} else {
+		'<div><dt>${label}</dt><dd>${markup.esc(value)}</dd></div>'
+	}
+}
+
+// render_event montre un événement en ligne, que Voodoo ne sait pas modifier.
+fn render_event(state app.AppState, event domain.Event) string {
+	mut out := '<article class="side card" id="event_card" data-scroll><header class="identity"><div><h1>${markup.esc(event.title)}</h1><p class="muted">Lecture seule</p></div><span class="spacer"></span>'
+	out += '<button class="btn quiet square" data-event="btn_close_event" data-cancel aria-label="Fermer l\'événement" title="Fermer (Échap)">${markup.icon('close')}</button></header><dl>'
+	start, end := markup.long_date(event.start_time), markup.long_date(event.end_time)
+	out += detail('Date', if start == end { start.capitalize() } else { 'Du ${start} au ${end}' })
+	out += detail('Heure', hours(event)) + detail('Lieu', event.location)
+	if calendar := state.calendar(event) {
+		out += detail('Agenda', calendar.name)
+	}
+	if event.recurrence != '' {
+		out += detail('Répétition', 'Événement périodique')
+	}
+	return out + detail('Notes', event.description) + '</dl></article>'
 }

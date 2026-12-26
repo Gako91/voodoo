@@ -82,15 +82,20 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 3px; backg
 
 /* Onglets de dossiers */
 .tabs { display: flex; flex: none; height: 100%; margin-left: -4px; }
-.tab { position: relative; display: flex; align-items: center; gap: 6px; height: 100%; padding: 0 9px; color: var(--muted); font-weight: 550; white-space: nowrap; cursor: pointer; list-style: none; }
+.tab { position: relative; display: flex; align-items: center; gap: 6px; height: 100%; padding: 0 11px; color: var(--muted); font-weight: 550; white-space: nowrap; cursor: pointer; list-style: none; }
 .tab:hover { color: var(--text); }
 .tab[aria-current] { color: var(--text); font-weight: 700; }
-.tab[aria-current]::after { content: ''; position: absolute; left: 9px; right: 9px; bottom: -1px; height: 3px; background: var(--accent); }
+.tab[aria-current]::after { content: ''; position: absolute; left: 7px; right: 7px; bottom: -1px; height: 3px; background: var(--accent); }
 .tab:focus-visible { outline-offset: -3px; }
+.tab .tip { position: absolute; z-index: 6; top: calc(100% + 5px); left: 50%; translate: -50% 0; padding: 3px 8px; border-radius: 4px; background: var(--rail); color: #FFFFFF; font-size: 12px; font-weight: 550; pointer-events: none; opacity: 0; }
+.tab:hover .tip, .tab:focus-visible .tip { opacity: 1; transition: opacity .1s .15s; }
+.menu[open] .tip { display: none; }
 .count { padding: 0 5px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: 11px; line-height: 16px; font-weight: 700; }
 .menu { position: relative; flex: 0 1 auto; min-width: 90px; height: 100%; }
 .menu .tab span { overflow: hidden; text-overflow: ellipsis; }
-.menu .icon { width: 13px; height: 13px; }
+.menu .icon:last-child { width: 13px; height: 13px; }
+.menu.folders { min-width: 63px; }
+.tabs .icon, .folders .tab .icon:first-child { width: 22px; height: 22px; stroke-width: 2.3; }
 .popup { position: absolute; z-index: 5; top: 40px; left: 0; width: 260px; max-height: 60vh; padding: 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); box-shadow: var(--shadow); overflow-y: auto; }
 .menu.accounts { flex: 0 1 auto; max-width: 250px; min-width: 84px; padding-right: 8px; border-right: 1px solid var(--line); }
 .accounts .tab { padding: 0 4px; color: var(--text); font-weight: 650; }
@@ -277,8 +282,6 @@ legend { padding: 0 5px; font-weight: 700; }
 
 /* Petites fenêtres */
 @media (max-width: 1120px) {
-  .tab { padding: 0 7px; }
-  .tab[aria-current]::after { left: 7px; right: 7px; }
   .mail-item { grid-template-columns: 14px 150px minmax(0, 1fr) 14px 74px; }
   .columns { grid-template-columns: minmax(0, 1fr) 230px; gap: 20px; }
   .side { width: 250px; }

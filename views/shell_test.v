@@ -132,6 +132,8 @@ fn test_folder_tabs_follow_the_selected_account() {
 	assert out.contains('id="tab_b/in"')
 	assert !out.contains('id="tab_a/in"')
 	assert out.contains('id="choice_b/perso"')
+	assert out.contains('aria-label="Réception, 3 non lus"')
+	assert out.contains('<span class="tip" aria-hidden="true">Réception</span>')
 	assert out.contains('Compte affiché : b@x.fr')
 	assert out.contains('id="account_a" data-event="folder_a/in"')
 	assert out.contains('2 non lus dans les autres comptes')

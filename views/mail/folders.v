@@ -74,7 +74,7 @@ fn render_folder_tabs(state app.AppState) string {
 	mut out := render_account_menu(state, selected.account_id)
 	out += '<div class="tabs" role="group" aria-label="Dossiers">'
 	for folder in folders.filter(it.folder_type != .custom) {
-		out += render_folder(state, folder, 'tab')
+		out += render_folder_tab(state, folder)
 	}
 	out += '</div>'
 	others := folders.filter(it.folder_type == .custom)
@@ -82,22 +82,40 @@ fn render_folder_tabs(state app.AppState) string {
 		return out
 	}
 	is_other := selected.folder_type == .custom && !state.is_searching()
-	label := if is_other { folder_label(selected) } else { 'Autres dossiers' }
-	current := if is_other { ' aria-current="true"' } else { '' }
-	out += '<details class="menu" id="folder_menu"><summary class="tab"${current}><span>${markup.esc(label)}</span>${markup.icon('down')}</summary><div class="popup" id="folder_popup" data-scroll>'
+	// Le nom d'un dossier personnel est le seul moyen de le reconnaître.
+	label, current := if is_other {
+		'<span>${markup.esc(folder_label(selected))}</span>', ' aria-current="true"'
+	} else {
+		render_tip('Autres dossiers'), ''
+	}
+	out += '<details class="menu folders" id="folder_menu"><summary class="tab" aria-label="Autres dossiers"${current}>${markup.icon('custom')}${label}${markup.icon('down')}</summary><div class="popup" id="folder_popup" data-scroll>'
 	for folder in others {
-		out += render_folder(state, folder, 'choice')
+		out += render_folder(state, folder)
 	}
 	return out + '</div></details>'
 }
 
-fn render_folder(state app.AppState, folder domain.Folder, class string) string {
+// render_tip montre un nom au survol ; le bouton le porte aussi en aria-label.
+fn render_tip(text string) string {
+	return '<span class="tip" aria-hidden="true">${markup.esc(text)}</span>'
+}
+
+fn is_shown(state app.AppState, folder domain.Folder) bool {
+	return folder.id == state.selected_folder_id && !state.is_searching()
+}
+
+// render_folder_tab montre un dossier usuel par son icône.
+fn render_folder_tab(state app.AppState, folder domain.Folder) string {
 	id := markup.esc(folder.id)
-	current := if folder.id == state.selected_folder_id && !state.is_searching() {
-		' aria-current="true"'
-	} else {
-		''
-	}
-	badge := render_count(state.unread[folder.id], 'non lus')
-	return '<button class="${class}" id="${class}_${id}" data-event="folder_${id}"${current}><span>${markup.esc(folder_label(folder))}</span>${badge}</button>'
+	count := state.unread[folder.id]
+	label := folder_label(folder)
+	unread := if count > 0 { ', ${count} non lus' } else { '' }
+	current := if is_shown(state, folder) { ' aria-current="true"' } else { '' }
+	return '<button class="tab" id="tab_${id}" data-event="folder_${id}" aria-label="${label}${unread}"${current}>${markup.icon(folder.folder_type.str())}${render_count(count, 'non lus')}${render_tip(label)}</button>'
+}
+
+fn render_folder(state app.AppState, folder domain.Folder) string {
+	id := markup.esc(folder.id)
+	current := if is_shown(state, folder) { ' aria-current="true"' } else { '' }
+	return '<button class="choice" id="choice_${id}" data-event="folder_${id}"${current}><span>${markup.esc(folder_label(folder))}</span>${render_count(state.unread[folder.id], 'non lus')}</button>'
 }

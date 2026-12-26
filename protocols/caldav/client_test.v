@@ -111,7 +111,8 @@ fn test_discovery_and_reading() {
 		assert err.msg().contains('mot de passe')
 	}
 	assert drain(seen).len == 1
-	listener.close()!
+	// L'écoute reste ouverte : fermée, son numéro irait au serveur du test suivant
+	// et celui-ci répondrait à sa place.
 }
 
 fn test_password_never_leaves_an_encrypted_connection() {
@@ -127,4 +128,14 @@ fn test_password_never_leaves_an_encrypted_connection() {
 		}
 	}
 	listener.close()!
+}
+
+fn test_token_stays_with_its_server() {
+	client := new_token_client('https://agenda.example.com/caldav/', 'jeton')
+	assert client.authorization() == 'Bearer jeton'
+	client.check_destination('https://agenda.example.com/ailleurs/')!
+	for url in ['https://example.com/', 'http://agenda.example.com/'] {
+		client.check_destination(url) or { continue }
+		assert false, url
+	}
 }

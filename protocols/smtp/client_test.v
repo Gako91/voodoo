@@ -5,6 +5,7 @@ import encoding.base64
 import net
 import os
 import protocols.mime
+import protocols.wire
 import time
 
 // serve joue un serveur SMTP pour une connexion et renvoie ce qu'il a reçu.
@@ -199,4 +200,45 @@ fn test_compose() {
 		cc: []
 	}
 	assert compose(hidden)!.bytestr().contains('To: undisclosed-recipients:;\r\n')
+}
+
+fn token_log_in(replies map[string]string) !(string, IError) {
+	mut listener := net.listen_tcp(.ip, '127.0.0.1:0')!
+	received := chan string{cap: 1}
+	port := int(listener.addr()!.port()!)
+	spawn serve(mut listener, replies, received)
+	mut client := new_smtp_client(domain.ServerConfig{
+		host:     '127.0.0.1'
+		port:     port
+		username: 'moi@example.com'
+	})
+	client.conn = wire.open(client.config, network_timeout)!
+	client.greet()!
+	mut failure := IError(none)
+	client.log_in_with_token('jeton') or { failure = err }
+	client.conn.close()
+	log := <-received
+	return log, failure
+}
+
+fn test_token_log_in() {
+	announced := '250-test\r\n250 AUTH LOGIN XOAUTH2'
+	log, _ := token_log_in({
+		'EHLO': announced
+		'AUTH': '235 ok'
+	})!
+	sent := log.all_after('AUTH XOAUTH2 ').trim_space()
+	assert base64.decode_str(sent) == 'user=moi@example.com\x01auth=Bearer jeton\x01\x01'
+
+	_, refused := token_log_in({
+		'EHLO': announced
+		'AUTH': '535 5.7.3 Authentication unsuccessful'
+	})!
+	assert refused is wire.TokenRefused
+	assert refused.msg().contains('5.7.3')
+
+	_, missing := token_log_in({
+		'EHLO': '250 AUTH PLAIN'
+	})!
+	assert missing.msg().contains('OAuth2')
 }

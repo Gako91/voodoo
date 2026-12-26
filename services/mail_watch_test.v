@@ -2,7 +2,6 @@ module services
 
 import domain
 import net
-import security
 import time
 
 struct EmptyPassword {}
@@ -66,7 +65,7 @@ fn watch_case(capabilities string) !(&MailWatch, domain.Account, chan bool, chan
 		}
 	}
 	spawn serve_idle(mut listener, capabilities, connected, arrivals)
-	watch := new_mail_watch(security.CredentialStore(EmptyPassword{}), fn [changes] () {
+	watch := new_mail_watch(new_access(EmptyPassword{}), fn [changes] () {
 		changes <- true
 	})
 	return watch, account, connected, arrivals, changes

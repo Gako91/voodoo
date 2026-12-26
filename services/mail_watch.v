@@ -2,7 +2,6 @@ module services
 
 import domain
 import protocols.imap
-import security
 import sync
 import time
 
@@ -21,18 +20,18 @@ struct WatchState {
 // serveur annonce un message. Elle ne reçoit rien elle-même.
 @[heap]
 pub struct MailWatch {
-	credentials security.CredentialStore
-	changed     fn () @[required]
+	changed fn () @[required]
 mut:
+	access     &Access
 	mu         &sync.Mutex = sync.new_mutex()
 	generation int
 	states     map[string]WatchState
 }
 
-pub fn new_mail_watch(credentials security.CredentialStore, changed fn ()) &MailWatch {
+pub fn new_mail_watch(access &Access, changed fn ()) &MailWatch {
 	return &MailWatch{
-		credentials: credentials
-		changed:     changed
+		access:  access
+		changed: changed
 	}
 }
 
@@ -90,12 +89,15 @@ fn (mut w MailWatch) run(account domain.Account, generation int) {
 }
 
 fn (mut w MailWatch) watch(account domain.Account, generation int) ! {
-	password := w.credentials.get(security.account_key(account.id))!
+	secret := w.access.secret(account)!
 	mut watcher := imap.new_watcher(account.incoming)
 	defer {
 		watcher.close()
 	}
-	watcher.open(password)!
+	watcher.open(secret) or {
+		w.access.check(account, err)
+		return err
+	}
 	stopped := fn [mut w, generation] () bool {
 		return !w.is_current(generation)
 	}

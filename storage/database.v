@@ -31,6 +31,7 @@ pub fn open_database(path string) !Database {
 	);')!
 
 	add_column(db, 'accounts', 'caldav_url', "TEXT NOT NULL DEFAULT ''")!
+	add_column(db, 'accounts', 'provider', "TEXT NOT NULL DEFAULT 'none'")!
 
 	db.exec('CREATE TABLE IF NOT EXISTS calendars (
 		id TEXT PRIMARY KEY,

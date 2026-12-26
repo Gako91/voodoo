@@ -1,13 +1,14 @@
 module imap
 
 import arrays
-import net.imap as netimap
+import protocols.netimap
 import protocols.mime
 import protocols.tls
+import protocols.wire
 import time
 import domain
 
-const network_timeout = 30 * time.second
+pub const network_timeout = 30 * time.second
 // Au-delà, le texte est tronqué : un e-mail lisible est bien plus court.
 const chunk_bytes = 512 * 1024
 const max_text_bytes = 256 * 1024
@@ -34,19 +35,36 @@ pub fn new_imap_client(config domain.ServerConfig) ImapClient {
 	}
 }
 
-pub fn (mut c ImapClient) connect(password string) ! {
+// connect ouvre la session ; `secret` est le mot de passe, ou un jeton OAuth2.
+pub fn (mut c ImapClient) connect(secret string) ! {
 	use_tls := c.config.security != .none
+	uses_token := c.config.uses_token
+	if uses_token && !use_tls {
+		return error('jeton non envoyé : la connexion à ce serveur n’est pas chiffrée')
+	}
 	c.session = netimap.new_client(
 		server:                 c.config.host
 		port:                   c.config.port
-		username:               c.config.username
-		password:               password
+		// net.imap ne connaît pas XOAUTH2 : la session s'ouvre alors sans identifiant.
+		username:               if uses_token { '' } else { c.config.username }
+		password:               if uses_token { '' } else { secret }
 		ssl:                    c.config.security == .ssl_tls
 		starttls:               c.config.security == .starttls
 		timeout:                c.timeout
 		verify:                 if use_tls { tls.system_ca_bundle()! } else { '' }
 		in_memory_verification: use_tls
 	) or { return error(explain(err.msg(), c.config)) }
+	if uses_token {
+		c.session.command('AUTHENTICATE XOAUTH2 ${wire.xoauth2(c.config.username, secret)}') or {
+			c.disconnect()
+			message := err.msg().to_lower()
+			// Un refus est annoncé par « + », que net.imap n'attend pas, ou par « NO ».
+			if message.contains('asked to continue') || message.starts_with('imap: no ') {
+				return wire.TokenRefused{}
+			}
+			return err
+		}
+	}
 }
 
 // explain traduit les échecs de connexion les plus courants.

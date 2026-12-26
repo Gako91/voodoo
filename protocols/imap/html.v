@@ -2,7 +2,7 @@ module imap
 
 import domain
 import encoding.base64
-import net.imap as netimap
+import protocols.netimap
 import protocols.mime
 
 // Au-delà, la mise en page est tronquée, et les images incluses sont omises.

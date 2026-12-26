@@ -28,6 +28,9 @@ fn (mut a App) dispatch(event string) ! {
 			a.close_account_form()
 			a.state.adding_account = true
 		}
+		'sign_in_google' { a.open_sign_in(.google, domain.Account{})! }
+		'sign_in_microsoft' { a.open_sign_in(.microsoft, domain.Account{})! }
+		'btn_sign_in' { a.start_sign_in()! }
 		'btn_cancel_account' { a.close_account_form() }
 		'cal_prev' { a.shift_month(-1) }
 		'cal_next' { a.shift_month(1) }
@@ -84,6 +87,9 @@ fn (mut a App) dispatch_item(event string) ! {
 		a.open_email(event.all_after('email_'))!
 	} else if event.starts_with('edit_account_') {
 		a.edit_account(event.all_after('edit_account_'))
+	} else if event.starts_with('reconnect_') {
+		account := a.state.account(event.all_after('reconnect_')) or { return }
+		a.open_sign_in(account.provider, account)!
 	} else if event.starts_with('day_') {
 		a.new_event(event.all_after('day_'))!
 	} else if event.starts_with('event_') {

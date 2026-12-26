@@ -22,12 +22,7 @@ pub:
 
 // fetch_mail lit le serveur sans toucher à la base : l'appel est long et ne
 // doit retenir aucun verrou.
-pub fn fetch_mail(request MailRequest, password string) !domain.AccountSnapshot {
-	mut client := imap.new_imap_client(request.account.incoming)
-	client.connect(password)!
-	defer {
-		client.disconnect()
-	}
+pub fn fetch_mail(request MailRequest, mut client imap.ImapClient) !domain.AccountSnapshot {
 	folders := client.fetch_folders(request.account.id)!
 	mut updates := []domain.MailboxUpdate{}
 	for folder in folders {

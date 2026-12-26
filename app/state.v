@@ -85,6 +85,9 @@ pub mut:
 	accounts       []domain.Account
 	adding_account bool
 	account_form   domain.AccountForm
+	sign_in        ?SignIn // connexion par le navigateur
+	sign_in_number int
+	is_signing_in  bool
 	// Message bref affiché une seule fois
 	status_message string
 	status_kind    NoticeKind

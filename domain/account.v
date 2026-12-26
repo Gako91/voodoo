@@ -15,12 +15,29 @@ pub enum SecurityType {
 	starttls
 }
 
+// OAuthProvider désigne le service qui connecte le compte sans mot de passe.
+pub enum OAuthProvider {
+	none
+	google
+	microsoft
+}
+
+pub fn (p OAuthProvider) label() string {
+	return match p {
+		.none { '' }
+		.google { 'Google' }
+		.microsoft { 'Microsoft' }
+	}
+}
+
 pub struct ServerConfig {
 pub mut:
 	host     string
 	port     int
 	security SecurityType
 	username string
+	// Le secret transmis est un jeton OAuth2, pas un mot de passe.
+	uses_token bool
 }
 
 // same_mailbox indique si les deux configurations désignent la même boîte ; le
@@ -35,6 +52,7 @@ pub mut:
 	name          string
 	email_address string
 	account_type  AccountType
+	provider      OAuthProvider // none : connexion par mot de passe
 	incoming      ServerConfig
 	outgoing      ServerConfig
 	caldav_url    string // vide : pas d'agenda en ligne

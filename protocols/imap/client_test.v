@@ -3,7 +3,7 @@ module imap
 import domain
 import encoding.base64
 import net
-import net.imap as netimap
+import protocols.netimap
 
 const plain_text = 'Bonjour Zo=C3=A9,\r\n=C3=A0 demain.'
 const html_text = '<p>Un <b>texte</b> en HTML</p>'

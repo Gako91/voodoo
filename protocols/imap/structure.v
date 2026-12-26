@@ -1,6 +1,6 @@
 module imap
 
-import net.imap as netimap
+import protocols.netimap
 import protocols.mime
 import domain
 

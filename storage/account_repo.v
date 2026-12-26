@@ -3,7 +3,7 @@ module storage
 import domain
 import time
 
-const account_columns = 'id, name, email_address, account_type, incoming_host, incoming_port, incoming_security, incoming_username, outgoing_host, outgoing_port, outgoing_security, outgoing_username, is_active, created_at, updated_at, caldav_url'
+const account_columns = 'id, name, email_address, account_type, incoming_host, incoming_port, incoming_security, incoming_username, outgoing_host, outgoing_port, outgoing_security, outgoing_username, is_active, created_at, updated_at, caldav_url, provider'
 
 // AccountRepository conserve les comptes, sans aucun mot de passe.
 pub struct AccountRepository {
@@ -22,6 +22,10 @@ pub fn (mut r AccountRepository) list_accounts() ![]domain.Account {
 	mut accounts := []domain.Account{cap: rows.len}
 	for row in rows {
 		v := row.vals
+		provider := domain.OAuthProvider.from_string(v[16]) or {
+			return error('Compte ${v[0]} : fournisseur inconnu "${v[16]}"')
+		}
+		uses_token := provider != .none
 		accounts << domain.Account{
 			id:            v[0]
 			name:          v[1]
@@ -29,26 +33,28 @@ pub fn (mut r AccountRepository) list_accounts() ![]domain.Account {
 			account_type:  domain.AccountType.from_string(v[3]) or {
 				return error('Compte ${v[0]} : type inconnu "${v[3]}"')
 			}
-			incoming:      server_config(v[4], v[5], v[6], v[7])!
-			outgoing:      server_config(v[8], v[9], v[10], v[11])!
+			incoming:      server_config(v[4], v[5], v[6], v[7], uses_token)!
+			outgoing:      server_config(v[8], v[9], v[10], v[11], uses_token)!
 			is_active:     v[12] == '1'
 			created_at:    time.parse_iso8601(v[13]) or { time.now() }
 			updated_at:    time.parse_iso8601(v[14]) or { time.now() }
 			caldav_url:    v[15]
+			provider:      provider
 		}
 	}
 	return accounts
 }
 
-fn server_config(host string, port string, security string, username string) !domain.ServerConfig {
+fn server_config(host string, port string, security string, username string, uses_token bool) !domain.ServerConfig {
 	return domain.ServerConfig{
-		host:     host
-		port:     port.int()
+		host:       host
+		port:       port.int()
 		// Une valeur inconnue ne doit jamais désactiver le chiffrement en silence.
-		security: domain.SecurityType.from_string(security) or {
+		security:   domain.SecurityType.from_string(security) or {
 			return error('Sécurité de connexion inconnue "${security}"')
 		}
-		username: username
+		username:   username
+		uses_token: uses_token
 	}
 }
 
@@ -56,7 +62,7 @@ pub fn (mut r AccountRepository) save_account(a domain.Account) ! {
 	if a.id == '' {
 		return error('Compte sans identifiant')
 	}
-	r.db.db.exec_param_many('INSERT OR REPLACE INTO accounts (${account_columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);', [
+	r.db.db.exec_param_many('INSERT OR REPLACE INTO accounts (${account_columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);', [
 		a.id,
 		a.name,
 		a.email_address,
@@ -73,6 +79,7 @@ pub fn (mut r AccountRepository) save_account(a domain.Account) ! {
 		a.created_at.format_ss(),
 		a.updated_at.format_ss(),
 		a.caldav_url,
+		a.provider.str(),
 	])!
 }
 

@@ -9,6 +9,7 @@ import time
 pub struct AccountForm {
 pub mut:
 	id            string
+	provider      OAuthProvider
 	name          string
 	email         string
 	username      string
@@ -24,6 +25,7 @@ pub mut:
 pub fn new_account_form(a Account) AccountForm {
 	mut form := AccountForm{
 		id:         a.id
+		provider:   a.provider
 		name:       a.name
 		email:      a.email_address
 		username:   if a.outgoing.username == a.email_address { '' } else { a.outgoing.username }
@@ -42,6 +44,14 @@ pub fn new_account_form(a Account) AccountForm {
 
 // apply valide la saisie et met à jour le compte `base`.
 pub fn (f AccountForm) apply(base Account) !Account {
+	if base.provider != .none {
+		// Le reste vient du fournisseur.
+		return Account{
+			...base
+			name:       f.name.trim_space()
+			updated_at: time.now()
+		}
+	}
 	address := mail.parse_address(f.email) or { return error('Adresse e-mail invalide') }
 	username := if f.username.trim_space() == '' {
 		address.address

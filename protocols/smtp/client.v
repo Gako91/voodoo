@@ -26,7 +26,7 @@ pub fn new_smtp_client(config domain.ServerConfig) SmtpClient {
 }
 
 // send transmet `message` à tous les destinataires de l'e-mail (to, cc et bcc).
-pub fn (mut c SmtpClient) send(email domain.Email, message []u8, password string) ! {
+pub fn (mut c SmtpClient) send(email domain.Email, message []u8, secret string) ! {
 	sender := address_of(email.from)!
 	mut recipients := []string{}
 	for mailbox in recipients_of(email) {
@@ -39,15 +39,17 @@ pub fn (mut c SmtpClient) send(email domain.Email, message []u8, password string
 		return error('aucun destinataire')
 	}
 	if c.config.username != '' && c.config.security == .none {
-		return error('mot de passe non envoyé : la connexion à ce serveur n’est pas chiffrée')
+		return error('identifiants non envoyés : la connexion à ce serveur n’est pas chiffrée')
 	}
 	c.conn = wire.open(c.config, network_timeout)!
 	defer {
 		c.conn.close()
 	}
 	c.greet()!
-	if c.config.username != '' {
-		c.log_in(password)!
+	if c.config.uses_token {
+		c.log_in_with_token(secret)!
+	} else if c.config.username != '' {
+		c.log_in(secret)!
 	}
 	size := if 'SIZE' in c.extensions { ' SIZE=${message.len}' } else { '' }
 	c.command('MAIL FROM:<${sender}>${size}', 250) or { return error('expéditeur refusé : ${err}') }
@@ -111,6 +113,20 @@ fn (mut c SmtpClient) log_in(password string) ! {
 	c.authenticate('LOGIN' in methods && 'PLAIN' !in methods, password) or {
 		if err is Refusal {
 			return error('connexion refusée, vérifiez l’identifiant et le mot de passe (${err.text})')
+		}
+		return err
+	}
+}
+
+fn (mut c SmtpClient) log_in_with_token(token string) ! {
+	if 'XOAUTH2' !in c.extensions['AUTH'].fields() {
+		return error('ce serveur n’accepte pas la connexion OAuth2')
+	}
+	c.command('AUTH XOAUTH2 ' + wire.xoauth2(c.config.username, token), 235) or {
+		if err is Refusal {
+			return wire.TokenRefused{
+				reason: err.text
+			}
 		}
 		return err
 	}

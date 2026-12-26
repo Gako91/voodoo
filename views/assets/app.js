@@ -16,14 +16,14 @@ const syncInterval = 5 * 60 * 1000;
 
 const byId = (id) => document.getElementById(id);
 
-// Le mot de passe ne part qu'à l'enregistrement du compte ; V ne le renvoie jamais.
+// Un secret ne part qu'à l'enregistrement ; V ne le renvoie jamais.
 function payload(event) {
   const fields = {};
   for (const el of root.querySelectorAll('[name]:not(:disabled)')) {
     fields[el.name] = el.type === 'checkbox' ? (el.checked ? '1' : '') : el.value;
   }
   const password = byId('account_password');
-  const saving = event === 'btn_save_account' && password;
+  const saving = ['btn_save_account', 'btn_sign_in'].includes(event) && password;
   return JSON.stringify({ event, fields, password: saving ? password.value : '' });
 }
 
@@ -80,6 +80,7 @@ function display(html, isLatest, quiet) {
   if (next.querySelector('.shell[data-move]')) runTask('mail.move');
   if (next.querySelector('.shell[data-download]')) runTask('mail.download');
   if (next.querySelector('.shell[data-layout]')) runTask('mail.html');
+  if (next.querySelector('.shell[data-signin]')) runTask('account.sign_in');
   if (!isLatest) return; // une réponse plus récente a priorité
 
   // Pendant une saisie, seule la barre latérale est mise à jour.

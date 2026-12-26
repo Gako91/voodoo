@@ -36,9 +36,9 @@ pub fn new_watcher(config domain.ServerConfig) Watcher {
 	}
 }
 
-pub fn (mut w Watcher) open(password string) ! {
+pub fn (mut w Watcher) open(secret string) ! {
 	if w.config.username != '' && w.config.security == .none {
-		return error('mot de passe non envoyé : la connexion à ce serveur n’est pas chiffrée')
+		return error('identifiants non envoyés : la connexion à ce serveur n’est pas chiffrée')
 	}
 	w.conn = wire.open(w.config, network_timeout)!
 	greeting := w.conn.read_line()!
@@ -49,8 +49,10 @@ pub fn (mut w Watcher) open(password string) ! {
 		w.command('STARTTLS')!
 		w.conn.start_tls()!
 	}
-	if w.config.username != '' {
-		w.log_in(password)!
+	if w.config.uses_token {
+		w.log_in_with_token(secret)!
+	} else if w.config.username != '' {
+		w.log_in(secret)!
 	}
 	mut capabilities := []string{}
 	for line in w.command('CAPABILITY')! {
@@ -79,6 +81,23 @@ fn (mut w Watcher) log_in(password string) ! {
 	w.continuation(tag)!
 	w.conn.write('${password}\r\n'.bytes())!
 	w.finish(tag)!
+}
+
+fn (mut w Watcher) log_in_with_token(token string) ! {
+	tag := w.next_tag()
+	w.conn.write_line('${tag} AUTHENTICATE XOAUTH2 ${wire.xoauth2(w.config.username, token)}')!
+	for {
+		line := w.conn.read_line()!
+		if line.starts_with('+') {
+			// Le motif du refus ; une ligne vide en demande la confirmation.
+			w.conn.write_line('')!
+		} else if line.starts_with('${tag} ') {
+			if line[tag.len + 1..].to_upper().starts_with('OK') {
+				return
+			}
+			return wire.TokenRefused{}
+		}
+	}
 }
 
 fn (mut w Watcher) next_tag() string {

@@ -17,9 +17,13 @@ pub:
 
 // fetch_calendars lit les agendas d'un compte sans toucher à la base. Un agenda
 // en échec n'empêche pas les autres : sa copie locale est gardée.
-pub fn fetch_calendars(request CalendarRequest, password string, mut errors []string) !domain.CalendarSnapshot {
+pub fn fetch_calendars(request CalendarRequest, secret string, mut errors []string) !domain.CalendarSnapshot {
 	account := request.account
-	client := caldav.new_caldav_client(account.caldav_url, account.outgoing.username, password)
+	client := if account.provider == .none {
+		caldav.new_caldav_client(account.caldav_url, account.outgoing.username, secret)
+	} else {
+		caldav.new_token_client(account.caldav_url, secret)
+	}
 	now := time.now()
 	today := now.ymmdd()
 	calendars := client.fetch_calendars(account.id)!

@@ -34,6 +34,11 @@ pub fn (s SystemCredentials) delete(key string) ! {
 	s.vault.delete(key)!
 }
 
+// client_key nomme le code secret de l'application déclarée chez un fournisseur.
+pub fn client_key(provider string) string {
+	return 'oauth-${provider}'
+}
+
 // account_key nomme l'entrée du trousseau du compte, commune à l'envoi et à la
 // réception. Le préfixe est historique : le changer perdrait les mots de passe.
 pub fn account_key(account_id string) string {

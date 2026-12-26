@@ -41,6 +41,12 @@ fn (mut a App) apply_draft_field(name string, value string) {
 
 fn (mut a App) apply_account_field(name string, value string) {
 	match name {
+		'account_client_id' {
+			if mut sign_in := a.state.sign_in {
+				sign_in.client_id = value
+				a.state.sign_in = sign_in
+			}
+		}
 		'account_name' { a.state.account_form.name = value }
 		'account_email' { a.state.account_form.email = value }
 		'account_host' { a.state.account_form.host = value }

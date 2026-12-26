@@ -15,6 +15,7 @@ pub struct CalDavClient {
 	url      string
 	username string
 	password string
+	token    string // jeton OAuth2, à la place du mot de passe
 }
 
 pub fn new_caldav_client(url string, username string, password string) CalDavClient {
@@ -22,6 +23,30 @@ pub fn new_caldav_client(url string, username string, password string) CalDavCli
 		url:      url
 		username: username
 		password: password
+	}
+}
+
+pub fn new_token_client(url string, token string) CalDavClient {
+	return CalDavClient{
+		url:   url
+		token: token
+	}
+}
+
+fn (c CalDavClient) authorization() string {
+	return if c.token != '' {
+		'Bearer ${c.token}'
+	} else {
+		'Basic ' + base64.encode_str('${c.username}:${c.password}')
+	}
+}
+
+// check_destination réserve le jeton au serveur du fournisseur : il ouvre aussi
+// le courrier.
+fn (c CalDavClient) check_destination(url string) ! {
+	domain.check_caldav_url(url)!
+	if c.token != '' && urllib.parse(url)!.host != urllib.parse(c.url)!.host {
+		return error('agenda ignoré : le serveur renvoie vers une autre adresse')
 	}
 }
 
@@ -158,9 +183,9 @@ fn home_of(answer Answer) ?string {
 fn (c CalDavClient) query(method http.Method, address string, depth int, body string) !Answer {
 	mut url := address
 	for _ in 0 .. max_redirects {
-		domain.check_caldav_url(url)!
+		c.check_destination(url)!
 		mut header := http.new_header()
-		header.add(.authorization, 'Basic ' + base64.encode_str('${c.username}:${c.password}'))
+		header.add(.authorization, c.authorization())
 		header.add(.content_type, 'application/xml; charset=utf-8')
 		header.add_custom('Depth', depth.str())!
 		request := http.Request{
@@ -188,7 +213,11 @@ fn (c CalDavClient) query(method http.Method, address string, depth int, body st
 			401, 403 {
 				return HttpError{
 					status: response.status_code
-					text:   "agenda refusé, vérifiez l'identifiant et le mot de passe"
+					text:   if c.token != '' {
+						"agenda refusé : activez l'API CalDAV dans votre projet Google, ou reconnectez le compte"
+					} else {
+						"agenda refusé, vérifiez l'identifiant et le mot de passe"
+					}
 				}
 			}
 			404, 405, 501 {

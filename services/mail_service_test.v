@@ -1,7 +1,6 @@
 module services
 
 import domain
-import security
 import time
 
 struct NoCredentials {}
@@ -27,14 +26,14 @@ fn account(smtp_host string, imap_host string) domain.Account {
 }
 
 fn test_copy_is_skipped_when_useless() {
-	credentials := security.CredentialStore(NoCredentials{})
+	mut access := new_access(NoCredentials{})
 	email := SentMail{
 		message: 'x'.bytes()
 	}
 	// Le serveur garde déjà une copie, ou le compte ne fait qu'envoyer.
-	save_sent_copy(account('SMTP.gmail.com', 'imap.gmail.com'), email, credentials)!
-	save_sent_copy(account('smtp.example.com', ''), email, credentials)!
-	save_sent_copy(account('smtp.example.com', 'imap.example.com'), email, credentials) or {
+	save_sent_copy(account('SMTP.gmail.com', 'imap.gmail.com'), email, mut access)!
+	save_sent_copy(account('smtp.example.com', ''), email, mut access)!
+	save_sent_copy(account('smtp.example.com', 'imap.example.com'), email, mut access) or {
 		assert err.msg() == 'trousseau consulté'
 		return
 	}

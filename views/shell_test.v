@@ -48,6 +48,37 @@ fn hostile_state() app.AppState {
 	return state
 }
 
+fn test_sign_in_escapes_external_text() {
+	for provider in [domain.OAuthProvider.google, .microsoft] {
+		mut state := hostile_state()
+		state.set_view(.settings)
+		state.sign_in = app.SignIn{
+			provider:  provider
+			client_id: hostile
+		}
+		setup := render_shell(state)
+		assert !setup.contains('<img') && setup.contains('&lt;img')
+		assert !setup.contains('data-signin')
+		state.sign_in = app.SignIn{
+			provider:   provider
+			is_waiting: true
+		}
+		assert render_shell(state).contains('data-signin')
+
+		state.sign_in = none
+		state.adding_account = true
+		state.account_form = domain.AccountForm{
+			id:       hostile
+			provider: provider
+			email:    hostile
+			name:     hostile
+		}
+		editor := render_shell(state)
+		assert !editor.contains('<img') && editor.contains('&lt;img')
+		assert !editor.contains('account_password'), 'aucun mot de passe à saisir'
+	}
+}
+
 fn test_every_view_escapes_external_text() {
 	for mode in [app.ViewMode.mail, .compose, .calendar, .contacts, .settings] {
 		for editing in [false, true] {

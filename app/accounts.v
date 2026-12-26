@@ -71,4 +71,5 @@ pub fn (mut a App) remove_account(id string) ! {
 pub fn (mut a App) close_account_form() {
 	a.state.adding_account = false
 	a.state.account_form = domain.AccountForm{}
+	a.state.sign_in = none
 }

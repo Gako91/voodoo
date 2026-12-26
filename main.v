@@ -11,6 +11,7 @@ import vulpi.plugins.opener
 import vulpi.webview
 import app
 import domain
+import protocols.oauth
 import security
 import services
 import storage
@@ -26,9 +27,9 @@ const app_origin = 'vulpi://app'
 // Les images distantes ne sont chargées que dans le cadre d'un message, dont la
 // propre politique les interdit tant qu'elles ne sont pas demandées.
 const content_policy = webview.default_csp_header.replace('img-src ', 'img-src https: ')
-// Envoi, réception, agendas, marquage, déplacement, mise en page, téléchargement et choix d'un fichier occupent
-// chacun un thread au plus ; les autres gardent l'interface réactive.
-const ipc_workers = 10
+// Envoi, réception, agendas, marquage, déplacement, mise en page,
+// téléchargement, choix d'un fichier et connexion d'un compte occupent chacun un thread au plus ; les autres gardent l'interface réactive.
+const ipc_workers = 11
 const ipc_queue_size = 64
 
 @[heap]
@@ -37,6 +38,7 @@ pub mut:
 	app app.App
 mut:
 	credentials security.CredentialStore = security.SystemCredentials{}
+	access      &services.Access         = services.new_access(security.SystemCredentials{})
 	// Dossier où le sélecteur de fichiers s'ouvre.
 	attach_dir string = os.home_dir()
 	// Prévient des nouveaux messages, une fois la fenêtre ouverte.
@@ -63,6 +65,8 @@ fn (mut ui VoodooUI) on_event(payload string) !string {
 	// Le trousseau peut attendre un déverrouillage : jamais sous le verrou.
 	if ev.event == 'btn_save_account' {
 		ui.save_account(ev.password)
+	} else if ev.event == 'btn_sign_in' && ev.password != '' {
+		ui.save_client_secret(ev.password)
 	} else if ev.event.starts_with('delete_account_') {
 		ui.delete_account(ev.event.all_after('delete_account_'))
 	}
@@ -156,10 +160,108 @@ fn (mut ui VoodooUI) delete_account(id string) {
 		ui.set_error('Compte non supprimé : ${failure}')
 		return
 	}
+	ui.access.forget(id)
 	ui.restart_watch()
 	ui.credentials.delete(security.account_key(id)) or {
-		ui.set_error('Compte supprimé, mais son mot de passe reste au trousseau : ${err}')
+		ui.set_error('Compte supprimé, mais ses identifiants restent au trousseau : ${err}')
 	}
+}
+
+// save_client_secret range le code secret de Voodoo chez le fournisseur choisi.
+fn (mut ui VoodooUI) save_client_secret(secret string) {
+	ui.mu.lock()
+	sign_in := ui.app.state.sign_in
+	ui.mu.unlock()
+	provider := (sign_in or { return }).provider
+	ui.credentials.set(security.client_key(provider.str()), secret.trim_space()) or {
+		ui.set_error('Trousseau indisponible : ${err}')
+	}
+}
+
+// sign_in connecte un compte par le navigateur, sans bloquer l'interface.
+fn (mut ui VoodooUI) sign_in() {
+	ui.mu.lock()
+	job := ui.app.take_sign_in() or {
+		ui.mu.unlock()
+		return
+	}
+	ui.mu.unlock()
+
+	mut failure := ''
+	ui.connect_account(job) or { failure = reason(err) }
+
+	ui.mu.lock()
+	ui.app.finish_sign_in(job.number, failure)
+	ui.mu.unlock()
+}
+
+fn (mut ui VoodooUI) expects_sign_in(number int) bool {
+	ui.mu.lock()
+	defer {
+		ui.mu.unlock()
+	}
+	return ui.app.state.expects_sign_in(number)
+}
+
+fn (mut ui VoodooUI) connect_account(job app.SignInJob) ! {
+	provider := oauth.provider(job.provider)!
+	client_secret := if provider.needs_secret {
+		ui.credentials.get(security.client_key(job.provider.str())) or {
+			return error('indiquez le code secret du client')
+		}
+	} else {
+		''
+	}
+	session := provider.sign_in(
+		client_id:     job.client_id
+		client_secret: client_secret
+		login_hint:    job.login_hint
+		open:          open_in_browser
+		stopped:       fn [mut ui, job] () bool {
+			return !ui.expects_sign_in(job.number)
+		}
+	)!
+
+	ui.mu.lock()
+	existing := ui.app.state.signed_in_account(job, session.email, session.username) or {
+		ui.mu.unlock()
+		return err
+	}
+	ui.mu.unlock()
+	base := if existing.id != '' {
+		existing
+	} else {
+		domain.Account{
+			id:         rand.uuid_v4()
+			created_at: time.now()
+		}
+	}
+	account := domain.Account{
+		...oauth.configure(base, job.provider, session)
+		updated_at: time.now()
+	}
+	// L'autorisation est rangée d'abord ; un échec ensuite rend l'ancien secret.
+	key := security.account_key(account.id)
+	previous := ui.credentials.get(key) or { '' }
+	ui.credentials.set(key, session.grant.encode())!
+	ui.mu.lock()
+	mut failure := ''
+	if ui.app.state.expects_sign_in(job.number) {
+		ui.app.save_account(account) or { failure = reason(err) }
+	} else {
+		failure = 'connexion annulée'
+	}
+	ui.mu.unlock()
+	if failure != '' {
+		if previous == '' {
+			ui.credentials.delete(key) or {}
+		} else {
+			ui.credentials.set(key, previous)!
+		}
+		return error(failure)
+	}
+	ui.access.keep(account.id, session.token)
+	ui.restart_watch()
 }
 
 // reason décrit une erreur ; un texte vide passerait pour une réussite.
@@ -177,7 +279,7 @@ fn (mut ui VoodooUI) send_pending_mail() {
 	ui.mu.unlock()
 
 	mut failure := ''
-	sent := services.send_draft(job.account, job.draft, ui.credentials) or {
+	sent := services.send_draft(job.account, job.draft, mut ui.access) or {
 		failure = reason(err)
 		services.SentMail{}
 	}
@@ -191,7 +293,7 @@ fn (mut ui VoodooUI) send_pending_mail() {
 		return
 	}
 
-	services.save_sent_copy(job.account, sent, ui.credentials) or { failure = reason(err) }
+	services.save_sent_copy(job.account, sent, mut ui.access) or { failure = reason(err) }
 
 	ui.mu.lock()
 	ui.app.finish_copy(job.account.id, failure)
@@ -214,7 +316,7 @@ fn (mut ui VoodooUI) sync_mail() ! {
 	mut errors := []string{}
 	mut answered := []domain.Account{}
 	for request in requests {
-		snapshots << services.receive_mail(request, ui.credentials) or {
+		snapshots << services.receive_mail(request, mut ui.access) or {
 			errors << '${request.account.email_address} : ${reason(err)}'
 			continue
 		}
@@ -268,7 +370,7 @@ fn (mut ui VoodooUI) connect_view(view webview.WebView) {
 		}
 		webview.emit_event(view, 'mail:open', json2.encode(ev.id)) or {}
 	})
-	ui.watch = services.new_mail_watch(ui.credentials, fn [view] () {
+	ui.watch = services.new_mail_watch(ui.access, fn [view] () {
 		webview.dispatch_main(fn [view] () {
 			webview.emit_event(view, 'mail:changed', 'null') or {}
 		}) or {}
@@ -297,7 +399,7 @@ fn (mut ui VoodooUI) sync_calendars() ! {
 	mut snapshots := []domain.CalendarSnapshot{}
 	mut errors := []string{}
 	for request in requests {
-		snapshots << services.receive_calendars(request, ui.credentials, mut errors) or {
+		snapshots << services.receive_calendars(request, mut ui.access, mut errors) or {
 			errors << '${request.account.email_address} : ${reason(err)}'
 			continue
 		}
@@ -323,7 +425,7 @@ fn (mut ui VoodooUI) mark_read() ! {
 	mut sent := []domain.ReadMarks{}
 	mut errors := []string{}
 	for request in requests {
-		sent << services.mark_read(request, ui.credentials, mut errors) or {
+		sent << services.mark_read(request, mut ui.access, mut errors) or {
 			errors << '${request.account.email_address} : ${reason(err)}'
 			continue
 		}
@@ -351,7 +453,7 @@ fn (mut ui VoodooUI) move_mail() {
 	mut errors := []string{}
 	for _, group in by_account {
 		account := group[0].account
-		done << services.move_mail(account, group, ui.credentials, mut errors) or {
+		done << services.move_mail(account, group, mut ui.access, mut errors) or {
 			errors << '${account.email_address} : ${reason(err)}'
 			continue
 		}
@@ -372,7 +474,7 @@ fn (mut ui VoodooUI) download_next() {
 	ui.mu.unlock()
 
 	mut failure := ''
-	path := services.download_attachment(request, ui.credentials, storage.downloads_dir()) or {
+	path := services.download_attachment(request, mut ui.access, storage.downloads_dir()) or {
 		failure = reason(err)
 		''
 	}
@@ -392,7 +494,7 @@ fn (mut ui VoodooUI) read_html() {
 	ui.mu.unlock()
 
 	mut failure := ''
-	html := services.read_html(request, ui.credentials) or {
+	html := services.read_html(request, mut ui.access) or {
 		failure = reason(err)
 		''
 	}
@@ -420,12 +522,16 @@ fn (mut ui VoodooUI) open_link(url string) {
 		webview.emit_event(view, 'mail:write', json2.encode(url)) or {}
 		return
 	}
+	open_in_browser(url) or { ui.set_error('Lien non ouvert : ${err}') }
+}
+
+fn open_in_browser(url string) ! {
 	browser := opener.new_opener(
 		policy: capabilities.OpenerPolicy{
 			allowed_url_schemes: ['http', 'https']
 		}
 	)
-	browser.open_url(url, '') or { ui.set_error('Lien non ouvert : ${err}') }
+	browser.open_url(url, '')!
 }
 
 struct PickedFiles {
@@ -551,6 +657,11 @@ fn run_window(mut ui VoodooUI) ! {
 		return ui.message_layout(msg.payload)!
 	})
 
+	router.register('account.sign_in', fn [mut ui] (_ ipc.Message) !string {
+		ui.sign_in()
+		return ''
+	})
+
 	router.register('mail.attach', fn [mut ui] (_ ipc.Message) !string {
 		ui.attach_files()!
 		return ''
@@ -559,7 +670,8 @@ fn run_window(mut ui VoodooUI) ! {
 	// Vulpi refuse tout par défaut : seules ces commandes sont ouvertes.
 	mut perms := capabilities.new_permission_set()
 	for command in ['ui.event', 'draft.save', 'mail.send', 'mail.sync', 'calendar.sync',
-		'mail.mark_read', 'mail.move', 'mail.download', 'mail.attach', 'mail.html', 'mail.layout'] {
+		'mail.mark_read', 'mail.move', 'mail.download', 'mail.attach', 'mail.html', 'mail.layout',
+		'account.sign_in'] {
 		perms.grant(capabilities.Capability{
 			window:  window_name
 			command: command

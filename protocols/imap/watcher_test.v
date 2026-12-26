@@ -2,6 +2,7 @@ module imap
 
 import domain
 import net
+import protocols.wire
 import time
 
 fn watch_server(mut listener net.TcpListener, script fn (mut net.TcpConn)) {
@@ -89,4 +90,25 @@ fn test_watcher_keeps_the_password_off_clear_connections() {
 		return
 	}
 	assert false
+}
+
+fn test_token_log_in() {
+	for is_accepted in [true, false] {
+		mut w := start_watcher(fn [is_accepted] (mut conn net.TcpConn) {
+			line := conn.read_line().trim_space()
+			tag := line.all_before(' ')
+			if is_accepted {
+				conn.write_string('* CAPABILITY IDLE\r\n${tag} OK bienvenue\r\n') or {}
+				return
+			}
+			conn.write_string('+ eyJzdGF0dXMiOiI0MDAifQ==\r\n') or {}
+			assert conn.read_line() == '\r\n'
+			conn.write_string('${tag} NO refus\r\n') or {}
+		})!
+		w.conn = wire.open(w.config, network_timeout)!
+		mut failure := IError(none)
+		w.log_in_with_token('jeton') or { failure = err }
+		assert failure is wire.TokenRefused == !is_accepted
+		w.close()
+	}
 }

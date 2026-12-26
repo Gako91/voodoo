@@ -4,7 +4,6 @@ import domain
 import protocols.imap
 import protocols.smtp
 import rand
-import security
 import storage
 import sync_engine
 import time
@@ -24,8 +23,20 @@ pub:
 	message []u8
 }
 
-// send_draft envoie le brouillon avec le mot de passe gardé au trousseau.
-pub fn send_draft(account domain.Account, draft domain.Draft, credentials security.CredentialStore) !SentMail {
+// open_mailbox ouvre une session IMAP, à fermer par l'appelant.
+fn open_mailbox(account domain.Account, timeout time.Duration, mut access Access) !imap.ImapClient {
+	secret := access.secret(account)!
+	mut client := imap.new_imap_client(account.incoming)
+	client.timeout = timeout
+	client.connect(secret) or {
+		access.check(account, err)
+		return err
+	}
+	return client
+}
+
+// send_draft envoie le brouillon avec les identifiants gardés au trousseau.
+pub fn send_draft(account domain.Account, draft domain.Draft, mut access Access) !SentMail {
 	email := domain.Email{
 		...draft.to_email(account)!
 		date:       time.now()
@@ -33,9 +44,12 @@ pub fn send_draft(account domain.Account, draft domain.Draft, credentials securi
 	}
 	// Le message est complet avant toute connexion.
 	message := smtp.compose(email)!
-	password := credentials.get(security.account_key(account.id))!
+	secret := access.secret(account)!
 	mut client := smtp.new_smtp_client(account.outgoing)
-	client.send(email, message, password)!
+	client.send(email, message, secret) or {
+		access.check(account, err)
+		return err
+	}
 	return SentMail{
 		email:   email
 		message: message
@@ -43,15 +57,12 @@ pub fn send_draft(account domain.Account, draft domain.Draft, credentials securi
 }
 
 // save_sent_copy range un message parti dans le dossier « Envoyés » du compte.
-pub fn save_sent_copy(account domain.Account, sent SentMail, credentials security.CredentialStore) ! {
+pub fn save_sent_copy(account domain.Account, sent SentMail, mut access Access) ! {
 	if account.incoming.host == '' || account.outgoing.host.to_lower() in self_filing_hosts {
 		return
 	}
 	message := smtp.sent_copy(sent.email, sent.message)!
-	password := credentials.get(security.account_key(account.id))!
-	mut client := imap.new_imap_client(account.incoming)
-	client.timeout = transfer_timeout(message.len)
-	client.connect(password)!
+	mut client := open_mailbox(account, transfer_timeout(message.len), mut access)!
 	defer {
 		client.disconnect()
 	}
@@ -65,16 +76,17 @@ fn transfer_timeout(size int) time.Duration {
 }
 
 // receive_mail lit le courrier d'un compte, sans rien modifier sur le serveur.
-pub fn receive_mail(request sync_engine.MailRequest, credentials security.CredentialStore) !domain.AccountSnapshot {
-	password := credentials.get(security.account_key(request.account.id))!
-	return sync_engine.fetch_mail(request, password)!
+pub fn receive_mail(request sync_engine.MailRequest, mut access Access) !domain.AccountSnapshot {
+	mut client := open_mailbox(request.account, imap.network_timeout, mut access)!
+	defer {
+		client.disconnect()
+	}
+	return sync_engine.fetch_mail(request, mut client)!
 }
 
 // read_html lit la mise en page d'un message, vide s'il n'en a pas.
-pub fn read_html(request domain.HtmlRequest, credentials security.CredentialStore) !string {
-	password := credentials.get(security.account_key(request.account.id))!
-	mut client := imap.new_imap_client(request.account.incoming)
-	client.connect(password)!
+pub fn read_html(request domain.HtmlRequest, mut access Access) !string {
+	mut client := open_mailbox(request.account, imap.network_timeout, mut access)!
 	defer {
 		client.disconnect()
 	}
@@ -83,10 +95,8 @@ pub fn read_html(request domain.HtmlRequest, credentials security.CredentialStor
 
 // mark_read signale des lectures au serveur et renvoie celles qu'il a acceptées ;
 // un dossier refusé n'empêche pas les autres.
-pub fn mark_read(request domain.MarkRequest, credentials security.CredentialStore, mut errors []string) ![]domain.ReadMarks {
-	password := credentials.get(security.account_key(request.account.id))!
-	mut client := imap.new_imap_client(request.account.incoming)
-	client.connect(password)!
+pub fn mark_read(request domain.MarkRequest, mut access Access, mut errors []string) ![]domain.ReadMarks {
+	mut client := open_mailbox(request.account, imap.network_timeout, mut access)!
 	defer {
 		client.disconnect()
 	}
@@ -103,10 +113,8 @@ pub fn mark_read(request domain.MarkRequest, credentials security.CredentialStor
 
 // move_mail déplace ou efface des messages d'un même compte, et renvoie les
 // identifiants de ceux que le serveur a traités.
-pub fn move_mail(account domain.Account, requests []domain.MoveRequest, credentials security.CredentialStore, mut errors []string) ![]string {
-	password := credentials.get(security.account_key(account.id))!
-	mut client := imap.new_imap_client(account.incoming)
-	client.connect(password)!
+pub fn move_mail(account domain.Account, requests []domain.MoveRequest, mut access Access, mut errors []string) ![]string {
+	mut client := open_mailbox(account, imap.network_timeout, mut access)!
 	defer {
 		client.disconnect()
 	}
@@ -132,10 +140,8 @@ pub fn describe(err IError) string {
 }
 
 // download_attachment enregistre un fichier joint dans `dir` et renvoie son chemin.
-pub fn download_attachment(request domain.AttachmentRequest, credentials security.CredentialStore, dir string) !string {
-	password := credentials.get(security.account_key(request.account.id))!
-	mut client := imap.new_imap_client(request.account.incoming)
-	client.connect(password)!
+pub fn download_attachment(request domain.AttachmentRequest, mut access Access, dir string) !string {
+	mut client := open_mailbox(request.account, imap.network_timeout, mut access)!
 	defer {
 		client.disconnect()
 	}

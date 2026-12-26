@@ -2,7 +2,6 @@ module sync_engine
 
 import domain
 import protocols.imap
-import storage
 
 // Nombre de messages récents lus dans un dossier encore inconnu ; ceux que la
 // base contient déjà restent suivis au-delà.
@@ -48,19 +47,4 @@ pub fn fetch_mail(request MailRequest, password string) !domain.AccountSnapshot 
 		folders:    folders
 		updates:    updates
 	}
-}
-
-pub struct MailSyncEngine {
-pub mut:
-	repo storage.FolderRepository
-}
-
-pub fn new_mail_sync_engine(repo storage.FolderRepository) MailSyncEngine {
-	return MailSyncEngine{
-		repo: repo
-	}
-}
-
-pub fn (mut e MailSyncEngine) sync_account(account domain.Account, password string) ! {
-	e.repo.apply_snapshot(fetch_mail(MailRequest{ account: account }, password)!)!
 }

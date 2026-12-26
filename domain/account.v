@@ -17,12 +17,10 @@ pub enum SecurityType {
 
 pub struct ServerConfig {
 pub mut:
-	host          string
-	port          int
-	security      SecurityType
-	username      string
-	auth_type     string
-	refresh_token string
+	host     string
+	port     int
+	security SecurityType
+	username string
 }
 
 // same_mailbox indique si les deux configurations désignent la même boîte ; le

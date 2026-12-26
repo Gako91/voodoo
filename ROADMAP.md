@@ -10,7 +10,6 @@ Fait :
 - AccountRepository, FolderRepository, MailRepository, ContactRepository, CalendarRepository, draft_repo et settings_repo avec SQLite paramétré.
 - Emplacement fixe de la base avec migration atomique (location.v) et téléchargements sécurisés (download.v).
 Reste :
-- Décider du sort de storage/attachement_repo.v (stub inutilisé, faute de frappe dans le nom).
 - Contraintes FOREIGN KEY (ON DELETE CASCADE) sur les tables de détails de contacts.
 
 Phase 3 : Protocoles Réseau & Sécurité (protocols & security)
@@ -23,14 +22,12 @@ Phase 3 : Protocoles Réseau & Sécurité (protocols & security)
 - Reste : authentification, PROPFIND réel, génération et parsing .vcf (vCard / RFC 6350).
 3.4 Sécurité (security) :
 - Fait : stockage des mots de passe dans le trousseau système (libsecret via Vulpi) dans credentials.v ; TLS avec certificats racine du système.
-- Reste : supprimer ou implémenter security/crypto.v (vide, inutile tant que le trousseau système suffit).
 
 Phase 4 : Synchronisation d'arrière-plan (sync_engine & services)
 - Fait : envoi, synchronisation mail, marquage « lu », téléchargement et sélecteur de fichiers exécutés sur le DispatchQueue Vulpi (7 workers), sans bloquer l'UI, avec remontée d'erreurs.
-- Reste : brancher ou nettoyer sync_engine/calendar_sync.v, sync_engine/contact_sync.v, services/sync_service.v et services/calendar_service.v (vide).
 
 Phase 5 : Recherche, Polissage UI & Tests
-5.1 Service de recherche (services/search_service.v, vide) :
+5.1 Recherche :
 - Fait : filtrage instantané côté page dans la liste affichée.
 - Reste : recherche plein texte locale (SQLite LIKE ou FTS5) et/ou serveur.
 5.2 Amélioration visuelle :

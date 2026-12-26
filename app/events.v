@@ -14,10 +14,7 @@ pub fn (mut a App) handle(event string) {
 fn (mut a App) dispatch(event string) ! {
 	match event {
 		'nav_mail', 'nav_calendar', 'nav_contacts', 'nav_settings' {
-			execute_command(mut a, Command{
-				kind:    .change_view
-				payload: event.all_after('nav_')
-			})!
+			a.state.set_view(ViewMode.from_string(event.all_after('nav_')) or { ViewMode.mail })
 		}
 		'btn_compose' { a.open_compose() }
 		'btn_send_mail' { a.queue_send()! }

@@ -56,6 +56,7 @@ pub:
 pub struct AccountSnapshot {
 pub:
 	account_id string
+	source     ServerConfig // serveur réellement lu
 	folders    []Folder
 	updates    []MailboxUpdate
 }

@@ -25,6 +25,12 @@ pub mut:
 	refresh_token string
 }
 
+// same_mailbox indique si les deux configurations désignent la même boîte ; le
+// port et le chiffrement n'y changent rien.
+pub fn (c ServerConfig) same_mailbox(other ServerConfig) bool {
+	return c.host == other.host && c.username == other.username
+}
+
 pub struct Account {
 pub mut:
 	id            string

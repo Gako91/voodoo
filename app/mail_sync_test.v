@@ -34,6 +34,10 @@ fn mail(uid int, is_read bool) domain.Email {
 fn snapshot(validity int, first_uid int, flags []domain.MessageFlags, emails []domain.Email) domain.AccountSnapshot {
 	return domain.AccountSnapshot{
 		account_id: 'acc'
+		source:     domain.ServerConfig{
+			host:     'imap.example.com'
+			username: 'moi@example.com'
+		}
 		folders:    [
 			domain.Folder{ id: 'acc/INBOX', account_id: 'acc', name: 'INBOX', folder_type: .inbox, remote_path: 'INBOX' },
 			domain.Folder{ id: 'acc/Projets', account_id: 'acc', name: 'Projets', folder_type: .custom, remote_path: 'Projets' },
@@ -137,6 +141,36 @@ fn test_account_changes_drop_local_mail() {
 	assert a.state.folders.len == 0, 'un compte supprimé ne revient pas'
 }
 
+fn test_mail_from_a_replaced_server_is_dropped() {
+	mut a := new_test_app()!
+	late := snapshot(1, 1, [domain.MessageFlags{ uid: 1 }], [mail(1, false)])
+	a.request_sync()
+	assert a.take_sync_requests()!.len == 1
+	// Le compte change de serveur pendant la réception.
+	a.handle('edit_account_acc')
+	a.state.account_form.imap_host = 'imap.autre.example'
+	a.save_account(a.state.account_form.apply(a.state.accounts[0])!)!
+	a.finish_sync([late], [])
+	a.handle('refresh')
+	assert a.state.emails.len == 0, "l'ancienne boîte ne se mélange pas à la nouvelle"
+	assert a.state.folders.len == 0
+	assert a.state.wants_sync(), 'la nouvelle boîte est lue ensuite'
+}
+
+fn test_port_change_during_sync_keeps_mail() {
+	mut a := new_test_app()!
+	a.request_sync()
+	assert a.take_sync_requests()!.len == 1
+	a.handle('edit_account_acc')
+	a.state.account_form.imap_port = '143'
+	a.state.account_form.imap_security = 'starttls'
+	a.save_account(a.state.account_form.apply(a.state.accounts[0])!)!
+	a.finish_sync([snapshot(1, 1, [domain.MessageFlags{ uid: 1 }], [mail(1, false)])],
+		[])
+	a.handle('refresh')
+	assert a.state.emails.len == 1
+}
+
 fn test_sync_error_cleared_only_when_no_receiving_account_remains() {
 	mut a := new_test_app()!
 	form := domain.AccountForm{
@@ -207,7 +241,8 @@ fn test_reading_is_reported_once() {
 	assert !a.state.wants_mark(), 'un message déjà lu ne demande rien'
 
 	// Remis « non lu » depuis un autre appareil : Voodoo suit le serveur.
-	sync(mut a, snapshot(1, 1, [domain.MessageFlags{ uid: 1 }, domain.MessageFlags{ uid: 2, is_read: true }],
+	sync(mut a, snapshot(1, 1, [domain.MessageFlags{ uid: 1 },
+		domain.MessageFlags{ uid: 2, is_read: true }],
 		[]))!
 	assert a.state.unread['acc/INBOX'] == 1
 	assert !a.state.wants_mark()

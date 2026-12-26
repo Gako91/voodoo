@@ -33,6 +33,7 @@ pub fn fetch_mail(request MailRequest, password string) !domain.AccountSnapshot 
 	}
 	return domain.AccountSnapshot{
 		account_id: request.account.id
+		source:     request.account.incoming
 		folders:    folders
 		updates:    updates
 	}

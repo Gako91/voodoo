@@ -61,8 +61,9 @@ pub fn (mut a App) finish_sync(snapshots []domain.AccountSnapshot, errors []stri
 	mut failures := errors.clone()
 	mut repo := storage.new_folder_repository(&a.db)
 	for snapshot in snapshots {
-		// Le compte a pu être supprimé entre-temps.
-		if !a.state.accounts.any(it.id == snapshot.account_id) {
+		// Le compte a pu être supprimé, ou changer de boîte, entre-temps.
+		account := a.state.account(snapshot.account_id) or { continue }
+		if !account.incoming.same_mailbox(snapshot.source) {
 			continue
 		}
 		repo.apply_snapshot(snapshot) or { failures << err.msg() }

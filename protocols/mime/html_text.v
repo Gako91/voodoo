@@ -22,7 +22,9 @@ pub fn html_to_text(source string) string {
 			i = end
 			continue
 		}
-		if source[i..].starts_with('<!--') {
+		// Sans découper `source` : une copie par balise rendrait la durée quadratique.
+		if i + 3 < source.len && source[i + 1] == `!` && source[i + 2] == `-`
+			&& source[i + 3] == `-` {
 			end := source.index_after('-->', i + 4) or { break }
 			i = end + 3
 			continue

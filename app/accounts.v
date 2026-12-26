@@ -26,8 +26,7 @@ fn (mut a App) edit_account(id string) {
 // save_account crée ou remplace le compte, puis demande la réception.
 pub fn (mut a App) save_account(account domain.Account) ! {
 	if old := a.state.account(account.id) {
-		if old.incoming.host != account.incoming.host
-			|| old.incoming.username != account.incoming.username {
+		if !old.incoming.same_mailbox(account.incoming) {
 			// Autre boîte : la copie locale n'a plus de sens.
 			mut folders := storage.new_folder_repository(&a.db)
 			folders.delete_account_mail(account.id)!

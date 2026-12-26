@@ -1,5 +1,7 @@
 module mime
 
+import time
+
 fn test_headers() {
 	for raw, expected in {
 		'Bonjour':                                   'Bonjour'
@@ -53,6 +55,14 @@ fn test_broken_html_never_fails() {
 		'<p', '&', '<style>a</styl', 'a<'] {
 		html_to_text(source)
 	}
+}
+
+fn test_large_html_stays_fast() {
+	source := '<b>a</b>'.repeat(32 * 1024) // 256 Ko
+	start := time.now()
+	assert html_to_text(source).len == 32 * 1024
+	// Quelques dizaines de ms attendues ; plus de 3 s quand le coût était quadratique.
+	assert time.since(start) < time.second
 }
 
 fn test_parameters() {

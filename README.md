@@ -1,0 +1,124 @@
+# Voodoo
+
+Voodoo est un client de messagerie pour le bureau, avec agenda et contacts. Il est
+écrit en [V](https://vlang.io), et son interface s'affiche dans une fenêtre
+[Vulpi](https://github.com/vulpi-apps/vulpi).
+
+![Le courrier dans Voodoo, avec les données de démonstration](docs/courrier.png)
+
+> Voodoo est en cours de développement (version 0.0.1). Il est développé et essayé
+> sous Linux ; les autres systèmes n'ont pas été essayés.
+
+## Ce que Voodoo sait faire
+
+**Courrier** (IMAP et SMTP)
+- plusieurs comptes, avec une vue qui réunit toutes les réceptions ;
+- réponse, réponse à tous, transfert, pièces jointes (25 Mo au plus) et brouillon conservé ;
+- recherche dans les messages reçus, puis sur le serveur à la demande ;
+- liste de tous les messages non lus d'un compte ;
+- déplacement et suppression sur le serveur ;
+- notification dès l'arrivée d'un message ;
+- affichage des messages HTML sans script, images distantes masquées par défaut.
+
+**Agenda**
+- agendas CalDAV, en lecture seule ;
+- agendas Outlook, en lecture et en écriture ;
+- agenda local.
+
+**Contacts**
+- contacts Outlook, en lecture et en écriture ;
+- contacts locaux.
+
+**Limites actuelles** : les messages sont envoyés en texte seul, les agendas CalDAV ne
+sont pas modifiables et les contacts CardDAV ne sont pas pris en charge. La suite prévue
+est dans [ROADMAP.md](ROADMAP.md).
+
+## Installer
+
+Il faut [V](https://github.com/vlang/v) 0.5.3 ou plus récent, GTK 3, WebKitGTK 4.1 et
+SQLite. Les mots de passe sont gardés par libsecret, qui a besoin d'un trousseau
+(GNOME Keyring, par exemple).
+
+Sous Debian ou Ubuntu :
+
+```sh
+sudo apt install build-essential git pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libsqlite3-dev libsecret-1-0
+```
+
+Puis :
+
+```sh
+git clone https://github.com/Gako91/voodoo.git
+git clone https://github.com/vulpi-apps/vulpi ~/.vmodules/vulpi
+git -C ~/.vmodules/vulpi apply "$PWD/voodoo/docs/vulpi.patch"
+cd voodoo
+v -o voodoo .
+```
+
+Le correctif est nécessaire tant que Vulpi (0.25.0) ne compile pas avec V 0.5.3 : sans
+lui, la compilation s'arrête sur `ipc/binary_stream.v`.
+
+## Lancer
+
+```sh
+./voodoo --demo   # découvrir l'interface avec des données fictives, sans compte
+./voodoo          # utiliser ses propres comptes
+```
+
+Au premier lancement, ajoutez un compte :
+
+- **Avec un mot de passe** : indiquez les serveurs SMTP et IMAP, et l'adresse CalDAV
+  si vous avez un agenda en ligne.
+- **Gmail ou Outlook** : la connexion se fait dans le navigateur (OAuth2). Voodoo n'est
+  pas encore déclaré auprès de Google et de Microsoft : vous devez y créer votre propre
+  identifiant client. Les étapes sont affichées dans Voodoo.
+
+Outlook a été essayé avec un vrai compte ; Gmail pas encore.
+
+## Raccourcis clavier
+
+| Touche | Action |
+| --- | --- |
+| `↑` `↓` | parcourir la liste |
+| `N` | écrire un message |
+| `R` | répondre |
+| `A` | répondre à tous |
+| `F` | transférer |
+| `Suppr` | supprimer le message ouvert |
+| `/` | filtrer la liste ; `Entrée` cherche ensuite dans tous les dossiers |
+| `F5` | actualiser |
+| `Ctrl` + `Entrée` | envoyer |
+| `Échap` | fermer |
+| `1` à `4` | courrier, agenda, contacts, paramètres |
+
+## Vos données
+
+- Le courrier reçu, les agendas et les contacts sont copiés dans
+  `~/.local/share/voodoo/voodoo.db`. Cette base **n'est pas chiffrée**.
+- Les mots de passe et les jetons de connexion sont dans le trousseau du système, pas
+  dans la base.
+- Voodoo se connecte directement à vos fournisseurs, sans serveur intermédiaire.
+
+## Développer
+
+```sh
+v test .          # tous les tests
+v fmt -verify .   # mise en forme
+```
+
+| Dossier | Rôle |
+| --- | --- |
+| `domain/` | types et règles communes |
+| `storage/` | base SQLite ; aucun SQL ailleurs |
+| `protocols/` | IMAP, SMTP, MIME, CalDAV, iCalendar, OAuth2, Microsoft Graph |
+| `sync_engine/` | lecture des comptes |
+| `services/` | opérations réseau, exécutées en arrière-plan |
+| `security/` | trousseau du système |
+| `app/` | état de l'application et réponses aux actions |
+| `views/` | HTML, CSS et JavaScript de l'interface |
+| `main.v` | fenêtre et échanges avec la page |
+
+## Licence
+
+MIT. `protocols/netimap` est une copie modifiée de `net.imap`, de la bibliothèque
+standard de V : voir sa [licence](protocols/netimap/LICENSE).

@@ -44,6 +44,7 @@ fn import_database(source string, target string) !bool {
 	old.exec_param('VACUUM INTO ?;', partial) or {
 		return error('copie de ${source} impossible : ${err}')
 	}
+	forget_search_index(partial)!
 	os.chmod(partial, 0o600)!
 	os.rename(partial, target)!
 	return true

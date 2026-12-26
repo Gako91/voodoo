@@ -41,7 +41,11 @@ pub fn (mut a App) reload_view() ! {
 	a.state.unread = mails.unread_counts()!
 	match a.state.current_view {
 		.mail {
-			mut emails := mails.list_emails(a.state.selected_folder_id, a.state.list_limit + 1)!
+			mut emails := if a.state.is_searching() {
+				mails.search_emails(a.state.search, a.state.list_limit + 1)!
+			} else {
+				mails.list_emails(a.state.selected_folder_id, a.state.list_limit + 1)!
+			}
 			a.state.more_local = emails.len > a.state.list_limit
 			if a.state.more_local {
 				emails.trim(a.state.list_limit)

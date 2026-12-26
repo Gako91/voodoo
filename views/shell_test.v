@@ -172,3 +172,18 @@ fn test_online_event_is_read_only_and_escaped() {
 	assert !out.contains('btn_save_event')
 	assert !out.contains('btn_delete_event')
 }
+
+fn test_search_results_name_their_folder() {
+	mut state := hostile_state()
+	state.emails[0].folder_id = hostile
+	state.search = hostile
+	out := render_shell(state)
+	assert !out.contains('<img')
+	assert out.contains('<span class="folder">')
+	assert !out.contains('id="btn_close_search" data-event="btn_close_search" data-cancel')
+	state.opened_email = none
+	state.emails = []
+	empty := render_shell(state)
+	assert empty.contains('Aucun résultat')
+	assert empty.contains('id="btn_close_search" data-event="btn_close_search" data-cancel')
+}

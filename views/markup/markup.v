@@ -37,6 +37,11 @@ pub fn filter(id string, list_id string, label string) string {
 	return '<div class="filter">${icon('search')}<input id="${id}" type="search" data-filter="${list_id}" data-keep aria-label="${label}" placeholder="${label}"></div>'
 }
 
+// search_box est le champ d'une recherche déjà faite, à modifier ou à relancer.
+pub fn search_box(id string, value string, label string) string {
+	return '<div class="filter">${icon('search')}<input id="${id}" type="search" data-search data-keep aria-label="${label}" placeholder="${label}" value="${esc(value)}"></div>'
+}
+
 pub fn empty_state(icon_name string, title string, text string) string {
 	return '<div class="empty">${icon(icon_name)}<h2>${title}</h2><p>${text}</p></div>'
 }

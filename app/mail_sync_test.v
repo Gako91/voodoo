@@ -355,3 +355,50 @@ fn test_load_more_shows_local_mail_then_asks_the_server() {
 	a.handle('folder_acc/INBOX')
 	assert a.state.emails.len == emails_per_page
 }
+
+fn test_search_covers_every_folder_then_returns() {
+	mut a := new_test_app()!
+	other := domain.Email{
+		...mail(9, false)
+		id:        'acc/Projets#9'
+		folder_id: 'acc/Projets'
+		body_text: 'x '.repeat(400) + 'Devis été'
+	}
+	received := snapshot(1, 1, [domain.MessageFlags{ uid: 1 }], [mail(1, false)])
+	project := domain.MailboxUpdate{
+		folder_id:    'acc/Projets'
+		uid_validity: 1
+		first_uid:    1
+		flags:        [domain.MessageFlags{ uid: 9 }]
+		emails:       [other]
+	}
+	sync(mut a, domain.AccountSnapshot{
+		...received
+		updates: [received.updates[0], project]
+	})!
+	assert a.state.emails.map(it.uid) == [u32(1)]
+
+	a.handle('find_ ete devis ')
+	assert a.state.search == 'ete devis'
+	assert a.state.emails.map(it.id) == ['acc/Projets#9']
+	assert !a.state.can_load_more()
+
+	// Un résultat s'ouvre et se supprime comme dans son dossier.
+	a.handle('email_acc/Projets#9')
+	assert a.state.opened_email != none
+	assert a.state.selected_folder_id == 'acc/INBOX'
+	a.handle('btn_delete_mail')
+	assert a.state.moves.len == 1
+	assert a.state.moves[0].folder.id == 'acc/Projets'
+	assert a.state.emails.len == 0
+
+	a.handle('btn_close_search')
+	assert !a.state.is_searching()
+	assert a.state.emails.map(it.uid) == [u32(1)]
+	a.handle('find_message')
+	a.handle('folder_acc/Projets')
+	assert !a.state.is_searching()
+	a.handle('find_')
+	assert !a.state.is_searching()
+	a.close()
+}

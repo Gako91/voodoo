@@ -29,10 +29,10 @@ Phase 4 : Synchronisation d'arrière-plan (sync_engine & services)
 
 Phase 5 : Recherche, Polissage UI & Tests
 5.1 Recherche :
-- Fait : filtrage instantané côté page dans la liste affichée.
-- Reste : recherche plein texte locale (SQLite LIKE ou FTS5) et/ou serveur.
+- Fait : filtrage instantané côté page dans la liste affichée ; Entrée cherche dans tous les dossiers et comptes (FTS5, accents ignorés, début de mot accepté).
+- Reste : recherche sur le serveur, pour les messages jamais reçus dans Voodoo.
 5.2 Amélioration visuelle :
 - Fait : layout compact HTML/CSS, thème clair / sombre / système, raccourcis clavier.
 5.3 Tests unitaires :
-- Fait : 19 fichiers *_test.v (mime, ical, caldav, calendar_sync, imap, smtp, mail_service, contact_repo, mail_repo, download, location, views, attachments, compose, draft, events, mail_sync, moves, main).
+- Fait : 20 fichiers *_test.v (mail_search, mime, ical, caldav, calendar_sync, imap, smtp, mail_service, contact_repo, mail_repo, download, location, views, attachments, compose, draft, events, mail_sync, moves, main).
 - Reste : tests dédiés pour storage/account_repo.v, storage/folder_repo.v et storage/calendar_repo.v.

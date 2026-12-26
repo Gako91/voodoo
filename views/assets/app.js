@@ -52,6 +52,13 @@ function applyFilter(input) {
     if (!item.hidden) visible++;
   }
   list.querySelector('.no-match').hidden = visible > 0;
+  const everywhere = list.querySelector('[data-find]');
+  if (everywhere) {
+    const text = input.value.trim();
+    everywhere.hidden = !text;
+    everywhere.dataset.event = `find_${text}`;
+    everywhere.querySelector('span').textContent = `Chercher « ${text} » dans tous les dossiers`;
+  }
 }
 
 function syncAllDay() {
@@ -197,6 +204,12 @@ root.addEventListener('toggle', (e) => {
   if (popup) popup.style.maxHeight = `min(60vh, ${window.innerHeight - popup.getBoundingClientRect().top - 8}px)`;
 }, true);
 
+// Un champ de recherche vide ramène au dossier.
+async function search(text) {
+  await send(`find_${text.trim()}`);
+  byId('mail_search')?.focus();
+}
+
 // Hauteur de la lecture, en pourcentage de la page ; gardée d'une session à l'autre.
 let readerSize = 58;
 try { readerSize = Number(localStorage.getItem('reader')) || readerSize; } catch { /* stockage indisponible */ }
@@ -274,6 +287,8 @@ document.addEventListener('keydown', (e) => {
       e.target.value = '';
       applyFilter(e.target);
       e.target.blur();
+    } else if ('search' in e.target.dataset) {
+      send('btn_close_search');
     } else {
       trigger(root.querySelector('[data-cancel]'));
     }
@@ -297,7 +312,13 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   // Dans un filtre, les flèches passent directement aux résultats.
-  const inFilter = typing && e.target.dataset.filter;
+  const inFilter = typing && (e.target.dataset.filter || 'search' in e.target.dataset);
+  const isMail = inFilter && (e.target.dataset.filter === 'mail_items' || 'search' in e.target.dataset);
+  if (e.key === 'Enter' && isMail) {
+    e.preventDefault();
+    if (e.target.value.trim() || 'search' in e.target.dataset) search(e.target.value);
+    return;
+  }
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && (!typing || inFilter)) {
     e.preventDefault();
     moveInList(e.key === 'ArrowDown' ? 1 : -1);
@@ -310,7 +331,7 @@ document.addEventListener('keydown', (e) => {
   else if (key === 'n') { e.preventDefault(); send('btn_compose'); }
   else if (key === 'r') { e.preventDefault(); trigger(root.querySelector('[data-event=btn_reply]')); }
   else if (key === 'delete') { e.preventDefault(); trigger(root.querySelector('[data-event=btn_delete_mail]')); }
-  else if (key === '/') { e.preventDefault(); root.querySelector('[data-filter]')?.focus(); }
+  else if (key === '/') { e.preventDefault(); root.querySelector('[data-filter], [data-search]')?.focus(); }
 });
 
 send('auto_sync');

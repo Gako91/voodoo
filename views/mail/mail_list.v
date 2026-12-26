@@ -24,7 +24,10 @@ fn count_label(count int, one string, many string) string {
 // render_status résume le dossier et la réception au bas de la fenêtre.
 fn render_status(state app.AppState) string {
 	mut parts := []string{}
-	if folder := state.selected_folder() {
+	if state.is_searching() {
+		parts << count_label(state.emails.len, 'résultat', 'résultats') +
+			' parmi les messages déjà reçus dans Voodoo'
+	} else if folder := state.selected_folder() {
 		parts << count_label(state.emails.len, 'message', 'messages')
 		unread := state.unread[folder.id]
 		if unread > 0 {
@@ -54,6 +57,9 @@ fn render_no_mail(state app.AppState) string {
 		return markup.empty_state('mail', 'Bienvenue', 'Ajoutez un compte pour recevoir et envoyer du courrier.') +
 			'<div class="next"><button class="btn primary" data-event="open_account_form">Ajouter un compte</button></div>'
 	}
+	if state.is_searching() {
+		return markup.empty_state('search', 'Aucun résultat', 'La recherche porte sur les messages déjà reçus dans Voodoo, dans tous les dossiers.')
+	}
 	folder := state.selected_folder() or {
 		if state.receives_mail() {
 			return markup.empty_state('inbox', 'Aucun dossier', 'Ils apparaîtront après la première réception.')
@@ -71,7 +77,10 @@ fn render_no_mail(state app.AppState) string {
 
 pub fn render_mail_list(state app.AppState) string {
 	mut out := '<header class="bar">' + render_folder_tabs(state) + '<span class="spacer"></span>'
-	if state.emails.len > 0 {
+	if state.is_searching() {
+		out += markup.search_box('mail_search', state.search, 'Chercher partout') +
+			render_close_search(state)
+	} else if state.folders.len > 0 {
 		out += markup.filter('filter_${markup.esc(state.selected_folder_id)}', 'mail_items', 'Filtrer')
 	}
 	if state.receives_mail() {
@@ -86,8 +95,11 @@ pub fn render_mail_list(state app.AppState) string {
 		return out + '<div class="blank">' + render_no_mail(state) + '</div>'
 	}
 	out += '<div class="list items" id="mail_items" aria-label="Messages" data-scroll>'
+	if !state.is_searching() {
+		out += '<button class="search-all" id="btn_search_all" data-find hidden>${markup.icon('search')}<span></span><kbd>Entrée</kbd></button>'
+	}
 	for email in state.emails {
-		out += render_row(email, email.id == state.selected_email_id)
+		out += render_row(state, email)
 	}
 	return out + '<p class="no-match" hidden>Aucun résultat</p>' + render_load_more(state) + '</div>'
 }
@@ -102,10 +114,35 @@ fn render_load_more(state app.AppState) string {
 	return '<div class="load-more"><button class="btn" id="btn_load_more" data-event="btn_load_more"${disabled}>${label}</button></div>'
 }
 
-fn render_row(email domain.Email, selected bool) string {
+// render_close_search revient au dossier ; Échap ferme d'abord le message ouvert.
+fn render_close_search(state app.AppState) string {
+	cancel := if state.opened_email == none { ' data-cancel' } else { '' }
+	return '<button class="btn quiet square" id="btn_close_search" data-event="btn_close_search"${cancel} aria-label="Quitter la recherche" title="Quitter la recherche (Échap)">${markup.icon('close')}</button>'
+}
+
+// render_place nomme le dossier d'un résultat, et son compte s'il y en a plusieurs.
+fn render_place(state app.AppState, email domain.Email) string {
+	if !state.is_searching() {
+		return ''
+	}
+	for folder in state.folders {
+		if folder.id == email.folder_id {
+			mut place := folder_label(folder)
+			if state.accounts.len > 1 {
+				if account := state.account(folder.account_id) {
+					place += ' · ${account.email_address}'
+				}
+			}
+			return '<span class="folder">${markup.esc(place)}</span> '
+		}
+	}
+	return ''
+}
+
+fn render_row(state app.AppState, email domain.Email) string {
 	id := markup.esc(email.id)
 	class := if email.is_read { 'item mail-item' } else { 'item mail-item unread' }
-	current := if selected { ' aria-current="true"' } else { '' }
+	current := if email.id == state.selected_email_id { ' aria-current="true"' } else { '' }
 	unread := if email.is_read { '' } else { '<span class="sr">Non lu.</span>' }
 	clip := if email.attachments.len > 0 {
 		markup.icon('attach') + '<span class="sr">Pièce jointe.</span>'
@@ -114,7 +151,7 @@ fn render_row(email domain.Email, selected bool) string {
 	}
 	return '<button class="${class}" id="email_${id}" data-event="email_${id}"${current}>' +
 		'<span class="dot">${unread}</span><strong>${markup.esc(sender_name(email))}</strong>' +
-		'<span class="text"><span class="subject">${markup.esc(subject(email))}</span> <span class="preview">${markup.esc(preview(email.body_text))}</span></span>' +
+		'<span class="text">${render_place(state, email)}<span class="subject">${markup.esc(subject(email))}</span> <span class="preview">${markup.esc(preview(email.body_text))}</span></span>' +
 		'<span class="clip">${clip}</span><time>${markup.short_date(email.date)}</time></button>'
 }
 

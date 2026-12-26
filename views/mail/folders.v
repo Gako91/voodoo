@@ -29,12 +29,13 @@ fn render_folder_tabs(state app.AppState) string {
 	if usual.len == state.folders.len {
 		return out
 	}
-	label := if selected.folder_type == .custom {
+	is_other := selected.folder_type == .custom && !state.is_searching()
+	label := if is_other {
 		folder_label(selected)
 	} else {
 		'Autres dossiers'
 	}
-	current := if selected.folder_type == .custom { ' aria-current="true"' } else { '' }
+	current := if is_other { ' aria-current="true"' } else { '' }
 	out += '<details class="menu" id="folder_menu"><summary class="tab"${current}><span>${markup.esc(label)}</span>${markup.icon('down')}</summary><div class="popup" id="folder_popup" data-scroll>'
 	several := state.accounts.len > 1
 	for account in state.accounts {
@@ -53,7 +54,11 @@ fn render_folder_tabs(state app.AppState) string {
 
 fn render_folder(state app.AppState, folder domain.Folder, class string) string {
 	id := markup.esc(folder.id)
-	current := if folder.id == state.selected_folder_id { ' aria-current="true"' } else { '' }
+	current := if folder.id == state.selected_folder_id && !state.is_searching() {
+		' aria-current="true"'
+	} else {
+		''
+	}
 	count := state.unread[folder.id]
 	badge := if count > 0 {
 		'<span class="count" aria-label="${count} non lus">${count}</span>'

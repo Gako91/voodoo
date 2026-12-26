@@ -88,12 +88,15 @@ fn (s AppState) wants_older() bool {
 
 // can_load_more indique s'il reste des messages, dans la base ou sur le serveur.
 pub fn (s AppState) can_load_more() bool {
+	if s.is_searching() {
+		return s.more_local
+	}
 	folder := s.selected_folder() or { return false }
 	return s.more_local || (folder.has_older && s.receives_mail())
 }
 
 pub fn (s AppState) is_loading_older() bool {
-	return s.wants_older() || (s.loading_older != '' && s.loading_older == s.selected_folder_id)
+	return !s.is_searching() && (s.wants_older() || (s.loading_older != '' && s.loading_older == s.selected_folder_id))
 }
 
 // load_more allonge la liste, et ne s'adresse au serveur que si la base n'a plus
@@ -112,6 +115,7 @@ fn (mut a App) load_more() {
 fn (mut a App) open_folder(id string) {
 	a.state.set_view(.mail)
 	a.state.selected_folder_id = id
+	a.state.search = ''
 	a.state.list_limit = emails_per_page
 	a.state.selected_email_id = ''
 	if folder := a.state.selected_folder() {

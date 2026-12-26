@@ -8,6 +8,9 @@ import time
 const email_columns = 'id, account_id, folder_id, message_id, subject, from_name, from_address, body_html, date, is_read, is_flagged, is_draft, priority, in_reply_to, created_at, uid, to_list, cc_list, reply_to_list, attachments'
 const email_list_columns = "id, account_id, folder_id, message_id, subject, from_name, from_address, '', date, is_read, is_flagged, is_draft, priority, in_reply_to, created_at, uid, to_list, cc_list, reply_to_list, attachments"
 const preview_length = 300
+// INSERT OR REPLACE effacerait l'ancienne ligne sans prévenir l'index de recherche.
+const email_replacement = 'read_here = 0, ' +
+	(email_columns + ', body_text').split(', ').map('${it} = excluded.${it}').join(', ')
 
 pub struct MailRepository {
 pub mut:
@@ -74,7 +77,7 @@ fn flag(value bool) string {
 }
 
 pub fn (mut r MailRepository) save_email(email domain.Email) ! {
-	r.db.db.exec_param_many('INSERT OR REPLACE INTO emails (${email_columns}, body_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);', [
+	r.db.db.exec_param_many('INSERT INTO emails (${email_columns}, body_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET ${email_replacement};', [
 		email.id,
 		email.account_id,
 		email.folder_id,

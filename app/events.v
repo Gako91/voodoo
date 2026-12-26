@@ -47,6 +47,7 @@ fn (mut a App) dispatch(event string) ! {
 		'btn_reply' { a.reply() }
 		'btn_delete_mail' { a.delete_opened()! }
 		'btn_close_mail' { a.state.selected_email_id = '' }
+		'btn_close_search' { a.find_mail('') }
 		'btn_load_more' { a.load_more() }
 		'btn_close_event' { a.state.viewed_event = none }
 		'btn_sync', 'auto_sync' {
@@ -65,6 +66,8 @@ fn (mut a App) dispatch_item(event string) ! {
 		a.request_download(event.all_after('download_').int())
 	} else if event.starts_with('move_') {
 		a.move_opened(event.all_after('move_'))!
+	} else if event.starts_with('find_') {
+		a.find_mail(event.all_after_first('find_'))
 	} else if event.starts_with('folder_') {
 		a.open_folder(event.all_after('folder_'))
 	} else if event.starts_with('email_') {

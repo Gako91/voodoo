@@ -133,6 +133,11 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 3px; backg
 .empty p { max-width: 38ch; }
 
 /* Lecture, sous la liste */
+.search-all { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.search-all:hover { background: var(--hover); }
+.search-all span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.folder { padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; font-size: 11px; color: var(--muted); }
+.item[aria-current] .folder { color: inherit; }
 .load-more { display: flex; justify-content: center; padding: 12px; }
 .splitter { flex: none; height: 7px; margin: -3px 0; z-index: 1; cursor: row-resize; background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat; touch-action: none; }
 .splitter:hover, .splitter:focus-visible { outline: 0; background: linear-gradient(var(--mark), var(--mark)) center / 100% 3px no-repeat; }

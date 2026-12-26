@@ -37,6 +37,7 @@ pub mut:
 	selected_email_id  string
 	emails             []domain.Email // textes réduits à un aperçu
 	opened_email       ?domain.Email
+	search             string // mots cherchés dans tous les dossiers, ou vide
 	list_limit         int = emails_per_page // messages affichés au plus
 	more_local         bool   // la base en contient d'autres
 	older_folder       string // dossier dont on veut des messages plus anciens

@@ -33,36 +33,42 @@ pub mut:
 	theme        Theme
 	notifies     bool = true // annoncer les nouveaux messages
 	// Courrier
-	folders            []domain.Folder
-	selected_folder_id string
-	selected_email_id  string
-	emails             []domain.Email // textes réduits à un aperçu
-	opened_email       ?domain.Email
-	search             string // mots cherchés dans tous les dossiers, ou vide
-	plain_text         bool   // préférer le texte seul, pour le message ouvert
-	remote_images      bool   // montrer ses images distantes
-	reading_html       bool
-	html_failed        string // message dont la mise en page n'a pas pu être lue
-	list_limit         int = emails_per_page // messages affichés au plus
-	more_local         bool   // la base en contient d'autres
-	older_folder       string // dossier dont on veut des messages plus anciens
-	loading_older      string // dossier dont la lecture est en cours
-	unread             map[string]int
-	draft              domain.Draft
-	send_pending       bool
-	is_busy            bool
-	sync_pending       bool
-	is_syncing         bool
-	sync_error         string
-	mark_pending       bool // des lectures sont à signaler au serveur
-	is_marking         bool
-	mark_failed        bool // échec déjà annoncé
-	synced_at          string
-	arrivals           []domain.Email             // reçus, pas encore annoncés
-	downloads          []domain.AttachmentRequest // le premier est en cours si download_running
-	download_running   bool
-	moves              []domain.MoveRequest // messages masqués en attendant le serveur
-	moving             int                  // nombre de demandes en cours, en tête de `moves`
+	folders             []domain.Folder
+	selected_folder_id  string
+	selected_email_id   string
+	emails              []domain.Email // textes réduits à un aperçu
+	opened_email        ?domain.Email
+	search              string       // mots cherchés dans tous les dossiers, ou vide
+	server_search       ServerSearch // la même recherche, sur le serveur
+	is_searching_server bool
+	server_has_more     bool
+	server_failure      string
+	found_ids           []string // messages trouvés par le serveur
+	search_number       int
+	plain_text          bool // préférer le texte seul, pour le message ouvert
+	remote_images       bool // montrer ses images distantes
+	reading_html        bool
+	html_failed         string // message dont la mise en page n'a pas pu être lue
+	list_limit          int = emails_per_page // messages affichés au plus
+	more_local          bool   // la base en contient d'autres
+	older_folder        string // dossier dont on veut des messages plus anciens
+	loading_older       string // dossier dont la lecture est en cours
+	unread              map[string]int
+	draft               domain.Draft
+	send_pending        bool
+	is_busy             bool
+	sync_pending        bool
+	is_syncing          bool
+	sync_error          string
+	mark_pending        bool // des lectures sont à signaler au serveur
+	is_marking          bool
+	mark_failed         bool // échec déjà annoncé
+	synced_at           string
+	arrivals            []domain.Email             // reçus, pas encore annoncés
+	downloads           []domain.AttachmentRequest // le premier est en cours si download_running
+	download_running    bool
+	moves               []domain.MoveRequest // messages masqués en attendant le serveur
+	moving              int                  // nombre de demandes en cours, en tête de `moves`
 	// Calendrier
 	month            time.Time = time.now()
 	events           []domain.Event // autour du mois affiché

@@ -18,7 +18,7 @@ fn message(uid int, subject string, body string) domain.Email {
 }
 
 fn found(mut r MailRepository, text string) ![]u32 {
-	return r.search_emails(text, 100)!.map(it.uid)
+	return r.search_emails(text, [], 100)!.map(it.uid)
 }
 
 fn check_index(mut db Database) ! {
@@ -46,7 +46,7 @@ fn test_search_finds_words_anywhere() {
 	assert found(mut mails, 'équipe "nord"')! == [u32(2), 1]
 	assert found(mut mails, 'address')! == []u32{}, 'clé JSON'
 	assert found(mut mails, '12,50 €')! == [u32(2)]
-	assert mails.search_emails('zoe', 1)!.len == 1
+	assert mails.search_emails('zoe', [], 1)!.len == 1
 
 	// Rien de ce qui est saisi n'est compris comme une syntaxe FTS5.
 	for text in ['', '"', '*', '-', 'subject:', 'a AND', 'NOT', '(', '"*"', "';", '^x', 'x\0y',

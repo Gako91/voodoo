@@ -51,6 +51,7 @@ fn (mut a App) dispatch(event string) ! {
 		'btn_delete_mail' { a.delete_opened()! }
 		'btn_close_mail' { a.state.selected_email_id = '' }
 		'btn_close_search' { a.find_mail('') }
+		'btn_search_server' { a.search_server() }
 		'btn_plain_text' { a.state.plain_text = true }
 		'btn_layout' { a.state.plain_text = false }
 		'btn_images' { a.state.remote_images = true }

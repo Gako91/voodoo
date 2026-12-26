@@ -120,7 +120,7 @@ fn (mut a App) load_more() {
 fn (mut a App) open_folder(id string) {
 	a.state.set_view(.mail)
 	a.state.selected_folder_id = id
-	a.state.search = ''
+	a.leave_search()
 	a.state.list_limit = emails_per_page
 	a.state.selected_email_id = ''
 	if folder := a.state.selected_folder() {

@@ -57,12 +57,18 @@ pub fn (mut r FolderRepository) known(folder_id string) !domain.KnownMailbox {
 		return domain.KnownMailbox{}
 	}
 	mut uids := []u32{}
-	for row in r.db.db.exec_param('SELECT uid FROM emails WHERE folder_id = ?;', folder_id)! {
-		uids << row.vals[0].u32()
+	mut apart := []u32{}
+	for row in r.db.db.exec_param('SELECT uid, is_apart FROM emails WHERE folder_id = ?;', folder_id)! {
+		if row.vals[1] == '1' {
+			apart << row.vals[0].u32()
+		} else {
+			uids << row.vals[0].u32()
+		}
 	}
 	return domain.KnownMailbox{
 		uid_validity: rows[0].vals[0].u32()
 		uids:         uids
+		apart:        apart
 	}
 }
 
@@ -94,22 +100,13 @@ fn (mut r FolderRepository) apply_update(update domain.MailboxUpdate) ! {
 		// Le serveur a renuméroté : les anciens UID ne désignent plus rien.
 		r.db.db.exec_param('DELETE FROM emails WHERE folder_id = ?;', update.folder_id)!
 	}
-	mut present := map[u32]bool{}
-	for f in update.flags {
-		present[f.uid] = true
-		// Un message lu ici le reste, même si le serveur l'ignore.
-		r.db.db.exec_param_many("UPDATE emails SET is_read = max(CAST(? AS INTEGER), read_here), read_here = CASE WHEN ? = '1' THEN 0 ELSE read_here END, is_flagged = ? WHERE folder_id = ? AND uid = ?;", [
-			flag(f.is_read),
-			flag(f.is_read),
-			flag(f.is_flagged),
-			update.folder_id,
-			f.uid.str(),
-		])!
-	}
-	for uid in r.known(update.folder_id)!.uids {
-		if uid >= update.first_uid && uid !in present {
-			r.db.db.exec_param2('DELETE FROM emails WHERE folder_id = ? AND uid = ?;', update.folder_id,
-				uid.str())!
+	present := r.save_flags(update.folder_id, update.flags)!
+	known := r.known(update.folder_id)!
+	for uids in [known.uids, known.apart] {
+		for uid in uids {
+			if uid >= update.first_uid && uid !in present {
+				r.delete_message(update.folder_id, uid)!
+			}
 		}
 	}
 	mut mails := new_mail_repository(r.db)
@@ -121,6 +118,61 @@ fn (mut r FolderRepository) apply_update(update domain.MailboxUpdate) ! {
 		flag(update.has_older),
 		update.folder_id,
 	])!
+}
+
+fn (mut r FolderRepository) delete_message(folder_id string, uid u32) ! {
+	r.db.db.exec_param2('DELETE FROM emails WHERE folder_id = ? AND uid = ?;', folder_id, uid.str())!
+}
+
+// save_flags met à jour l'état des messages et renvoie ceux qui existent encore.
+fn (mut r FolderRepository) save_flags(folder_id string, flags []domain.MessageFlags) !map[u32]bool {
+	mut present := map[u32]bool{}
+	for f in flags {
+		present[f.uid] = true
+		// Un message lu ici le reste, même si le serveur l'ignore.
+		r.db.db.exec_param_many("UPDATE emails SET is_read = max(CAST(? AS INTEGER), read_here), read_here = CASE WHEN ? = '1' THEN 0 ELSE read_here END, is_flagged = ? WHERE folder_id = ? AND uid = ?;", [
+			flag(f.is_read),
+			flag(f.is_read),
+			flag(f.is_flagged),
+			folder_id,
+			f.uid.str(),
+		])!
+	}
+	return present
+}
+
+// apply_found garde les résultats d'une recherche, à part des messages reçus.
+pub fn (mut r FolderRepository) apply_found(found domain.FoundMail) ! {
+	r.db.transaction('apply_found', fn [mut r, found] () ! {
+		for mailbox in found.mailboxes {
+			r.apply_found_mailbox(mailbox)!
+		}
+	})!
+}
+
+fn (mut r FolderRepository) apply_found_mailbox(found domain.FoundMailbox) ! {
+	folder_id := found.folder.id
+	r.save_folder(found.folder)!
+	if r.known(folder_id)!.uid_validity != found.uid_validity {
+		// Dossier encore jamais lu, ou renuméroté : il sera relu à son ouverture.
+		r.db.db.exec_param('DELETE FROM emails WHERE folder_id = ?;', folder_id)!
+		r.db.db.exec_param2('UPDATE folders SET uid_validity = ?, is_synced = 0 WHERE id = ?;',
+			found.uid_validity.str(), folder_id)!
+	}
+	present := r.save_flags(folder_id, found.flags)!
+	known := r.known(folder_id)!
+	for uid in found.checked {
+		if uid !in present && uid in known.apart {
+			r.delete_message(folder_id, uid)!
+		}
+	}
+	mut mails := new_mail_repository(r.db)
+	for email in found.emails {
+		// Une réception a pu l'apporter pendant la recherche.
+		if email.uid !in known.uids && email.uid !in known.apart {
+			mails.save_email(domain.Email{ ...email, is_apart: true })!
+		}
+	}
 }
 
 // mark_stale fait relire le dossier à sa prochaine ouverture.

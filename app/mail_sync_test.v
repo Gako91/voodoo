@@ -1,6 +1,7 @@
 module app
 
 import domain
+import storage
 import time
 
 fn new_test_app() !App {
@@ -400,6 +401,88 @@ fn test_search_covers_every_folder_then_returns() {
 	assert !a.state.is_searching()
 	a.handle('find_')
 	assert !a.state.is_searching()
+	a.close()
+}
+
+fn test_server_search_leaves_no_gap_in_the_folder() {
+	mut a := new_test_app()!
+	sync(mut a, snapshot(1, 50, [domain.MessageFlags{ uid: 50 }], [mail(50, false)]))!
+	a.handle('btn_search_server')
+	assert !a.state.wants_server_search(), 'aucune recherche en cours'
+	a.handle('find_message')
+	a.handle('btn_search_server')
+	job := a.take_search()!
+	assert job.requests.len == 1
+	assert job.requests[0].words == ['message']
+	assert job.requests[0].known['acc/INBOX'].uids == [u32(50)]
+	assert a.take_search()!.requests.len == 0, 'une seule recherche à la fois'
+
+	found := domain.FoundMail{
+		account_id: 'acc'
+		source:     snapshot(1, 1, [], []).source
+		has_more:   true
+		mailboxes:  [
+			domain.FoundMailbox{
+				folder:       snapshot(1, 1, [], []).folders[0]
+				uid_validity: 1
+				// Le mot n'est que dans ce que Voodoo ne lit pas.
+				emails:       [
+					domain.Email{ ...mail(7, false), subject: 'Autre', body_text: 'x' },
+					mail(50, true),
+				]
+				matches:      [
+					u32(7),
+					50,
+				]
+			},
+			domain.FoundMailbox{
+				folder:       snapshot(1, 1, [], []).folders[1]
+				uid_validity: 9
+				emails:       [domain.Email{ ...mail(3, false), id: 'acc/Projets#3', folder_id: 'acc/Projets' }]
+				matches:      [u32(3)]
+			},
+		]
+	}
+	a.finish_search(job.number, [found], [])
+	a.handle('refresh')
+	assert a.state.emails.map(it.uid) == [u32(50), 7, 3]
+	assert a.state.can_search_server(), 'la suite peut être demandée'
+	assert a.state.unread['acc/INBOX'] == 1
+
+	// Ouvrir un résultat suffit pour le lire, le déplacer ou le supprimer.
+	a.handle('email_acc/Projets#3')
+	assert a.state.folders.filter(it.id == 'acc/Projets')[0].uid_validity == 9
+	a.handle('btn_close_search')
+	assert a.state.emails.map(it.uid) == [u32(50)], 'la liste du dossier reste continue'
+	mut repo := storage.new_folder_repository(&a.db)
+	known := repo.known('acc/INBOX')!
+	assert known.uids == [u32(50)] && known.apart == [u32(7)]
+
+	// « Charger plus » finit par atteindre le message : il rejoint les autres.
+	sync(mut a, snapshot(1, 7, [domain.MessageFlags{ uid: 7 }, domain.MessageFlags{ uid: 50 }],
+		[mail(7, false)]))!
+	assert a.state.emails.map(it.uid) == [u32(50), 7]
+
+	// Une recherche quittée n'affiche plus rien, et un message effacé disparaît.
+	a.handle('find_message')
+	a.handle('btn_search_server')
+	late := a.take_search()!
+	a.handle('btn_close_search')
+	assert !a.state.expects_search(late.number)
+	a.finish_search(late.number, [
+		domain.FoundMail{
+			...found
+			mailboxes: [
+				domain.FoundMailbox{
+					folder:       snapshot(1, 1, [], []).folders[1]
+					uid_validity: 9
+					checked:      [u32(3)]
+				},
+			]
+		},
+	], ['panne'])
+	assert a.state.server_failure == ''
+	assert repo.known('acc/Projets')!.apart == []
 	a.close()
 }
 

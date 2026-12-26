@@ -81,6 +81,7 @@ function display(html, isLatest, quiet) {
   if (next.querySelector('.shell[data-download]')) runTask('mail.download');
   if (next.querySelector('.shell[data-layout]')) runTask('mail.html');
   if (next.querySelector('.shell[data-signin]')) runTask('account.sign_in');
+  if (next.querySelector('.shell[data-remote]')) runTask('mail.search');
   if (!isLatest) return; // une réponse plus récente a priorité
 
   // Pendant une saisie, seule la barre latérale est mise à jour.

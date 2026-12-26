@@ -18,7 +18,7 @@ Phase 3 : Protocoles Réseau & Sécurité (protocols & security)
 - Fait : arrivée des messages signalée aussitôt par le serveur (IDLE, une connexion par compte ; sinon, réception toutes les 5 minutes) et annoncée par une notification, à désactiver dans les paramètres.
 - Fait : mise en page HTML des messages, lue avec ses images jointes, réécrite d'après une liste d'éléments permis puis affichée dans un cadre sans script ni requête ; images distantes à la demande, liens ouverts dans le navigateur, texte seul toujours disponible.
 - Fait : connexion OAuth2 de Google et Microsoft dans le navigateur (PKCE, retour sur cet ordinateur), jetons renouvelés avant leur fin, XOAUTH2 pour IMAP, IDLE et SMTP. L'identifiant client est saisi dans Voodoo.
-- Reste : essai avec de vrais comptes Google et Microsoft ; identifiants client fournis avec Voodoo (vérification par Google nécessaire).
+- Reste : essai avec un vrai compte Google (Microsoft : fait) ; identifiants client fournis avec Voodoo (vérification par Google nécessaire).
 3.2 Protocole CalDAV (caldav) :
 - Fait : lecture seule des agendas (découverte, REPORT, iCalendar avec fuseaux, répétitions et exceptions), d'un an avant à deux ans après aujourd'hui ; comparée à dateutil et essayée avec Radicale.
 - Reste : création, modification et suppression sur le serveur, choix des agendas affichés, essai de l'agenda Google (jeton OAuth2).
@@ -28,14 +28,14 @@ Phase 3 : Protocoles Réseau & Sécurité (protocols & security)
 - Fait : stockage des mots de passe, jetons durables et codes secrets dans le trousseau système (libsecret via Vulpi) dans credentials.v ; TLS avec certificats racine du système.
 
 Phase 4 : Synchronisation d'arrière-plan (sync_engine & services)
-- Fait : envoi, synchronisation mail et agendas, marquage « lu », téléchargement et sélecteur de fichiers exécutés sur le DispatchQueue Vulpi (11 workers), sans bloquer l'UI, avec remontée d'erreurs.
+- Fait : envoi, synchronisation mail et agendas, marquage « lu », téléchargement et sélecteur de fichiers exécutés sur le DispatchQueue Vulpi (12 workers), sans bloquer l'UI, avec remontée d'erreurs.
 
 Phase 5 : Recherche, Polissage UI & Tests
 5.1 Recherche :
 - Fait : filtrage instantané côté page dans la liste affichée ; Entrée cherche dans tous les dossiers et comptes (FTS5, accents ignorés, début de mot accepté).
-- Reste : recherche sur le serveur, pour les messages jamais reçus dans Voodoo.
+- Fait : à la demande, recherche sur le serveur (IMAP SEARCH) dans tous les dossiers ; les messages trouvés sont gardés à part, sans trou dans la liste de leur dossier.
 5.2 Amélioration visuelle :
 - Fait : layout compact HTML/CSS, thème clair / sombre / système, raccourcis clavier.
 5.3 Tests unitaires :
-- Fait : 30 fichiers *_test.v (exchange, oauth, access, sign_in, html, html_safe, watcher, mail_watch, mail_search, thread, wire, mime, ical, caldav, calendar_sync, imap, smtp, mail_service, contact_repo, mail_repo, download, location, views, attachments, compose, draft, events, mail_sync, moves, main).
+- Fait : 31 fichiers *_test.v (search, exchange, oauth, access, sign_in, html, html_safe, watcher, mail_watch, mail_search, thread, wire, mime, ical, caldav, calendar_sync, imap, smtp, mail_service, contact_repo, mail_repo, download, location, views, attachments, compose, draft, events, mail_sync, moves, main).
 - Reste : tests dédiés pour storage/account_repo.v, storage/folder_repo.v et storage/calendar_repo.v.

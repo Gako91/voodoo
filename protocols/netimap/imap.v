@@ -382,6 +382,13 @@ pub fn (mut c Client) uid_search(criteria string) !SeqSet {
 	return result_set(c.run('UID SEARCH ${criteria}')!)
 }
 
+// Voodoo : uid_search_literals cherche des textes que seul un littéral peut porter.
+pub fn (mut c Client) uid_search_literals(text []string, literals [][]u8) !SeqSet {
+	mut parts := text.clone()
+	parts[0] = 'UID SEARCH ' + parts[0]
+	return result_set(c.send(parts, literals)!)
+}
+
 // fetch retrieves `items` for each message in `set`.
 //
 // `items` is an IMAP fetch specification. `BODY.PEEK[]` takes the whole

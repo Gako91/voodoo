@@ -1,5 +1,22 @@
 module app
 
+import domain
+import storage
+import sync_engine
+
+pub enum ServerSearch {
+	idle
+	wanted // demandée, ou en cours
+	done
+}
+
+// SearchJob est une recherche à mener ; `number` la distingue d'une plus récente.
+pub struct SearchJob {
+pub:
+	number   int
+	requests []sync_engine.SearchRequest
+}
+
 pub fn (s AppState) is_searching() bool {
 	return s.search != ''
 }
@@ -7,7 +24,101 @@ pub fn (s AppState) is_searching() bool {
 // find_mail cherche dans tous les dossiers déjà reçus ; un texte vide revient au dossier.
 fn (mut a App) find_mail(text string) {
 	a.state.set_view(.mail)
+	a.leave_search()
 	a.state.search = text.trim_space()
 	a.state.list_limit = emails_per_page
 	a.state.selected_email_id = ''
+}
+
+fn (mut a App) leave_search() {
+	a.state.search = ''
+	a.state.search_number++
+	a.state.server_search = .idle
+	a.state.server_has_more = false
+	a.state.server_failure = ''
+	a.state.found_ids = []
+}
+
+// can_search_server indique s'il reste quelque chose à demander au serveur.
+pub fn (s AppState) can_search_server() bool {
+	return s.is_searching() && s.receives_mail() && domain.search_words(s.search).len > 0
+		&& (s.server_search == .idle || (s.server_search == .done && (s.server_has_more || s.server_failure != '')))
+}
+
+fn (mut a App) search_server() {
+	if a.state.can_search_server() {
+		a.state.server_search = .wanted
+		a.state.server_failure = ''
+	}
+}
+
+pub fn (s AppState) wants_server_search() bool {
+	return s.server_search == .wanted && !s.is_searching_server
+}
+
+// expects_search dit si cette recherche est toujours affichée.
+pub fn (s AppState) expects_search(number int) bool {
+	return s.server_search == .wanted && s.search_number == number
+}
+
+pub fn (mut a App) take_search() !SearchJob {
+	if !a.state.wants_server_search() {
+		return SearchJob{}
+	}
+	mut folders := storage.new_folder_repository(&a.db)
+	mut mails := storage.new_mail_repository(&a.db)
+	mut requests := []sync_engine.SearchRequest{}
+	for account in a.state.accounts {
+		if account.incoming.host == '' {
+			continue
+		}
+		mut known := map[string]domain.KnownMailbox{}
+		for folder in a.state.folders {
+			if folder.account_id == account.id {
+				known[folder.id] = folders.known(folder.id)!
+			}
+		}
+		requests << sync_engine.SearchRequest{
+			account:     account
+			words:       domain.search_words(a.state.search)
+			known:       known
+			message_ids: mails.message_ids(account.id)!
+		}
+	}
+	a.state.is_searching_server = true
+	return SearchJob{
+		number:   a.state.search_number
+		requests: requests
+	}
+}
+
+// finish_search garde les messages trouvés, même si la recherche a été quittée.
+pub fn (mut a App) finish_search(number int, results []domain.FoundMail, errors []string) {
+	a.state.is_searching_server = false
+	mut failures := errors.clone()
+	mut ids := []string{}
+	mut has_more := false
+	mut repo := storage.new_folder_repository(&a.db)
+	for found in results {
+		// Le compte a pu être supprimé, ou changer de boîte, entre-temps.
+		account := a.state.account(found.account_id) or { continue }
+		if !account.incoming.same_mailbox(found.source) {
+			continue
+		}
+		repo.apply_found(found) or {
+			failures << err.msg()
+			continue
+		}
+		failures << found.failures.map('${account.email_address}, ${it}')
+		has_more = has_more || found.has_more
+		for mailbox in found.mailboxes {
+			ids << mailbox.matches.map('${mailbox.folder.id}#${it}')
+		}
+	}
+	if a.state.expects_search(number) {
+		a.state.server_search = .done
+		a.state.server_has_more = has_more
+		a.state.server_failure = failures.join(' · ')
+		a.state.found_ids = ids
+	}
 }

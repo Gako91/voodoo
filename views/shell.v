@@ -45,7 +45,8 @@ pub fn render_shell(state app.AppState) string {
 	move := if state.wants_move() { ' data-move' } else { '' }
 	layout := if state.wants_html() { ' data-layout' } else { '' }
 	sign_in := if state.wants_sign_in() { ' data-signin' } else { '' }
-	mut out := '<div class="shell" data-theme="${state.theme}"${sync}${calendars}${mark}${move}${download}${layout}${sign_in}><nav class="rail" aria-label="Navigation">'
+	search := if state.wants_server_search() { ' data-remote' } else { '' }
+	mut out := '<div class="shell" data-theme="${state.theme}"${sync}${calendars}${mark}${move}${download}${layout}${sign_in}${search}><nav class="rail" aria-label="Navigation">'
 	pending := if state.is_busy || !state.draft.is_empty() { ' pending' } else { '' }
 	out += '<button class="nav write${pending}" id="btn_compose" data-event="btn_compose" title="${compose} (N)">${markup.icon('edit')}<span class="sr">${compose}</span></button>'
 	out += nav_button('mail', 'Courrier', 1, view in [.mail, .compose], inbox_unread(state))

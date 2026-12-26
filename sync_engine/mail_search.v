@@ -1,0 +1,59 @@
+module sync_engine
+
+import domain
+import protocols.imap
+
+// Messages lus par recherche : au plus par dossier, et pour tout le compte.
+const max_found_per_folder = 50
+const max_found = 200
+
+// SearchRequest décrit une recherche à faire sur le serveur d'un compte.
+pub struct SearchRequest {
+pub:
+	account     domain.Account
+	words       []string
+	known       map[string]domain.KnownMailbox
+	message_ids map[string]bool // messages que le compte a déjà
+}
+
+// search_mail cherche dans tous les dossiers, sans toucher à la base. `stopped`
+// est consulté entre deux dossiers ; ce qui est déjà trouvé est alors renvoyé.
+pub fn search_mail(request SearchRequest, mut client imap.ImapClient, stopped fn () bool) !domain.FoundMail {
+	mut folders := client.fetch_folders(request.account.id)!
+	// Un dossier qui réunit tout vient en dernier : ses copies sont alors connues.
+	mut last := folders.filter(it.holds_all)
+	folders = folders.filter(!it.holds_all && !it.is_view)
+	folders << last
+	mut seen := request.message_ids.clone()
+	mut mailboxes := []domain.FoundMailbox{}
+	mut failures := []string{}
+	mut left := max_found
+	mut has_more := false
+	for folder in folders {
+		if stopped() {
+			break
+		}
+		limit := int_min(left, max_found_per_folder)
+		found := client.search_mailbox(folder, request.words, request.known[folder.id], limit,
+			seen) or {
+			if !client.is_connected() {
+				return err
+			}
+			failures << '${folder.name} : ${err}'
+			continue
+		}
+		for email in found.emails {
+			seen[email.message_id] = true
+		}
+		left -= found.emails.len
+		has_more = has_more || found.has_more
+		mailboxes << found
+	}
+	return domain.FoundMail{
+		account_id: request.account.id
+		source:     request.account.incoming
+		mailboxes:  mailboxes
+		has_more:   has_more
+		failures:   failures
+	}
+}

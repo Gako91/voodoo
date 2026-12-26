@@ -134,7 +134,8 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 3px; backg
 
 /* Lecture, sous la liste */
 .search-all { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border-bottom: 1px solid var(--line); }
-.search-all:hover { background: var(--hover); }
+.next .search-all { width: auto; border: 1px solid var(--line); border-radius: 4px; }
+.search-all:hover:enabled { background: var(--hover); }
 .search-all span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .folder { padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; font-size: 11px; color: var(--muted); }
 .item[aria-current] .folder { color: inherit; }

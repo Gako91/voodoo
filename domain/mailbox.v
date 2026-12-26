@@ -47,6 +47,7 @@ pub struct KnownMailbox {
 pub:
 	uid_validity u32
 	uids         []u32
+	apart        []u32 // lus par une recherche, plus anciens que les autres
 }
 
 // MailboxUpdate est ce qu'une lecture du serveur apprend sur un dossier.

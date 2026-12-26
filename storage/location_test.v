@@ -31,7 +31,7 @@ fn test_old_database_is_imported_once() {
 	mut copy := open_database(target)!
 	assert copy.get_setting('theme')! == 'dark'
 	mut mails := new_mail_repository(&copy)
-	assert mails.search_emails('sujetb', 10)!.map(it.id) == ['b']
+	assert mails.search_emails('sujetb', []string{}, 10)!.map(it.id) == ['b']
 	copy.close()
 	assert os.is_file(source)
 	assert os.ls(os.dir(target))! == ['voodoo.db']

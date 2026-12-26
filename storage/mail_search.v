@@ -2,6 +2,7 @@ module storage
 
 import db.sqlite
 import domain
+import json2
 
 const indexed_columns = 'subject, from_name, from_address, to_list, cc_list, body_text'
 
@@ -48,23 +49,18 @@ fn people(row string, column string) string {
 // match_query cherche chaque mot saisi, ou son début. Entre guillemets, aucun
 // signe n'est pris pour un opérateur de FTS5.
 fn match_query(text string) string {
-	mut terms := []string{}
-	for word in text.replace('\0', ' ').fields() {
-		if word.bytes().any(it.is_alnum() || it >= 128) {
-			terms << '"' + word.replace('"', '""') + '"*'
-		}
-	}
-	return terms.join(' ')
+	return domain.search_words(text).map('"' + it.replace('"', '""') + '"*').join(' ')
 }
 
 // search_emails renvoie, tous dossiers confondus, les `limit` messages les plus
-// récents qui contiennent tous les mots de `text`, sans tenir compte des accents.
-pub fn (mut r MailRepository) search_emails(text string, limit int) ![]domain.Email {
+// récents qui contiennent tous les mots de `text`, sans tenir compte des accents,
+// ou que le serveur a trouvés (`found`) : il cherche aussi dans ce que Voodoo n'a pas lu.
+pub fn (mut r MailRepository) search_emails(text string, found []string, limit int) ![]domain.Email {
 	query := match_query(text)
 	if query == '' {
 		return []
 	}
-	rows := r.db.db.exec_param('SELECT ${email_list_columns}, substr(body_text, 1, ${preview_length}) FROM emails WHERE rowid IN (SELECT rowid FROM mail_search WHERE mail_search MATCH ?) ORDER BY date DESC, uid DESC LIMIT ${limit};',
-		query)!
+	rows := r.db.db.exec_param2('SELECT ${email_list_columns}, substr(body_text, 1, ${preview_length}) FROM emails WHERE rowid IN (SELECT rowid FROM mail_search WHERE mail_search MATCH ?) OR id IN (SELECT value FROM json_each(?)) ORDER BY date DESC, uid DESC LIMIT ${limit};',
+		query, json2.encode(found))!
 	return rows.map(email_from_row(it))
 }

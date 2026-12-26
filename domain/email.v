@@ -50,6 +50,10 @@ pub mut:
 	is_synced    bool
 	// has_older : le serveur garde des messages plus anciens que la copie locale.
 	has_older bool
+	// Dossiers virtuels, comme ceux de Gmail : l'un contient aussi les messages de
+	// tous les autres, les autres n'en montrent qu'un choix. Non gardé en base.
+	holds_all bool
+	is_view   bool
 }
 
 pub struct Email {
@@ -78,4 +82,6 @@ pub mut:
 	in_reply_to string
 	references  []string
 	created_at  time.Time
+	// is_apart : lu par une recherche, hors de la suite continue des messages reçus.
+	is_apart bool
 }

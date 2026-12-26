@@ -27,6 +27,8 @@ pub mut:
 	timeout time.Duration = network_timeout
 mut:
 	session &netimap.Client = unsafe { nil }
+	// Ce serveur a refusé une recherche en UTF-8.
+	ascii_search bool
 }
 
 pub fn new_imap_client(config domain.ServerConfig) ImapClient {
@@ -86,6 +88,11 @@ pub fn (mut c ImapClient) disconnect() {
 	}
 }
 
+// is_connected dit si la session peut encore servir après une erreur.
+pub fn (c &ImapClient) is_connected() bool {
+	return c.session != unsafe { nil } && c.session.is_open
+}
+
 // fetch_folders liste les dossiers qui peuvent contenir des messages.
 pub fn (mut c ImapClient) fetch_folders(account_id string) ![]domain.Folder {
 	boxes := c.session.list_mailboxes('', '*')!
@@ -106,6 +113,8 @@ pub fn (mut c ImapClient) fetch_folders(account_id string) ![]domain.Folder {
 			name:        display_name(box.name, box.delimiter)
 			folder_type: kind
 			remote_path: box.name
+			holds_all:   '\\all' in attributes
+			is_view:     '\\flagged' in attributes || '\\important' in attributes
 		}
 	}
 	// Sans indication du serveur, le nom habituel du dossier fait foi.

@@ -84,6 +84,15 @@ pub fn receive_mail(request sync_engine.MailRequest, mut access Access) !domain.
 	return sync_engine.fetch_mail(request, mut client)!
 }
 
+// search_mail cherche des messages sur le serveur, sans rien y modifier.
+pub fn search_mail(request sync_engine.SearchRequest, mut access Access, stopped fn () bool) !domain.FoundMail {
+	mut client := open_mailbox(request.account, imap.search_timeout, mut access)!
+	defer {
+		client.disconnect()
+	}
+	return sync_engine.search_mail(request, mut client, stopped)!
+}
+
 // read_html lit la mise en page d'un message, vide s'il n'en a pas.
 pub fn read_html(request domain.HtmlRequest, mut access Access) !string {
 	mut client := open_mailbox(request.account, imap.network_timeout, mut access)!

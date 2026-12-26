@@ -26,7 +26,11 @@ fn render_status(state app.AppState) string {
 	mut parts := []string{}
 	if state.is_searching() {
 		parts << count_label(state.emails.len, 'résultat', 'résultats') +
-			' parmi les messages déjà reçus dans Voodoo'
+			if state.server_search == .done && state.server_failure == '' {
+				' dans Voodoo et sur le serveur'
+			} else {
+				' parmi les messages déjà reçus dans Voodoo'
+			}
 	} else if folder := state.selected_folder() {
 		parts << count_label(state.emails.len, 'message', 'messages')
 		unread := state.unread[folder.id]
@@ -58,7 +62,17 @@ fn render_no_mail(state app.AppState) string {
 			'<div class="next"><button class="btn primary" data-event="open_account_form">Ajouter un compte</button></div>'
 	}
 	if state.is_searching() {
-		return markup.empty_state('search', 'Aucun résultat', 'La recherche porte sur les messages déjà reçus dans Voodoo, dans tous les dossiers.')
+		place := if state.server_search == .done && state.server_failure == '' {
+			'Ni dans Voodoo, ni sur le serveur.'
+		} else {
+			'La recherche porte sur les messages déjà reçus dans Voodoo, dans tous les dossiers.'
+		}
+		button := render_server_search(state)
+		return markup.empty_state('search', 'Aucun résultat', place) + if button == '' {
+			''
+		} else {
+			'<div class="next">${button}</div>'
+		}
 	}
 	folder := state.selected_folder() or {
 		if state.receives_mail() {
@@ -91,17 +105,41 @@ pub fn render_mail_list(state app.AppState) string {
 	if state.sync_error != '' && !state.is_syncing {
 		out += '<p class="alert" role="status">Réception impossible. ${markup.esc(state.sync_error)}</p>'
 	}
+	if state.server_failure != '' {
+		out += '<p class="alert" role="status">Recherche incomplète sur le serveur. ${markup.esc(state.server_failure)}</p>'
+	}
 	if state.emails.len == 0 {
 		return out + '<div class="blank">' + render_no_mail(state) + '</div>'
 	}
 	out += '<div class="list items" id="mail_items" aria-label="Messages" data-scroll>'
 	if !state.is_searching() {
 		out += '<button class="search-all" id="btn_search_all" data-find hidden>${markup.icon('search')}<span></span><kbd>Entrée</kbd></button>'
+	} else {
+		out += render_server_search(state)
 	}
 	for email in state.emails {
 		out += render_row(state, email)
 	}
 	return out + '<p class="no-match" hidden>Aucun résultat</p>' + render_load_more(state) + '</div>'
+}
+
+// render_server_search étend la recherche à ce que Voodoo n'a pas reçu.
+fn render_server_search(state app.AppState) string {
+	is_busy := state.server_search == .wanted
+	if !is_busy && !state.can_search_server() {
+		return ''
+	}
+	label := if is_busy {
+		'Recherche sur le serveur…'
+	} else if state.server_failure != '' {
+		'Chercher à nouveau sur le serveur'
+	} else if state.server_search == .done {
+		'Le serveur a d’autres résultats : chercher la suite'
+	} else {
+		'Chercher aussi sur le serveur'
+	}
+	disabled := if is_busy { ' disabled' } else { '' }
+	return '<button class="search-all" id="btn_search_server" data-event="btn_search_server"${disabled}>${markup.icon('search')}<span>${label}</span></button>'
 }
 
 fn render_load_more(state app.AppState) string {

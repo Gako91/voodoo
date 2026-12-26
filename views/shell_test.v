@@ -205,6 +205,20 @@ fn test_online_event_is_read_only_and_escaped() {
 	assert !out.contains('btn_delete_event')
 }
 
+fn test_server_search_is_offered_then_followed() {
+	mut state := hostile_state()
+	state.search = 'devis'
+	assert render_shell(state).contains('Chercher aussi sur le serveur')
+	state.server_search = .wanted
+	busy := render_shell(state)
+	assert busy.contains(' data-remote') && busy.contains('Recherche sur le serveur…')
+	state.server_search = .done
+	state.server_failure = hostile
+	done := render_shell(state)
+	assert done.contains('Chercher à nouveau') && !done.contains(' data-remote')
+	assert !done.contains('<img') && done.contains('Recherche incomplète')
+}
+
 fn test_search_results_name_their_folder() {
 	mut state := hostile_state()
 	state.emails[0].folder_id = hostile

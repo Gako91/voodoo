@@ -43,7 +43,7 @@ pub fn (mut a App) reload_view() ! {
 	match a.state.current_view {
 		.mail {
 			mut emails := if a.state.is_searching() {
-				mails.search_emails(a.state.search, a.state.list_limit + 1)!
+				mails.search_emails(a.state.search, a.state.found_ids, a.state.list_limit + 1)!
 			} else {
 				mails.list_emails(a.state.selected_folder_id, a.state.list_limit + 1)!
 			}

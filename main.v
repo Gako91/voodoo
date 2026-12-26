@@ -27,9 +27,10 @@ const app_origin = 'vulpi://app'
 // Les images distantes ne sont chargées que dans le cadre d'un message, dont la
 // propre politique les interdit tant qu'elles ne sont pas demandées.
 const content_policy = webview.default_csp_header.replace('img-src ', 'img-src https: ')
-// Envoi, réception, agendas, marquage, déplacement, mise en page,
-// téléchargement, choix d'un fichier et connexion d'un compte occupent chacun un thread au plus ; les autres gardent l'interface réactive.
-const ipc_workers = 11
+// Envoi, réception, recherche, agendas, marquage, déplacement, mise en page,
+// téléchargement, choix d'un fichier et connexion d'un compte occupent chacun un
+// thread au plus ; les autres gardent l'interface réactive.
+const ipc_workers = 12
 const ipc_queue_size = 64
 
 @[heap]
@@ -410,6 +411,42 @@ fn (mut ui VoodooUI) sync_calendars() ! {
 	ui.mu.unlock()
 }
 
+// search_mail cherche sur les serveurs, sans bloquer l'interface.
+fn (mut ui VoodooUI) search_mail() ! {
+	ui.mu.lock()
+	job := ui.app.take_search() or {
+		ui.mu.unlock()
+		return err
+	}
+	ui.mu.unlock()
+	if job.requests.len == 0 {
+		return
+	}
+
+	stopped := fn [mut ui, job] () bool {
+		ui.mu.lock()
+		defer {
+			ui.mu.unlock()
+		}
+		return !ui.app.state.expects_search(job.number)
+	}
+	mut results := []domain.FoundMail{}
+	mut errors := []string{}
+	for request in job.requests {
+		if stopped() {
+			break
+		}
+		results << services.search_mail(request, mut ui.access, stopped) or {
+			errors << '${request.account.email_address} : ${reason(err)}'
+			continue
+		}
+	}
+
+	ui.mu.lock()
+	ui.app.finish_search(job.number, results, errors)
+	ui.mu.unlock()
+}
+
 // mark_read signale au serveur les messages lus, sans bloquer l'interface.
 fn (mut ui VoodooUI) mark_read() ! {
 	ui.mu.lock()
@@ -628,6 +665,11 @@ fn run_window(mut ui VoodooUI) ! {
 		return ''
 	})
 
+	router.register('mail.search', fn [mut ui] (_ ipc.Message) !string {
+		ui.search_mail()!
+		return ''
+	})
+
 	router.register('calendar.sync', fn [mut ui] (_ ipc.Message) !string {
 		ui.sync_calendars()!
 		return ''
@@ -671,7 +713,7 @@ fn run_window(mut ui VoodooUI) ! {
 	mut perms := capabilities.new_permission_set()
 	for command in ['ui.event', 'draft.save', 'mail.send', 'mail.sync', 'calendar.sync',
 		'mail.mark_read', 'mail.move', 'mail.download', 'mail.attach', 'mail.html', 'mail.layout',
-		'account.sign_in'] {
+		'account.sign_in', 'mail.search'] {
 		perms.grant(capabilities.Capability{
 			window:  window_name
 			command: command

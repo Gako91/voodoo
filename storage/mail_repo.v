@@ -5,9 +5,9 @@ import domain
 import json2
 import time
 
-const email_columns = 'id, account_id, folder_id, message_id, subject, from_name, from_address, body_html, date, is_read, is_flagged, is_draft, priority, in_reply_to, created_at, uid, to_list, cc_list, reply_to_list, attachments, html_known'
+const email_columns = 'id, account_id, folder_id, message_id, subject, from_name, from_address, body_html, date, is_read, is_flagged, is_draft, priority, in_reply_to, created_at, uid, to_list, cc_list, reply_to_list, attachments, html_known, is_apart'
 // La mise en page peut contenir des images : seule sa présence est lue ici.
-const email_list_columns = "id, account_id, folder_id, message_id, subject, from_name, from_address, coalesce(body_html, '') != '', date, is_read, is_flagged, is_draft, priority, in_reply_to, created_at, uid, to_list, cc_list, reply_to_list, attachments, html_known"
+const email_list_columns = "id, account_id, folder_id, message_id, subject, from_name, from_address, coalesce(body_html, '') != '', date, is_read, is_flagged, is_draft, priority, in_reply_to, created_at, uid, to_list, cc_list, reply_to_list, attachments, html_known, is_apart"
 const preview_length = 300
 // INSERT OR REPLACE effacerait l'ancienne ligne sans prévenir l'index de recherche.
 const email_replacement = 'read_here = 0, ' +
@@ -33,9 +33,10 @@ pub fn (mut r MailRepository) get_email_by_id(id string) !domain.Email {
 }
 
 // list_emails renvoie les `limit` messages les plus récents ; leur texte est réduit à un aperçu
-// et le corps HTML est omis.
+// et le corps HTML est omis. Les résultats de recherche plus anciens n'y sont pas : la
+// liste aurait un trou.
 pub fn (mut r MailRepository) list_emails(folder_id string, limit int) ![]domain.Email {
-	rows := r.db.db.exec_param('SELECT ${email_list_columns}, substr(body_text, 1, ${preview_length}) FROM emails WHERE folder_id = ? ORDER BY date DESC, uid DESC LIMIT ${limit};',
+	rows := r.db.db.exec_param('SELECT ${email_list_columns}, substr(body_text, 1, ${preview_length}) FROM emails WHERE folder_id = ? AND is_apart = 0 ORDER BY date DESC, uid DESC LIMIT ${limit};',
 		folder_id)!
 	return rows.map(email_from_row(it))
 }
@@ -66,7 +67,8 @@ fn email_from_row(row sqlite.Row) domain.Email {
 		reply_to:    decode_list[domain.EmailAddress](v[18])
 		attachments: decode_list[domain.Attachment](v[19])
 		html_known:  v[20] == '1'
-		body_text:   v[21]
+		is_apart:    v[21] == '1'
+		body_text:   v[22]
 	}
 }
 
@@ -79,7 +81,7 @@ fn flag(value bool) string {
 }
 
 pub fn (mut r MailRepository) save_email(email domain.Email) ! {
-	r.db.db.exec_param_many('INSERT INTO emails (${email_columns}, body_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET ${email_replacement};', [
+	r.db.db.exec_param_many('INSERT INTO emails (${email_columns}, body_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET ${email_replacement};', [
 		email.id,
 		email.account_id,
 		email.folder_id,
@@ -101,6 +103,7 @@ pub fn (mut r MailRepository) save_email(email domain.Email) ! {
 		json2.encode(email.reply_to),
 		json2.encode(email.attachments),
 		flag(email.html_known),
+		flag(email.is_apart),
 		email.body_text,
 	])!
 }
@@ -118,6 +121,16 @@ pub fn (mut r MailRepository) save_html(id string, html string) ! {
 
 pub fn (mut r MailRepository) delete_email(id string) ! {
 	r.db.db.exec_param('DELETE FROM emails WHERE id = ?;', id)!
+}
+
+// message_ids renvoie les Message-ID présents pour un compte.
+pub fn (mut r MailRepository) message_ids(account_id string) !map[string]bool {
+	mut found := map[string]bool{}
+	for row in r.db.db.exec_param("SELECT DISTINCT message_id FROM emails WHERE account_id = ? AND message_id != '';",
+		account_id)! {
+		found[row.vals[0]] = true
+	}
+	return found
 }
 
 // mark_read retient la lecture ; read_here reste à 1 tant que le serveur
@@ -159,7 +172,7 @@ pub fn (mut r MailRepository) reads_sent(marks domain.ReadMarks) ! {
 // unread_counts renvoie le nombre de messages non lus par dossier.
 pub fn (mut r MailRepository) unread_counts() !map[string]int {
 	mut counts := map[string]int{}
-	for row in r.db.db.exec('SELECT folder_id, count(*) FROM emails WHERE is_read = 0 GROUP BY folder_id;')! {
+	for row in r.db.db.exec('SELECT folder_id, count(*) FROM emails WHERE is_read = 0 AND is_apart = 0 GROUP BY folder_id;')! {
 		counts[row.vals[0]] = row.vals[1].int()
 	}
 	return counts

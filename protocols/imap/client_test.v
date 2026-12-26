@@ -56,6 +56,8 @@ fn serve(mut listener net.TcpListener, commands chan string) {
 			if command.contains('30') {
 				out += '* 3 FETCH (UID 30 BODY[1]<0> ${literal(html_text)})\r\n'
 			}
+		} else if command.starts_with('FETCH 1 ') || command.starts_with('FETCH 1:1 ') {
+			out = '* 1 FETCH (UID 10 FLAGS (\\Seen))\r\n'
 		} else if command.starts_with('FETCH 2:3') {
 			out = '* 2 FETCH (UID 20 FLAGS ())\r\n* 3 FETCH (UID 30 FLAGS ())\r\n'
 		} else if command.starts_with('FETCH') {
@@ -98,7 +100,7 @@ fn test_reads_folders_and_messages_without_changing_them() {
 	assert folders.map(it.folder_type) == [domain.FolderType.inbox, .sent, .trash, .custom]
 
 	update := client.fetch_mailbox(folders[0], domain.KnownMailbox{ uid_validity: 7, uids: [u32(10)] },
-		50)!
+		50, 0)!
 	client.disconnect()
 	server.wait()
 	listener.close()!
@@ -145,7 +147,7 @@ fn test_older_known_messages_are_checked_too() {
 		})
 		client.connect('')!
 		update := client.fetch_mailbox(domain.Folder{ id: 'acc/INBOX', remote_path: 'INBOX' },
-			domain.KnownMailbox{ uid_validity: 7, uids: known.split(',').map(it.u32()) }, 2)!
+			domain.KnownMailbox{ uid_validity: 7, uids: known.split(',').map(it.u32()) }, 2, 0)!
 		client.disconnect()
 		server.wait()
 		listener.close()!
@@ -159,6 +161,41 @@ fn test_older_known_messages_are_checked_too() {
 		assert update.flags[2].is_read
 		assert seen.any(it.starts_with('UID FETCH 4:19 (UID FLAGS)')), seen.str()
 		assert seen.any(it.starts_with(expected) && it.contains('ENVELOPE')), seen.str()
+	}
+}
+
+fn test_older_messages_are_read_on_request() {
+	for older in [0, 5] {
+		mut listener := net.listen_tcp(.ip, '127.0.0.1:0')!
+		port := listener.addr()!.port()!
+		commands := chan string{cap: 50}
+		server := spawn serve(mut listener, commands)
+		mut client := new_imap_client(domain.ServerConfig{
+			host:     '127.0.0.1'
+			port:     int(port)
+			security: .none
+		})
+		client.connect('')!
+		update := client.fetch_mailbox(domain.Folder{ id: 'acc/INBOX', remote_path: 'INBOX' },
+			domain.KnownMailbox{ uid_validity: 7, uids: [u32(20), 30] }, 2, older)!
+		client.disconnect()
+		server.wait()
+		listener.close()!
+		commands.close()
+		mut seen := []string{}
+		for {
+			seen << <-commands or { break }
+		}
+		asked := seen.any(it.starts_with('UID FETCH 10 ') && it.contains('ENVELOPE'))
+		if older == 0 {
+			assert update.has_older
+			assert update.first_uid == 20
+			assert !asked
+		} else {
+			assert !update.has_older, 'le début du dossier est atteint'
+			assert update.first_uid == 10
+			assert asked, seen.str()
+		}
 	}
 }
 

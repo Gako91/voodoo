@@ -48,6 +48,7 @@ pub:
 	// Les UID à partir de first_uid ont tous été vérifiés : un message local
 	// absent de `flags` au-delà a été supprimé du serveur.
 	first_uid u32
+	has_older bool // il reste des messages avant first_uid
 	flags     []MessageFlags
 	emails    []Email
 }

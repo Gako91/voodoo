@@ -133,6 +133,7 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 3px; backg
 .empty p { max-width: 38ch; }
 
 /* Lecture, sous la liste */
+.load-more { display: flex; justify-content: center; padding: 12px; }
 .splitter { flex: none; height: 7px; margin: -3px 0; z-index: 1; cursor: row-resize; background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat; touch-action: none; }
 .splitter:hover, .splitter:focus-visible { outline: 0; background: linear-gradient(var(--mark), var(--mark)) center / 100% 3px no-repeat; }
 .reader { display: flex; flex-direction: column; flex: 0 0 var(--reader); min-height: 0; }

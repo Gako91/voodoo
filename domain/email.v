@@ -48,6 +48,8 @@ pub mut:
 	// uid_validity change quand le serveur renumérote le dossier.
 	uid_validity u32
 	is_synced    bool
+	// has_older : le serveur garde des messages plus anciens que la copie locale.
+	has_older bool
 }
 
 pub struct Email {

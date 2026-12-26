@@ -16,7 +16,7 @@ pub fn new_folder_repository(db &Database) FolderRepository {
 
 pub fn (mut r FolderRepository) list_folders() ![]domain.Folder {
 	mut folders := []domain.Folder{}
-	for row in r.db.db.exec('SELECT id, account_id, name, folder_type, remote_path, uid_validity, is_synced FROM folders;')! {
+	for row in r.db.db.exec('SELECT id, account_id, name, folder_type, remote_path, uid_validity, is_synced, has_older FROM folders;')! {
 		v := row.vals
 		folders << domain.Folder{
 			id:           v[0]
@@ -26,6 +26,7 @@ pub fn (mut r FolderRepository) list_folders() ![]domain.Folder {
 			remote_path:  v[4]
 			uid_validity: v[5].u32()
 			is_synced:    v[6] == '1'
+			has_older:    v[7] == '1'
 		}
 	}
 	// Dossiers usuels d'abord, puis les autres par ordre alphabétique.
@@ -115,8 +116,11 @@ fn (mut r FolderRepository) apply_update(update domain.MailboxUpdate) ! {
 	for email in update.emails {
 		mails.save_email(email)!
 	}
-	r.db.db.exec_param2('UPDATE folders SET uid_validity = ?, is_synced = 1 WHERE id = ?;',
-		update.uid_validity.str(), update.folder_id)!
+	r.db.db.exec_param_many('UPDATE folders SET uid_validity = ?, is_synced = 1, has_older = ? WHERE id = ?;', [
+		update.uid_validity.str(),
+		flag(update.has_older),
+		update.folder_id,
+	])!
 }
 
 // mark_stale fait relire le dossier à sa prochaine ouverture.

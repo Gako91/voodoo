@@ -305,3 +305,53 @@ fn test_sent_folder_is_read_again_after_a_copy() {
 	assert a.state.status_kind == .error
 	assert a.state.status_message.starts_with('Message bien envoyé')
 }
+
+fn test_load_more_shows_local_mail_then_asks_the_server() {
+	mut a := new_test_app()!
+	count := emails_per_page + 20
+	base := snapshot(1, 101, []domain.MessageFlags{len: count, init: domain.MessageFlags{ uid: u32(index + 101) }},
+		[]domain.Email{len: count, init: mail(index + 101, true)})
+	sync(mut a, domain.AccountSnapshot{
+		...base
+		updates: [domain.MailboxUpdate{ ...base.updates[0], has_older: true }]
+	})!
+	assert a.state.emails.len == emails_per_page
+	assert a.state.can_load_more()
+
+	a.handle('btn_load_more')
+	assert a.state.emails.len == count
+	assert !a.state.sync_pending, 'la base suffisait'
+
+	// Demandé pendant une réception : la suivante s'en charge.
+	a.request_sync()
+	assert !a.take_sync_requests()![0].load_older
+	a.handle('btn_load_more')
+	assert a.state.is_loading_older()
+	a.finish_sync([], [])
+	assert a.state.is_loading_older()
+	request := a.take_sync_requests()![0]
+	assert request.load_older
+	assert request.folder_id == 'acc/INBOX'
+	assert a.state.is_loading_older()
+
+	a.finish_sync([
+		domain.AccountSnapshot{
+			...base
+			updates: [
+				domain.MailboxUpdate{
+					...base.updates[0]
+					first_uid: 1
+					flags:     []domain.MessageFlags{len: count + 100, init: domain.MessageFlags{ uid: u32(index + 1) }}
+					emails:    []domain.Email{len: 100, init: mail(index + 1, true)}
+				},
+			]
+		},
+	], [])
+	a.handle('refresh')
+	assert !a.state.is_loading_older()
+	assert a.state.emails.len == count + 100
+	assert !a.state.can_load_more(), 'tout est chargé'
+
+	a.handle('folder_acc/INBOX')
+	assert a.state.emails.len == emails_per_page
+}

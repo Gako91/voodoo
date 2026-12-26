@@ -50,6 +50,7 @@ fn (mut a App) dispatch(event string) ! {
 		'btn_reply' { a.reply() }
 		'btn_delete_mail' { a.delete_opened()! }
 		'btn_close_mail' { a.state.selected_email_id = '' }
+		'btn_load_more' { a.load_more() }
 		'btn_sync', 'auto_sync' { a.request_sync() }
 		else { a.dispatch_item(event)! }
 	}

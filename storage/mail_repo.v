@@ -8,7 +8,6 @@ import time
 const email_columns = 'id, account_id, folder_id, message_id, subject, from_name, from_address, body_html, date, is_read, is_flagged, is_draft, priority, in_reply_to, created_at, uid, to_list, cc_list, reply_to_list, attachments'
 const email_list_columns = "id, account_id, folder_id, message_id, subject, from_name, from_address, '', date, is_read, is_flagged, is_draft, priority, in_reply_to, created_at, uid, to_list, cc_list, reply_to_list, attachments"
 const preview_length = 300
-const max_listed_emails = 300
 
 pub struct MailRepository {
 pub mut:
@@ -29,10 +28,10 @@ pub fn (mut r MailRepository) get_email_by_id(id string) !domain.Email {
 	return email_from_row(rows[0])
 }
 
-// list_emails renvoie les messages récents ; leur texte est réduit à un aperçu
+// list_emails renvoie les `limit` messages les plus récents ; leur texte est réduit à un aperçu
 // et le corps HTML est omis.
-pub fn (mut r MailRepository) list_emails(folder_id string) ![]domain.Email {
-	rows := r.db.db.exec_param('SELECT ${email_list_columns}, substr(body_text, 1, ${preview_length}) FROM emails WHERE folder_id = ? ORDER BY date DESC, uid DESC LIMIT ${max_listed_emails};',
+pub fn (mut r MailRepository) list_emails(folder_id string, limit int) ![]domain.Email {
+	rows := r.db.db.exec_param('SELECT ${email_list_columns}, substr(body_text, 1, ${preview_length}) FROM emails WHERE folder_id = ? ORDER BY date DESC, uid DESC LIMIT ${limit};',
 		folder_id)!
 	return rows.map(email_from_row(it))
 }

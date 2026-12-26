@@ -142,3 +142,16 @@ fn test_permanent_deletion_asks_for_confirmation() {
 	out = render_shell(state)
 	assert out.contains('data-event="btn_delete_mail" data-confirm="Supprimer définitivement')
 }
+
+fn test_load_more_is_offered_only_when_useful() {
+	mut state := app.new_app_state()
+	state.accounts = [domain.Account{ id: 'a', incoming: domain.ServerConfig{ host: 'imap.x.fr' } }]
+	state.folders = [domain.Folder{ id: 'a/in', account_id: 'a', folder_type: .inbox }]
+	state.selected_folder_id = 'a/in'
+	state.emails = [domain.Email{ id: 'm', account_id: 'a', folder_id: 'a/in' }]
+	assert !render_shell(state).contains('btn_load_more')
+	state.folders[0].has_older = true
+	assert render_shell(state).contains('data-event="btn_load_more">Charger')
+	state.older_folder = 'a/in'
+	assert render_shell(state).contains('data-event="btn_load_more" disabled>Chargement')
+}

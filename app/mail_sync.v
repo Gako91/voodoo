@@ -46,11 +46,14 @@ pub fn (mut a App) take_sync_requests() ![]sync_engine.MailRequest {
 			}
 		}
 		requests << sync_engine.MailRequest{
-			account:   account
-			folder_id: a.state.selected_folder_id
-			known:     known
+			account:    account
+			folder_id:  a.state.selected_folder_id
+			load_older: a.state.wants_older()
+			known:      known
 		}
 	}
+	a.state.loading_older = if a.state.wants_older() { a.state.older_folder } else { '' }
+	a.state.older_folder = ''
 	a.state.is_syncing = requests.len > 0
 	return requests
 }
@@ -58,6 +61,7 @@ pub fn (mut a App) take_sync_requests() ![]sync_engine.MailRequest {
 // finish_sync enregistre ce qui a été reçu ; `errors` décrit les échecs.
 pub fn (mut a App) finish_sync(snapshots []domain.AccountSnapshot, errors []string) {
 	a.state.is_syncing = false
+	a.state.loading_older = ''
 	mut failures := errors.clone()
 	mut repo := storage.new_folder_repository(&a.db)
 	for snapshot in snapshots {
@@ -78,9 +82,37 @@ pub fn (mut a App) finish_sync(snapshots []domain.AccountSnapshot, errors []stri
 	}
 }
 
+fn (s AppState) wants_older() bool {
+	return s.older_folder != '' && s.older_folder == s.selected_folder_id
+}
+
+// can_load_more indique s'il reste des messages, dans la base ou sur le serveur.
+pub fn (s AppState) can_load_more() bool {
+	folder := s.selected_folder() or { return false }
+	return s.more_local || (folder.has_older && s.receives_mail())
+}
+
+pub fn (s AppState) is_loading_older() bool {
+	return s.wants_older() || (s.loading_older != '' && s.loading_older == s.selected_folder_id)
+}
+
+// load_more allonge la liste, et ne s'adresse au serveur que si la base n'a plus
+// rien à montrer.
+fn (mut a App) load_more() {
+	if !a.state.can_load_more() || a.state.is_loading_older() {
+		return
+	}
+	a.state.list_limit += emails_per_page
+	if !a.state.more_local {
+		a.state.older_folder = a.state.selected_folder_id
+		a.request_sync()
+	}
+}
+
 fn (mut a App) open_folder(id string) {
 	a.state.set_view(.mail)
 	a.state.selected_folder_id = id
+	a.state.list_limit = emails_per_page
 	a.state.selected_email_id = ''
 	if folder := a.state.selected_folder() {
 		if !folder.is_synced {

@@ -40,7 +40,12 @@ pub fn (mut a App) reload_view() ! {
 	a.state.unread = mails.unread_counts()!
 	match a.state.current_view {
 		.mail {
-			a.state.emails = mails.list_emails(a.state.selected_folder_id)!.filter(!a.state.is_moved(it.id))
+			mut emails := mails.list_emails(a.state.selected_folder_id, a.state.list_limit + 1)!
+			a.state.more_local = emails.len > a.state.list_limit
+			if a.state.more_local {
+				emails.trim(a.state.list_limit)
+			}
+			a.state.emails = emails.filter(!a.state.is_moved(it.id))
 			// Le message ouvert a pu disparaître du serveur.
 			a.state.opened_email = none
 			if a.state.selected_email_id != '' {

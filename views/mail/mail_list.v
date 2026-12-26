@@ -89,7 +89,17 @@ pub fn render_mail_list(state app.AppState) string {
 	for email in state.emails {
 		out += render_row(email, email.id == state.selected_email_id)
 	}
-	return out + '<p class="no-match" hidden>Aucun résultat</p></div>'
+	return out + '<p class="no-match" hidden>Aucun résultat</p>' + render_load_more(state) + '</div>'
+}
+
+fn render_load_more(state app.AppState) string {
+	if !state.can_load_more() {
+		return ''
+	}
+	busy := state.is_loading_older()
+	disabled := if busy { ' disabled' } else { '' }
+	label := if busy { 'Chargement…' } else { 'Charger des messages plus anciens' }
+	return '<div class="load-more"><button class="btn" id="btn_load_more" data-event="btn_load_more"${disabled}>${label}</button></div>'
 }
 
 fn render_row(email domain.Email, selected bool) string {

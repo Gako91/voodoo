@@ -3,6 +3,9 @@ module app
 import domain
 import time
 
+// Au-delà, « Charger plus » allonge la liste.
+const emails_per_page = 300
+
 pub enum ViewMode {
 	mail
 	compose
@@ -33,6 +36,10 @@ pub mut:
 	selected_email_id  string
 	emails             []domain.Email // textes réduits à un aperçu
 	opened_email       ?domain.Email
+	list_limit         int = emails_per_page // messages affichés au plus
+	more_local         bool   // la base en contient d'autres
+	older_folder       string // dossier dont on veut des messages plus anciens
+	loading_older      string // dossier dont la lecture est en cours
 	unread             map[string]int
 	draft              domain.Draft
 	send_pending       bool

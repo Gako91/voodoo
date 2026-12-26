@@ -36,7 +36,7 @@ fn test_mail_repo_save_list_and_read_tracking() {
 	}
 	mails.save_email(email)!
 
-	listed := mails.list_emails(folder.id)!
+	listed := mails.list_emails(folder.id, 10)!
 	assert listed.len == 1
 	assert listed[0].body_text.len == preview_length
 	assert listed[0].body_html == ''
@@ -59,4 +59,22 @@ fn test_mail_repo_save_list_and_read_tracking() {
 		uids:   [u32(1)]
 	})!
 	assert mails.unsent_reads()!.len == 0
+}
+
+fn test_old_folders_are_read_again_to_find_older_mail() {
+	mut db := open_database(':memory:')!
+	defer {
+		db.close()
+	}
+	mut folders := new_folder_repository(&db)
+	folders.save_folder(domain.Folder{ id: 'f', account_id: 'acc', name: 'F' })!
+	db.db.exec('UPDATE folders SET is_synced = 1;')!
+	migrate_older_mail(db.db)!
+	assert folders.list_folders()![0].is_synced, 'déjà à jour : rien ne change'
+
+	db.db.exec('ALTER TABLE folders DROP COLUMN has_older;')!
+	migrate_older_mail(db.db)!
+	folder := folders.list_folders()![0]
+	assert !folder.is_synced
+	assert !folder.has_older
 }

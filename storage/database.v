@@ -81,6 +81,7 @@ pub fn open_database(path string) !Database {
 	// Bases antérieures à la réception IMAP.
 	add_column(db, 'folders', 'uid_validity', 'INTEGER NOT NULL DEFAULT 0')!
 	add_column(db, 'folders', 'is_synced', 'INTEGER NOT NULL DEFAULT 0')!
+	migrate_older_mail(db)!
 	add_column(db, 'emails', 'uid', 'INTEGER NOT NULL DEFAULT 0')!
 	add_column(db, 'emails', 'read_here', 'INTEGER NOT NULL DEFAULT 0')!
 	for name in ['to_list', 'cc_list', 'reply_to_list', 'attachments'] {
@@ -140,6 +141,15 @@ pub fn open_database(path string) !Database {
 
 	return Database{
 		db: db
+	}
+}
+
+// migrate_older_mail ajoute has_older aux bases antérieures à « Charger plus ».
+fn migrate_older_mail(db sqlite.DB) ! {
+	if 'has_older' !in db.columns('folders')! {
+		add_column(db, 'folders', 'has_older', 'INTEGER NOT NULL DEFAULT 0')!
+		// Seule une nouvelle lecture dira s'il reste des messages plus anciens.
+		db.exec('UPDATE folders SET is_synced = 0;')!
 	}
 }
 

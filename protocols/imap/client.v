@@ -146,7 +146,8 @@ fn display_name(path string, delimiter string) string {
 
 // fetch_mailbox lit l'état des `limit` derniers messages du dossier et de tous
 // ceux que `known` contient, puis le contenu des messages encore inconnus.
-pub fn (mut c ImapClient) fetch_mailbox(folder domain.Folder, known domain.KnownMailbox, limit int) !domain.MailboxUpdate {
+// `older` demande en plus autant de messages précédant tous ceux-là.
+pub fn (mut c ImapClient) fetch_mailbox(folder domain.Folder, known domain.KnownMailbox, limit int, older int) !domain.MailboxUpdate {
 	box := c.session.examine_mailbox(folder.remote_path)!
 	mut flags := []domain.MessageFlags{}
 	mut first_uid := u32(1)
@@ -165,9 +166,18 @@ pub fn (mut c ImapClient) fetch_mailbox(folder domain.Folder, known domain.Known
 			// d'autres sont peut-être arrivés entre eux et les derniers.
 			oldest := lowest(have.keys())
 			if oldest > 0 && oldest < first_uid {
-				older := netimap.seq_range(oldest, first_uid - 1)
-				flags << read_flags(c.session.uid_fetch(older, '(UID FLAGS)')!)
+				between := netimap.seq_range(oldest, first_uid - 1)
+				flags << read_flags(c.session.uid_fetch(between, '(UID FLAGS)')!)
 				first_uid = oldest
+			}
+			// `flags` couvre tout depuis first_uid : le reste occupe les
+			// premières positions du dossier.
+			rest := int(box.exists) - flags.len
+			if older > 0 && rest > 0 {
+				start := if rest > older { rest - older + 1 } else { 1 }
+				before := netimap.seq_range(u32(start), u32(rest))
+				flags << read_flags(c.session.fetch(before, '(UID FLAGS)')!)
+				first_uid = lowest(flags.map(it.uid))
 			}
 		}
 	}
@@ -179,6 +189,7 @@ pub fn (mut c ImapClient) fetch_mailbox(folder domain.Folder, known domain.Known
 		folder_id:    folder.id
 		uid_validity: box.uid_validity
 		first_uid:    first_uid
+		has_older:    int(box.exists) > flags.len
 		flags:        flags
 		emails:       emails
 	}

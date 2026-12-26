@@ -51,7 +51,7 @@ pub mut:
 	// has_older : le serveur garde des messages plus anciens que la copie locale.
 	has_older bool
 	// Dossiers virtuels, comme ceux de Gmail : l'un contient aussi les messages de
-	// tous les autres, les autres n'en montrent qu'un choix. Non gardé en base.
+	// tous les autres, les autres n'en montrent qu'un choix.
 	holds_all bool
 	is_view   bool
 }

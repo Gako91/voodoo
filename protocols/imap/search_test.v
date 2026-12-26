@@ -54,14 +54,14 @@ fn search_server(mut listener net.TcpListener, refuses_utf8 bool, commands chan 
 	}
 }
 
-fn found(folder domain.Folder, words []string, known domain.KnownMailbox, limit int, refuses_utf8 bool) !(domain.FoundMailbox, []string) {
+fn found(folder domain.Folder, query domain.MailQuery, known domain.KnownMailbox, limit int, refuses_utf8 bool) !(domain.FoundMailbox, []string) {
 	mut listener := net.listen_tcp(.ip, '127.0.0.1:0')!
 	commands := chan string{cap: 50}
 	port := int(listener.addr()!.port()!)
 	spawn search_server(mut listener, refuses_utf8, commands)
 	mut client := new_imap_client(domain.ServerConfig{ host: '127.0.0.1', port: port })
 	client.connect('')!
-	result := client.search_mailbox(folder, words, known, limit, {
+	result := client.search_mailbox(folder, query, known, limit, {
 		'<5@x>': true
 	})!
 	mut seen := []string{}
@@ -82,7 +82,7 @@ fn test_only_unknown_results_are_read() {
 		uids:         [u32(5)]
 		apart:        [u32(1), 2]
 	}
-	result, commands := found(inbox, ['devis'], known, 1, false)!
+	result, commands := found(inbox, domain.MailQuery{ words: ['devis'] }, known, 1, false)!
 	assert result.emails.map(it.uid) == [u32(4)], 'le plus récent des inconnus'
 	assert result.has_more, 'le message 3 reste à lire'
 	assert result.matches == [u32(5), 4, 1]
@@ -91,17 +91,31 @@ fn test_only_unknown_results_are_read() {
 	assert commands.any(it == 'UID FETCH 1:2 (UID FLAGS)'), commands.str()
 	assert !commands.any(it.contains('STORE') || it.starts_with('SELECT'))
 
-	renumbered, _ := found(inbox, ['devis'], domain.KnownMailbox{ ...known, uid_validity: 6 }, 10,
+	renumbered, _ := found(inbox, domain.MailQuery{ words: ['devis'] }, domain.KnownMailbox{ ...known, uid_validity: 6 }, 10,
 		false)!
 	assert renumbered.emails.len == 4
 	assert renumbered.checked == []
 }
 
+fn test_unread_messages_are_listed() {
+	known := domain.KnownMailbox{
+		uid_validity: 7
+		uids:         [u32(5)]
+		apart:        [u32(2)]
+	}
+	result, commands := found(inbox, domain.MailQuery{ is_unread: true }, known, 2, false)!
+	assert 'UID SEARCH UNSEEN' in commands
+	assert result.emails.map(it.uid).sorted() == [u32(3), 4]
+	assert result.has_more, 'le message 1 reste à lire'
+	assert result.checked.sorted() == [u32(2), 5], 'un message déjà reçu a pu être lu ailleurs'
+	assert !commands.any(it.contains('STORE') || it.starts_with('SELECT'))
+}
+
 fn test_accents() {
-	exact, sent := found(inbox, ['été'], domain.KnownMailbox{}, 10, false)!
+	exact, sent := found(inbox, domain.MailQuery{ words: ['été'] }, domain.KnownMailbox{}, 10, false)!
 	assert 'été' in sent
 	assert exact.matches.len == 4
-	refused, retried := found(inbox, ['réunion'], domain.KnownMailbox{}, 10, true)!
+	refused, retried := found(inbox, domain.MailQuery{ words: ['réunion'] }, domain.KnownMailbox{}, 10, true)!
 	assert retried.any(it.starts_with('UID SEARCH OR') && it.contains('"reunion"')), retried.str()
 	assert refused.emails.len == 4
 	assert refused.matches == [], 'une recherche approchée ne prouve rien'
@@ -112,7 +126,7 @@ fn test_copies_are_skipped() {
 		...inbox
 		holds_all: true
 	}
-	result, _ := found(all, ['devis'], domain.KnownMailbox{}, 2, false)!
+	result, _ := found(all, domain.MailQuery{ words: ['devis'] }, domain.KnownMailbox{}, 2, false)!
 	mut uids := result.emails.map(it.uid)
 	uids.sort()
 	assert uids == [u32(3), 4], 'le message 5 est déjà dans un autre dossier'

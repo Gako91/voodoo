@@ -42,10 +42,10 @@ const accents = {
 	`æ`: 'ae'
 }
 
-// search_mailbox cherche des messages qui contiennent tous les mots, puis lit les
+// search_mailbox cherche les messages qui répondent à `query`, puis lit les
 // `limit` plus récents que `known` ne contient pas. `seen` donne les Message-ID
 // déjà connus du compte, pour écarter les copies d'un dossier qui réunit tout.
-pub fn (mut c ImapClient) search_mailbox(folder domain.Folder, words []string, known domain.KnownMailbox, limit int, seen map[string]bool) !domain.FoundMailbox {
+pub fn (mut c ImapClient) search_mailbox(folder domain.Folder, query domain.MailQuery, known domain.KnownMailbox, limit int, seen map[string]bool) !domain.FoundMailbox {
 	box := c.session.examine_mailbox(folder.remote_path)!
 	is_known := box.uid_validity == known.uid_validity
 	mut have := map[u32]bool{}
@@ -57,21 +57,32 @@ pub fn (mut c ImapClient) search_mailbox(folder domain.Folder, words []string, k
 			have[uid] = true
 		}
 	}
+	// La réception ne suit pas les messages mis à part : leur état est relu ici.
+	// Pour les non lus, celui des autres compte aussi : leur dossier n'a pas
+	// forcément été ouvert depuis longtemps.
+	mut checked := []u32{}
+	if is_known {
+		checked << known.apart
+		if query.is_unread {
+			checked << known.uids
+		}
+	}
 	if box.exists == 0 {
 		return domain.FoundMailbox{
 			folder:       folder
 			uid_validity: box.uid_validity
-			checked:      if is_known { known.apart } else { []u32{} }
+			checked:      checked
 		}
 	}
-	mut uids, is_exact := c.search_words(words)!
+	mut uids, is_exact := if query.is_unread {
+		c.session.uid_search('UNSEEN')!.numbers()!, true
+	} else {
+		c.search_words(query.words)!
+	}
 	uids.sort(a > b)
 	mut flags := []domain.MessageFlags{}
-	if is_known {
-		// La réception ne suit pas ces messages : leur état est relu ici.
-		for batch in arrays.chunk(known.apart, uids_per_command) {
-			flags << read_flags(c.session.uid_fetch(netimap.seq_set(batch), '(UID FLAGS)')!)
-		}
+	for batch in arrays.chunk(checked, uids_per_command) {
+		flags << read_flags(c.session.uid_fetch(netimap.seq_set(batch), '(UID FLAGS)')!)
 	}
 	mut missing := uids.filter(it !in have)
 	mut has_more := missing.len > limit
@@ -87,7 +98,7 @@ pub fn (mut c ImapClient) search_mailbox(folder domain.Folder, words []string, k
 	return domain.FoundMailbox{
 		folder:       folder
 		uid_validity: box.uid_validity
-		checked:      if is_known { known.apart } else { []u32{} }
+		checked:      checked
 		flags:        flags
 		emails:       emails
 		// Une recherche approchée ne prouve rien : le texte reçu décidera.

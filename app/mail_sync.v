@@ -17,13 +17,14 @@ pub fn (mut a App) request_sync() {
 }
 
 // wants_sync et wants_mark s'excluent : un état lu sur le serveur avant le
-// marquage, mais enregistré après, ferait redevenir le message non lu.
+// marquage, mais enregistré après, ferait redevenir le message non lu. Il en va
+// de même d'une recherche sur le serveur.
 pub fn (s AppState) wants_sync() bool {
 	return s.sync_pending && !s.is_syncing && !s.is_marking
 }
 
 pub fn (s AppState) wants_mark() bool {
-	return s.mark_pending && !s.is_syncing && !s.is_marking
+	return s.mark_pending && !s.is_syncing && !s.is_marking && !s.is_searching_server
 }
 
 // take_sync_requests remet la synchronisation en attente, une seule à la fois.
@@ -93,7 +94,7 @@ fn (s AppState) wants_older() bool {
 
 // can_load_more indique s'il reste des messages, dans la base ou sur le serveur.
 pub fn (s AppState) can_load_more() bool {
-	if s.is_searching() {
+	if s.is_searching() || s.unread_only {
 		return s.more_local
 	}
 	if s.shows_all_inboxes() {
@@ -104,7 +105,7 @@ pub fn (s AppState) can_load_more() bool {
 }
 
 pub fn (s AppState) is_loading_older() bool {
-	return !s.is_searching() && (s.wants_older() || (s.loading_older != '' && s.loading_older == s.selected_folder_id))
+	return !s.is_searching() && !s.unread_only && (s.wants_older() || (s.loading_older != '' && s.loading_older == s.selected_folder_id))
 }
 
 // load_more allonge la liste, et ne s'adresse au serveur que si la base n'a plus
@@ -124,6 +125,7 @@ fn (mut a App) open_folder(id string) {
 	a.state.set_view(.mail)
 	a.state.selected_folder_id = id
 	a.leave_search()
+	a.leave_unread()
 	a.state.list_limit = emails_per_page
 	a.state.selected_email_id = ''
 	a.remember_all_inboxes() or { a.state.set_error(err.msg()) }
@@ -145,6 +147,11 @@ fn (mut a App) reload_folders() ! {
 		return
 	}
 	if a.state.selected_folder() == none {
+		// Le compte affiché a pu disparaître avec son dossier.
+		if a.state.unread_only {
+			a.leave_unread()
+			a.leave_search()
+		}
 		a.state.selected_folder_id = if a.state.folders.len > 0 {
 			a.state.folders[0].id
 		} else {

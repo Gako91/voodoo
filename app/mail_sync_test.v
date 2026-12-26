@@ -413,7 +413,7 @@ fn test_server_search_leaves_no_gap_in_the_folder() {
 	a.handle('btn_search_server')
 	job := a.take_search()!
 	assert job.requests.len == 1
-	assert job.requests[0].words == ['message']
+	assert job.requests[0].query.words == ['message']
 	assert job.requests[0].known['acc/INBOX'].uids == [u32(50)]
 	assert a.take_search()!.requests.len == 0, 'une seule recherche à la fois'
 

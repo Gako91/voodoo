@@ -31,6 +31,13 @@ fn render_status(state app.AppState) string {
 			} else {
 				' parmi les messages déjà reçus dans Voodoo'
 			}
+	} else if state.unread_only {
+		parts << count_label(state.emails.filter(!it.is_read).len, 'message non lu', 'messages non lus') +
+			if state.server_search == .done && state.server_failure == '' && !state.server_has_more {
+				' dans tout le compte'
+			} else {
+				' parmi les messages déjà reçus dans Voodoo'
+			}
 	} else if state.selected_folder_id != '' {
 		parts << count_label(state.emails.len, 'message', 'messages')
 		unread := if state.shows_all_inboxes() {
@@ -78,6 +85,19 @@ fn render_no_mail(state app.AppState) string {
 			'<div class="next">${button}</div>'
 		}
 	}
+	if state.unread_only {
+		button := render_server_search(state)
+		title, text := if button == '' {
+			'Tout est lu', 'Aucun message non lu dans ce compte.'
+		} else {
+			'Aucun message non lu', 'Rien parmi les messages déjà reçus dans Voodoo.'
+		}
+		return markup.empty_state('unread', title, text) + if button == '' {
+			''
+		} else {
+			'<div class="next">${button}</div>'
+		}
+	}
 	if state.shows_all_inboxes() {
 		return markup.empty_state('inbox', 'Aucun message', 'Les réceptions de vos comptes sont vides, ou pas encore lues.')
 	}
@@ -102,7 +122,8 @@ pub fn render_mail_list(state app.AppState) string {
 		out += markup.search_box('mail_search', state.search, 'Chercher partout') +
 			render_close_search(state)
 	} else if state.folders.len > 0 {
-		out += markup.filter('filter_${markup.esc(state.selected_folder_id)}', 'mail_items', 'Filtrer')
+		list := if state.unread_only { 'unread' } else { markup.esc(state.selected_folder_id) }
+		out += markup.filter('filter_${list}', 'mail_items', 'Filtrer')
 	}
 	if state.receives_mail() {
 		busy := if state.is_syncing || state.sync_pending { ' busy' } else { '' }
@@ -121,7 +142,8 @@ pub fn render_mail_list(state app.AppState) string {
 	out += '<div class="list items" id="mail_items" aria-label="Messages" data-scroll>'
 	if !state.is_searching() {
 		out += '<button class="search-all" id="btn_search_all" data-find hidden>${markup.icon('search')}<span></span><kbd>Entrée</kbd></button>'
-	} else {
+	}
+	if state.is_searching() || state.unread_only {
 		out += render_server_search(state)
 	}
 	for email in state.emails {
@@ -140,6 +162,8 @@ fn render_server_search(state app.AppState) string {
 		'Recherche sur le serveur…'
 	} else if state.server_failure != '' {
 		'Chercher à nouveau sur le serveur'
+	} else if state.server_search == .done && state.shows_unread() {
+		'Le serveur a d’autres non lus : lire la suite'
 	} else if state.server_search == .done {
 		'Le serveur a d’autres résultats : chercher la suite'
 	} else {
@@ -173,20 +197,21 @@ fn short_address(state app.AppState, account domain.Account) string {
 }
 
 // render_place nomme le dossier d'un résultat, et son compte s'il y en a
-// plusieurs ; dans la vue commune, le compte suffit.
+// plusieurs ; dans la vue commune, le compte suffit, et pour les non lus d'un
+// compte, le dossier.
 fn render_place(state app.AppState, email domain.Email) string {
 	if state.shows_all_inboxes() && !state.is_searching() {
 		account := state.account(email.account_id) or { return '' }
 		address := markup.esc(account.email_address)
 		return '<span class="folder account" title="${address}">${markup.esc(short_address(state, account))}</span> '
 	}
-	if !state.is_searching() {
+	if !state.is_searching() && !state.unread_only {
 		return ''
 	}
 	for folder in state.folders {
 		if folder.id == email.folder_id {
 			mut place := folder_label(folder)
-			if state.accounts.len > 1 {
+			if state.accounts.len > 1 && state.is_searching() {
 				if account := state.account(folder.account_id) {
 					place += ' · ${account.email_address}'
 				}

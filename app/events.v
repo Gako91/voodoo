@@ -59,12 +59,16 @@ fn (mut a App) dispatch(event string) ! {
 		'btn_plain_text' { a.state.plain_text = true }
 		'btn_layout' { a.state.plain_text = false }
 		'btn_images' { a.state.remote_images = true }
+		'btn_unread' { a.open_unread() }
 		'btn_load_more' { a.load_more() }
 		'btn_close_event' { a.state.viewed_event = none }
 		'notify_on' { a.set_notifies(true)! }
 		'notify_off' { a.set_notifies(false)! }
 		'mail_changed' { a.request_sync() }
 		'btn_sync', 'auto_sync' {
+			if event == 'btn_sync' {
+				a.refresh_unread()
+			}
 			a.request_sync()
 			a.request_calendar_sync()
 		}
@@ -118,7 +122,12 @@ fn (mut a App) open_email(id string) ! {
 	a.state.remote_images = false
 	a.state.html_failed = ''
 	mut mails := storage.new_mail_repository(&a.db)
-	if mails.mark_read(id)! && a.state.receives_mail() {
-		a.state.mark_pending = true
+	if mails.mark_read(id)! {
+		if a.state.unread_only {
+			a.state.kept_unread << id
+		}
+		if a.state.receives_mail() {
+			a.state.mark_pending = true
+		}
 	}
 }

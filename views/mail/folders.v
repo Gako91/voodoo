@@ -97,12 +97,12 @@ fn render_folder_tabs(state app.AppState) string {
 	for folder in folders.filter(it.folder_type != .custom) {
 		out += render_folder_tab(state, folder)
 	}
-	out += '</div>'
+	out += render_unread_tab(state) + '</div>'
 	others := folders.filter(it.folder_type == .custom)
 	if others.len == 0 {
 		return out
 	}
-	is_other := selected.folder_type == .custom && !state.is_searching()
+	is_other := selected.folder_type == .custom && is_shown(state, selected)
 	// Le nom d'un dossier personnel est le seul moyen de le reconnaître.
 	label, current := if is_other {
 		'<span>${markup.esc(folder_label(selected))}</span>', ' aria-current="true"'
@@ -122,7 +122,13 @@ fn render_tip(text string) string {
 }
 
 fn is_shown(state app.AppState, folder domain.Folder) bool {
-	return folder.id == state.selected_folder_id && !state.is_searching()
+	return folder.id == state.selected_folder_id && !state.is_searching() && !state.unread_only
+}
+
+// render_unread_tab mène aux messages non lus de tous les dossiers du compte.
+fn render_unread_tab(state app.AppState) string {
+	current := if state.shows_unread() { ' aria-current="true"' } else { '' }
+	return '<button class="tab" id="tab_unread" data-event="btn_unread" aria-label="Tous les non lus"${current}>${markup.icon('unread')}${render_tip('Tous les non lus')}</button>'
 }
 
 // render_folder_tab montre un dossier usuel par son icône.

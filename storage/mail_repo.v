@@ -58,6 +58,21 @@ pub fn (mut r MailRepository) list_inboxes(limit int) ![]domain.Email {
 	return rows.map(email_from_row(it))
 }
 
+// list_unread réunit les messages non lus d'un compte, et ceux de `kept`, lus
+// depuis l'ouverture de la liste. Chez Gmail, un message figure dans plusieurs
+// dossiers : il n'est montré qu'une fois, et pas s'il a été lu dans l'un d'eux.
+pub fn (mut r MailRepository) list_unread(account_id string, kept []string, limit int) ![]domain.Email {
+	listed := "%.folder_type NOT IN ('trash', 'spam', 'drafts') AND %.is_view = 0"
+	rank := "(%.holds_all, %.folder_type != 'inbox', %.id)"
+	better := 'copy.is_read > emails.is_read OR (copy.is_read = emails.is_read AND ${rank.replace('%', 'other')} < ${rank.replace('%', 'own')})'
+	copies := 'SELECT 1 FROM emails copy JOIN folders other ON other.id = copy.folder_id JOIN folders own ON own.id = emails.folder_id WHERE copy.account_id = emails.account_id AND copy.message_id = emails.message_id AND copy.folder_id != emails.folder_id AND ${listed.replace('%', 'other')} AND (${better})'
+	rows := r.db.db.exec_param_many("SELECT ${email_list_columns}, substr(body_text, 1, ${preview_length}) FROM emails WHERE folder_id IN (SELECT id FROM folders WHERE account_id = ? AND ${listed.replace('%', 'folders')}) AND (id IN (SELECT value FROM json_each(?)) OR (is_read = 0 AND (message_id = '' OR NOT EXISTS (SELECT 1 FROM folders WHERE account_id = emails.account_id AND holds_all = 1) OR NOT EXISTS (${copies})))) ORDER BY date DESC, uid DESC LIMIT ${limit};", [
+		account_id,
+		json2.encode(kept),
+	])!
+	return rows.map(email_from_row(it))
+}
+
 fn email_from_row(row sqlite.Row) domain.Email {
 	v := row.vals
 	return domain.Email{

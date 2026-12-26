@@ -11,12 +11,25 @@ pub fn search_words(text string) []string {
 	return words
 }
 
+// MailQuery décrit ce qu'on cherche : des mots, ou les messages non lus.
+pub struct MailQuery {
+pub:
+	words     []string
+	is_unread bool
+}
+
+// searches dit si ce dossier est à parcourir : les non lus de la corbeille, des
+// indésirables et des brouillons n'attendent personne.
+pub fn (q MailQuery) searches(folder Folder) bool {
+	return !folder.is_view && (!q.is_unread || folder.folder_type !in [.trash, .spam, .drafts])
+}
+
 // FoundMailbox est ce qu'une recherche sur le serveur apprend sur un dossier.
 pub struct FoundMailbox {
 pub:
 	folder       Folder
 	uid_validity u32
-	checked      []u32 // messages déjà trouvés ainsi, dont l'état a été relu
+	checked      []u32 // messages déjà connus, dont l'état a été relu
 	flags        []MessageFlags
 	emails       []Email // trouvés, encore inconnus
 	matches      []u32   // tous ceux que le serveur a trouvés, présents dans Voodoo

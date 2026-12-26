@@ -47,6 +47,8 @@ pub fn (mut a App) reload_view() ! {
 		.mail {
 			mut emails := if a.state.is_searching() {
 				mails.search_emails(a.state.search, a.state.found_ids, a.state.list_limit + 1)!
+			} else if account := a.state.unread_account() {
+				mails.list_unread(account.id, a.state.kept_unread, a.state.list_limit + 1)!
 			} else if a.state.shows_all_inboxes() {
 				mails.list_inboxes(a.state.list_limit + 1)!
 			} else {

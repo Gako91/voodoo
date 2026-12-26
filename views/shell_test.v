@@ -307,3 +307,23 @@ fn test_common_inbox_names_the_account_of_each_message() {
 	assert out.contains('Réceptions de tous les comptes')
 	assert out.contains('id="account_all" data-event="folder_*" aria-current="true"')
 }
+
+fn test_unread_list_names_folders_and_follows_the_server() {
+	mut state := hostile_state()
+	state.emails[0].folder_id = hostile
+	state.unread_only = true
+	state.server_search = .wanted
+	mut out := render_shell(state)
+	assert !out.contains('<img')
+	assert out.contains('<span class="folder">')
+	assert out.contains('id="tab_unread" data-event="btn_unread" aria-label="Tous les non lus" aria-current="true"')
+	assert out.count('aria-current="true"') == 2, 'la liste et le message ouvert, pas le dossier'
+	assert out.contains(' data-remote') && out.contains('Recherche sur le serveur…')
+	assert !out.contains('Tout est lu')
+	state.emails = []
+	assert !render_shell(state).contains('Tout est lu'), 'le serveur n’a pas encore répondu'
+	state.server_search = .done
+	assert render_shell(state).contains('Tout est lu')
+	state.server_has_more = true
+	assert render_shell(state).contains('lire la suite')
+}

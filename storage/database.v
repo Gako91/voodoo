@@ -95,6 +95,8 @@ pub fn open_database(path string) !Database {
 	add_column(db, 'folders', 'uid_validity', 'INTEGER NOT NULL DEFAULT 0')!
 	add_column(db, 'folders', 'is_synced', 'INTEGER NOT NULL DEFAULT 0')!
 	migrate_older_mail(db)!
+	add_column(db, 'folders', 'holds_all', 'INTEGER NOT NULL DEFAULT 0')!
+	add_column(db, 'folders', 'is_view', 'INTEGER NOT NULL DEFAULT 0')!
 	add_column(db, 'emails', 'uid', 'INTEGER NOT NULL DEFAULT 0')!
 	add_column(db, 'emails', 'read_here', 'INTEGER NOT NULL DEFAULT 0')!
 	add_column(db, 'emails', 'html_known', 'INTEGER NOT NULL DEFAULT 0')!
@@ -104,6 +106,7 @@ pub fn open_database(path string) !Database {
 	}
 	db.exec('CREATE INDEX IF NOT EXISTS emails_by_folder ON emails (folder_id, date);')!
 	db.exec('CREATE INDEX IF NOT EXISTS emails_by_uid ON emails (folder_id, uid);')!
+	db.exec('CREATE INDEX IF NOT EXISTS emails_by_message ON emails (account_id, message_id);')!
 	create_mail_search(db)!
 
 	db.exec('CREATE TABLE IF NOT EXISTS contact_emails (

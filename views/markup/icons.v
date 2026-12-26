@@ -3,6 +3,7 @@ module markup
 // Tracés 24×24, au trait : ils suivent la couleur et la taille du texte.
 const icon_paths = {
 	'mail':     '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 8 9 6 9-6"/>'
+	'unread':   '<path d="M13 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6M3 8l9 6 4-2.500"/><circle cx="19" cy="6" r="3" fill="currentColor"/>'
 	'calendar': '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'
 	'contacts': '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>'
 	'settings': '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/>'

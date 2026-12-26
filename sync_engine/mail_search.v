@@ -11,18 +11,18 @@ const max_found = 200
 pub struct SearchRequest {
 pub:
 	account     domain.Account
-	words       []string
+	query       domain.MailQuery
 	known       map[string]domain.KnownMailbox
 	message_ids map[string]bool // messages que le compte a déjà
 }
 
-// search_mail cherche dans tous les dossiers, sans toucher à la base. `stopped`
+// search_mail cherche dans les dossiers du compte, sans toucher à la base. `stopped`
 // est consulté entre deux dossiers ; ce qui est déjà trouvé est alors renvoyé.
 pub fn search_mail(request SearchRequest, mut client imap.ImapClient, stopped fn () bool) !domain.FoundMail {
-	mut folders := client.fetch_folders(request.account.id)!
+	mut folders := client.fetch_folders(request.account.id)!.filter(request.query.searches(it))
 	// Un dossier qui réunit tout vient en dernier : ses copies sont alors connues.
 	mut last := folders.filter(it.holds_all)
-	folders = folders.filter(!it.holds_all && !it.is_view)
+	folders = folders.filter(!it.holds_all)
 	folders << last
 	mut seen := request.message_ids.clone()
 	mut mailboxes := []domain.FoundMailbox{}
@@ -34,7 +34,7 @@ pub fn search_mail(request SearchRequest, mut client imap.ImapClient, stopped fn
 			break
 		}
 		limit := int_min(left, max_found_per_folder)
-		found := client.search_mailbox(folder, request.words, request.known[folder.id], limit,
+		found := client.search_mailbox(folder, request.query, request.known[folder.id], limit,
 			seen) or {
 			if !client.is_connected() {
 				return err

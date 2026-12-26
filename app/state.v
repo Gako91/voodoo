@@ -35,6 +35,8 @@ pub mut:
 	// Courrier
 	folders             []domain.Folder
 	selected_folder_id  string
+	unread_only         bool     // les non lus de tout le compte, au lieu du dossier
+	kept_unread         []string // lus depuis, mais encore dans la liste
 	selected_email_id   string
 	emails              []domain.Email // textes réduits à un aperçu
 	opened_email        ?domain.Email

@@ -16,7 +16,7 @@ pub fn new_folder_repository(db &Database) FolderRepository {
 
 pub fn (mut r FolderRepository) list_folders() ![]domain.Folder {
 	mut folders := []domain.Folder{}
-	for row in r.db.db.exec('SELECT id, account_id, name, folder_type, remote_path, uid_validity, is_synced, has_older FROM folders;')! {
+	for row in r.db.db.exec('SELECT id, account_id, name, folder_type, remote_path, uid_validity, is_synced, has_older, holds_all, is_view FROM folders;')! {
 		v := row.vals
 		folders << domain.Folder{
 			id:           v[0]
@@ -27,6 +27,8 @@ pub fn (mut r FolderRepository) list_folders() ![]domain.Folder {
 			uid_validity: v[5].u32()
 			is_synced:    v[6] == '1'
 			has_older:    v[7] == '1'
+			holds_all:    v[8] == '1'
+			is_view:      v[9] == '1'
 		}
 	}
 	// Dossiers usuels d'abord, puis les autres par ordre alphabétique.
@@ -41,12 +43,14 @@ pub fn (mut r FolderRepository) list_folders() ![]domain.Folder {
 
 pub fn (mut r FolderRepository) save_folder(f domain.Folder) ! {
 	// L'état de synchronisation d'un dossier déjà connu est conservé.
-	r.db.db.exec_param_many('INSERT INTO folders (id, account_id, name, folder_type, remote_path) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, folder_type = excluded.folder_type;', [
+	r.db.db.exec_param_many('INSERT INTO folders (id, account_id, name, folder_type, remote_path, holds_all, is_view) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, folder_type = excluded.folder_type, holds_all = excluded.holds_all, is_view = excluded.is_view;', [
 		f.id,
 		f.account_id,
 		f.name,
 		f.folder_type.str(),
 		f.remote_path,
+		flag(f.holds_all),
+		flag(f.is_view),
 	])!
 }
 
@@ -162,7 +166,7 @@ fn (mut r FolderRepository) apply_found_mailbox(found domain.FoundMailbox) ! {
 	present := r.save_flags(folder_id, found.flags)!
 	known := r.known(folder_id)!
 	for uid in found.checked {
-		if uid !in present && uid in known.apart {
+		if uid !in present {
 			r.delete_message(folder_id, uid)!
 		}
 	}

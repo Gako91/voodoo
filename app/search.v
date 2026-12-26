@@ -21,13 +21,14 @@ pub fn (s AppState) is_searching() bool {
 	return s.search != ''
 }
 
-// find_mail cherche dans tous les dossiers déjà reçus ; un texte vide revient au dossier.
+// find_mail cherche dans tous les dossiers déjà reçus ; un texte vide revient à la liste.
 fn (mut a App) find_mail(text string) {
 	a.state.set_view(.mail)
 	a.leave_search()
 	a.state.search = text.trim_space()
 	a.state.list_limit = emails_per_page
 	a.state.selected_email_id = ''
+	a.refresh_unread()
 }
 
 fn (mut a App) leave_search() {
@@ -41,7 +42,8 @@ fn (mut a App) leave_search() {
 
 // can_search_server indique s'il reste quelque chose à demander au serveur.
 pub fn (s AppState) can_search_server() bool {
-	return s.is_searching() && s.receives_mail() && domain.search_words(s.search).len > 0
+	has_query := s.shows_unread() || domain.search_words(s.search).len > 0
+	return has_query && s.receives_mail()
 		&& (s.server_search == .idle || (s.server_search == .done && (s.server_has_more || s.server_failure != '')))
 }
 
@@ -52,8 +54,9 @@ fn (mut a App) search_server() {
 	}
 }
 
+// wants_server_search attend, comme wants_sync, la fin d'un marquage.
 pub fn (s AppState) wants_server_search() bool {
-	return s.server_search == .wanted && !s.is_searching_server
+	return s.server_search == .wanted && !s.is_searching_server && !s.is_marking
 }
 
 // expects_search dit si cette recherche est toujours affichée.
@@ -68,7 +71,16 @@ pub fn (mut a App) take_search() !SearchJob {
 	mut folders := storage.new_folder_repository(&a.db)
 	mut mails := storage.new_mail_repository(&a.db)
 	mut requests := []sync_engine.SearchRequest{}
-	for account in a.state.accounts {
+	query := domain.MailQuery{
+		words:     domain.search_words(a.state.search)
+		is_unread: a.state.shows_unread()
+	}
+	mut accounts := a.state.accounts.clone()
+	if query.is_unread {
+		shown := a.state.unread_account() or { domain.Account{} }
+		accounts = accounts.filter(it.id == shown.id)
+	}
+	for account in accounts {
 		if account.incoming.host == '' {
 			continue
 		}
@@ -80,7 +92,7 @@ pub fn (mut a App) take_search() !SearchJob {
 		}
 		requests << sync_engine.SearchRequest{
 			account:     account
-			words:       domain.search_words(a.state.search)
+			query:       query
 			known:       known
 			message_ids: mails.message_ids(account.id)!
 		}

@@ -13,7 +13,7 @@ fn test_attach_check_and_detach() {
 	big := os.join_path(dir, 'gros.bin')
 	os.write_file(small, 'abc')!
 	os.write_file(big, '')!
-	os.truncate(big, u64(max_attachments_bytes))!
+	os.truncate(big, u64(domain.max_attachments_bytes))!
 
 	mut a := new_application(':memory:')!
 	form := domain.AccountForm{

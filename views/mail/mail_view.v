@@ -11,6 +11,10 @@ pub fn render_mail_view(state app.AppState) string {
 	mut out := '<div class="splitter" id="splitter" role="separator" aria-orientation="horizontal" aria-label="Hauteur de la lecture" tabindex="0"></div>'
 	out += '<article class="reader" aria-label="Message"><header><h1>${markup.esc(subject(email))}</h1>'
 	out += '<button class="btn primary" data-event="btn_reply" title="Répondre (R)">${markup.icon('reply')}<span>Répondre</span></button>'
+	if state.can_reply_all(email) {
+		out += '<button class="btn quiet square" data-event="btn_reply_all" aria-label="Répondre à tous" title="Répondre à tous (A)">${markup.icon('reply-all')}</button>'
+	}
+	out += '<button class="btn quiet square" data-event="btn_forward" aria-label="Transférer" title="Transférer (F)">${markup.icon('forward')}</button>'
 	if state.can_move(email) {
 		out += render_move_menu(state, email) + render_delete(state, email)
 	}

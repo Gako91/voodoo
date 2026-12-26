@@ -31,8 +31,14 @@ pub mut:
 	content_type string
 	size_bytes   i64
 	local_path   string
+	from_email   string // message transféré qui contient ce fichier
 	content_id   string
 	is_inline    bool
+}
+
+// is_remote : le fichier d'un message transféré n'est lu qu'à l'envoi.
+pub fn (a Attachment) is_remote() bool {
+	return a.local_path == '' && a.from_email != ''
 }
 
 pub struct Folder {

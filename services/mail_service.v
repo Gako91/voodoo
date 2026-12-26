@@ -1,6 +1,7 @@
 module services
 
 import domain
+import os
 import protocols.imap
 import protocols.smtp
 import rand
@@ -36,9 +37,23 @@ fn open_mailbox(account domain.Account, timeout time.Duration, mut access Access
 }
 
 // send_draft envoie le brouillon avec les identifiants gardés au trousseau.
-pub fn send_draft(account domain.Account, draft domain.Draft, mut access Access) !SentMail {
+// `files` sont ses fichiers joints encore sur le serveur.
+pub fn send_draft(account domain.Account, draft domain.Draft, files []domain.AttachmentRequest, mut access Access) !SentMail {
+	mut dir := ''
+	defer(fn) {
+		if dir != '' {
+			os.rmdir_all(dir) or {}
+		}
+	}
+	mut complete := draft
+	if files.len > 0 {
+		// Lisible par l'utilisateur seul, et effacé dès le message composé.
+		dir = os.join_path(os.temp_dir(), 'voodoo-${rand.uuid_v4()}')
+		os.mkdir(dir, mode: 0o700)!
+		complete.attachments = fetch_files(draft.attachments, files, mut access, dir)!
+	}
 	email := domain.Email{
-		...draft.to_email(account)!
+		...complete.to_email(account)!
 		date:       time.now()
 		message_id: '<${rand.uuid_v4()}@${account.email_address.all_after_last('@')}>'
 	}
@@ -53,6 +68,65 @@ pub fn send_draft(account domain.Account, draft domain.Draft, mut access Access)
 	return SentMail{
 		email:   email
 		message: message
+	}
+}
+
+// fetch_files lit dans `dir` les fichiers d'un message transféré. Ils viennent
+// tous du même message : une seule session suffit.
+fn fetch_files(attachments []domain.Attachment, files []domain.AttachmentRequest, mut access Access, dir string) ![]domain.Attachment {
+	mut client := open_mailbox(files[0].account, imap.network_timeout, mut access)!
+	defer {
+		client.disconnect()
+	}
+	mut left := domain.max_attachments_bytes
+	for attachment in attachments {
+		if !attachment.is_remote() {
+			left -= i64(os.file_size(attachment.local_path))
+		}
+	}
+	mut ready := []domain.Attachment{cap: attachments.len}
+	for attachment in attachments {
+		if !attachment.is_remote() {
+			ready << attachment
+			continue
+		}
+		wanted := files.filter(it.email_id == attachment.from_email
+			&& it.attachment.id == attachment.id)
+		if wanted.len == 0 {
+			return error('fichier introuvable : ${attachment.filename}')
+		}
+		file := save_attachment(wanted[0], mut client, dir, left) or {
+			return error('« ${attachment.filename} » non lu sur le serveur, rien n’a été envoyé : ${describe(err)}')
+		}
+		left -= file.size_bytes
+		ready << file
+	}
+	return ready
+}
+
+fn save_attachment(request domain.AttachmentRequest, mut client imap.ImapClient, dir string, limit i64) !domain.Attachment {
+	mut download := storage.new_download(dir)!
+	mut size := [i64(0)]
+	name := client.fetch_attachment(request.folder, request.uid, request.attachment, fn [mut download, mut size, limit] (data []u8) ! {
+		size[0] += data.len
+		if size[0] > limit {
+			return error('les pièces jointes dépassent 25 Mo au total')
+		}
+		download.write(data)!
+	}) or {
+		download.discard()
+		return err
+	}
+	path := download.commit(name) or {
+		download.discard()
+		return err
+	}
+	return domain.Attachment{
+		...request.attachment
+		// Deux fichiers de même nom sont distingués sur le disque seulement.
+		filename:   storage.safe_filename(name)
+		local_path: path
+		size_bytes: i64(os.file_size(path))
 	}
 }
 

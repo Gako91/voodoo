@@ -2,6 +2,9 @@ module domain
 
 import net.mail
 
+// Au-delà, la plupart des serveurs refusent le message.
+pub const max_attachments_bytes = i64(25 * 1024 * 1024)
+
 // Draft est un message en cours de rédaction, tel que saisi.
 pub struct Draft {
 pub mut:
@@ -11,7 +14,7 @@ pub mut:
 	bcc        string
 	subject    string
 	body       string
-	// Fichiers lus à l'envoi, à l'emplacement `local_path`.
+	// Fichiers lus à l'envoi, à l'emplacement `local_path` ou dans le message transféré.
 	attachments []Attachment
 	// Réponse : identifiants du message d'origine et de ceux qui le précèdent.
 	in_reply_to string

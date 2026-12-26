@@ -411,6 +411,8 @@ document.addEventListener('keydown', (e) => {
   if (views[key]) send(views[key]);
   else if (key === 'n') { e.preventDefault(); send('btn_compose'); }
   else if (key === 'r') { e.preventDefault(); trigger(root.querySelector('[data-event=btn_reply]')); }
+  else if (key === 'a') { e.preventDefault(); trigger(root.querySelector('[data-event=btn_reply_all]')); }
+  else if (key === 'f') { e.preventDefault(); trigger(root.querySelector('[data-event=btn_forward]')); }
   else if (key === 'delete') { e.preventDefault(); trigger(root.querySelector('[data-event=btn_delete_mail]')); }
   else if (key === '/') { e.preventDefault(); root.querySelector('[data-filter], [data-search]')?.focus(); }
 });

@@ -7,6 +7,7 @@ pub struct SendJob {
 pub:
 	account domain.Account
 	draft   domain.Draft
+	files   []domain.AttachmentRequest // à lire d'abord dans le message transféré
 }
 
 // apply_fields mémorise les champs saisis dans la page.
@@ -140,30 +141,6 @@ fn (mut a App) start_draft(draft domain.Draft) {
 	a.open_compose()
 }
 
-fn (mut a App) reply() {
-	email := a.state.opened_email or { return }
-	subject := if email.subject.to_lower().starts_with('re:') {
-		email.subject
-	} else {
-		'Re: ${email.subject}'
-	}
-	quoted := email.body_text.split_into_lines().map('> ' + it).join('\n')
-	in_reply_to, references := email.thread()
-	author := if email.from.name == '' { email.from.address } else { email.from.name }
-	a.start_draft(domain.Draft{
-		account_id:  email.account_id
-		in_reply_to: in_reply_to
-		references:  references
-		to:          if email.reply_to.len > 0 {
-			email.reply_to.map(it.address).join(', ')
-		} else {
-			email.from.address
-		}
-		subject:     subject
-		body:        '\n\n${author} a écrit :\n${quoted}'
-	})
-}
-
 pub fn (mut a App) discard_draft() {
 	if a.state.is_busy {
 		return
@@ -195,6 +172,7 @@ pub fn (mut a App) queue_send() ! {
 	}
 	account := a.draft_account()!
 	a.state.draft.to_email(account)!
+	a.forwarded_files()!
 	a.state.draft.attachments = check_attachments(a.state.draft.attachments)!
 	a.state.is_busy = true
 	a.state.send_pending = true
@@ -210,9 +188,14 @@ pub fn (mut a App) take_send_job() ?SendJob {
 		a.finish_send(err.msg())
 		return none
 	}
+	files := a.forwarded_files() or {
+		a.finish_send(err.msg())
+		return none
+	}
 	return SendJob{
 		account: account
 		draft:   a.state.draft
+		files:   files
 	}
 }
 

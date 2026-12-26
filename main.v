@@ -280,7 +280,7 @@ fn (mut ui VoodooUI) send_pending_mail() {
 	ui.mu.unlock()
 
 	mut failure := ''
-	sent := services.send_draft(job.account, job.draft, mut ui.access) or {
+	sent := services.send_draft(job.account, job.draft, job.files, mut ui.access) or {
 		failure = reason(err)
 		services.SentMail{}
 	}

@@ -52,6 +52,8 @@ fn (mut a App) dispatch(event string) ! {
 		}
 		'btn_write_contact' { a.write_to_contact() }
 		'btn_reply' { a.reply() }
+		'btn_reply_all' { a.reply_all() }
+		'btn_forward' { a.forward() }
 		'btn_delete_mail' { a.delete_opened()! }
 		'btn_close_mail' { a.state.selected_email_id = '' }
 		'btn_close_search' { a.find_mail('') }

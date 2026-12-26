@@ -3,9 +3,6 @@ module app
 import domain
 import os
 
-// Au-delà, la plupart des serveurs refusent le message.
-pub const max_attachments_bytes = i64(25 * 1024 * 1024)
-
 // attach_files joint des fichiers au brouillon ; tout est refusé si l'un d'eux
 // ne convient pas, pour ne pas laisser croire qu'il est parti.
 pub fn (mut a App) attach_files(paths []string) ! {
@@ -38,6 +35,12 @@ fn check_attachments(list []domain.Attachment) ![]domain.Attachment {
 	mut checked := []domain.Attachment{cap: list.len}
 	mut total := i64(0)
 	for attachment in list {
+		if attachment.is_remote() {
+			// Taille annoncée ; la vraie est vérifiée à l'envoi.
+			total += attachment.size_bytes
+			checked << attachment
+			continue
+		}
 		path := attachment.local_path
 		if !os.is_file(path) || !os.is_readable(path) {
 			return error('Fichier introuvable ou illisible : ${attachment.filename}')
@@ -49,7 +52,7 @@ fn check_attachments(list []domain.Attachment) ![]domain.Attachment {
 			size_bytes: size
 		}
 	}
-	if total > max_attachments_bytes {
+	if total > domain.max_attachments_bytes {
 		return error('Les pièces jointes dépassent 25 Mo au total')
 	}
 	return checked

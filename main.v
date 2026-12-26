@@ -108,8 +108,10 @@ fn (mut ui VoodooUI) save_account(password string) {
 		return
 	}
 	key := security.account_key(account.id)
-	// En modification, un champ vide garde le mot de passe actuel.
-	if password != '' {
+	// Nouveau compte : le mot de passe est rangé avant l'écriture en base.
+	// Compte existant : la base est d'abord mise à jour pour ne pas écraser
+	// l'ancien mot de passe si l'enregistrement échoue.
+	if is_new && password != '' {
 		ui.credentials.set(key, password) or {
 			ui.set_error('Trousseau indisponible : ${err}')
 			return
@@ -124,6 +126,13 @@ fn (mut ui VoodooUI) save_account(password string) {
 			ui.credentials.delete(key) or {}
 		}
 		ui.set_error('Compte non enregistré : ${failure}')
+		return
+	}
+	// En modification, un champ vide garde le mot de passe actuel.
+	if !is_new && password != '' {
+		ui.credentials.set(key, password) or {
+			ui.set_error('Compte enregistré, mais mot de passe inchangé au trousseau : ${err}')
+		}
 	}
 }
 

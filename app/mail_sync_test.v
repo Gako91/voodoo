@@ -137,6 +137,21 @@ fn test_account_changes_drop_local_mail() {
 	assert a.state.folders.len == 0, 'un compte supprimé ne revient pas'
 }
 
+fn test_sync_error_cleared_only_when_no_receiving_account_remains() {
+	mut a := new_test_app()!
+	form := domain.AccountForm{
+		email:     'autre@example.com'
+		host:      'smtp.example.com'
+		imap_host: 'imap.example.com'
+	}
+	a.save_account(form.apply(domain.Account{ id: 'acc2' })!)!
+	a.state.sync_error = 'panne'
+	a.remove_account('acc')!
+	assert a.state.sync_error == 'panne', 'un autre compte IMAP existe encore'
+	a.remove_account('acc2')!
+	assert a.state.sync_error == ''
+}
+
 fn test_attachment_downloads_are_queued() {
 	mut a := new_test_app()!
 	sync(mut a, snapshot(1, 1, [domain.MessageFlags{ uid: 1 }], [mail(1, false)]))!

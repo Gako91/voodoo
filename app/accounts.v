@@ -52,7 +52,9 @@ pub fn (mut a App) remove_account(id string) ! {
 	if a.state.draft.account_id == id {
 		a.state.draft.account_id = ''
 	}
-	a.state.sync_error = ''
+	if !a.state.receives_mail() {
+		a.state.sync_error = ''
+	}
 	a.state.set_success('Compte supprimé')
 }
 

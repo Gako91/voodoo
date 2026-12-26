@@ -72,7 +72,7 @@ function display(html, isLatest, quiet) {
   if (!isLatest) return; // une réponse plus récente a priorité
 
   // Pendant une saisie, seule la barre latérale est mise à jour.
-  if (quiet && document.activeElement.closest('main [name]')) {
+  if (quiet && document.activeElement?.closest('main [name]')) {
     root.querySelector('.rail').replaceWith(next.querySelector('.rail'));
     return;
   }
@@ -181,7 +181,7 @@ function trigger(el) {
   confirmBox.showModal();
 }
 
-root.addEventListener('click', (e) => trigger(e.target.closest('[data-event]')));
+root.addEventListener('click', (e) => trigger(e.target instanceof Element ? e.target.closest('[data-event]') : null));
 document.addEventListener('pointerdown', (e) => {
   const menu = byId('folder_menu');
   if (menu && menu.open && !menu.contains(e.target)) menu.open = false;
@@ -249,7 +249,7 @@ function moveInList(step) {
 
 document.addEventListener('keydown', (e) => {
   if (confirmBox.open || e.isComposing) return;
-  const typing = e.target.closest('input:not([type=checkbox]), textarea, select');
+  const typing = e.target instanceof Element ? e.target.closest('input:not([type=checkbox]), textarea, select') : null;
   if (e.key === 'Escape' && byId('folder_menu')?.open) {
     byId('folder_menu').open = false;
     return;

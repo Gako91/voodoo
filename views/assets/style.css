@@ -283,6 +283,15 @@ legend { padding: 0 5px; font-weight: 700; }
 @keyframes turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { #toast, .busy .icon { animation: none; } }
 
+/* Visite guidée */
+.tour { position: fixed; inset: 0; z-index: 20; overflow: hidden; }
+.tour.dim { background: rgb(11 13 16 / .6); }
+.spot { position: absolute; border-radius: 6px; box-shadow: 0 0 0 2px var(--accent), 0 0 0 200vmax rgb(11 13 16 / .6); }
+.bubble { position: absolute; width: 430px; padding: 16px; border-radius: 8px; background: var(--raised); box-shadow: var(--shadow); }
+.bubble h2 { font-size: 15px; }
+.bubble p { margin: 6px 0 14px; line-height: 1.5; }
+.bubble footer { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+
 /* Petites fenêtres */
 @media (max-width: 1120px) {
   .mail-item { grid-template-columns: 14px 150px minmax(0, 1fr) 14px 74px; }

@@ -70,7 +70,7 @@ fn render_status(state app.AppState) string {
 fn render_no_mail(state app.AppState) string {
 	if state.accounts.len == 0 {
 		return markup.empty_state('mail', 'Bienvenue', 'Ajoutez un compte pour recevoir et envoyer du courrier.') +
-			'<div class="next"><button class="btn primary" data-event="open_account_form">Ajouter un compte</button></div>'
+			'<div class="next"><button class="btn primary" data-event="open_account_form">Ajouter un compte</button> <button class="btn" data-event="btn_tour">Visite guidée</button></div>'
 	}
 	if state.is_searching() {
 		place := if state.server_search == .done && state.server_failure == '' {

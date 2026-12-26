@@ -37,7 +37,9 @@ pub fn render_shell(state app.AppState) string {
 	layout := if state.wants_html() { ' data-layout' } else { '' }
 	sign_in := if state.wants_sign_in() { ' data-signin' } else { '' }
 	search := if state.wants_server_search() { ' data-remote' } else { '' }
-	mut out := '<div class="shell" data-theme="${state.theme}"${sync}${calendars}${online}${mark}${move}${download}${layout}${sign_in}${search}><nav class="rail" aria-label="Navigation">'
+	// Pendant la visite, seuls ses boutons répondent.
+	frozen := if state.tour_step >= 0 { ' inert' } else { '' }
+	mut out := '<div class="shell"${frozen} data-theme="${state.theme}"${sync}${calendars}${online}${mark}${move}${download}${layout}${sign_in}${search}><nav class="rail" aria-label="Navigation">'
 	pending := if state.is_busy || !state.draft.is_empty() { ' pending' } else { '' }
 	out += '<button class="nav write${pending}" id="btn_compose" data-event="btn_compose" title="${compose} (N)">${markup.icon('edit')}<span class="sr">${compose}</span></button>'
 	out += nav_button('mail', 'Courrier', 1, view in [.mail, .compose], mail.inbox_unread(state))
@@ -55,7 +57,7 @@ pub fn render_shell(state app.AppState) string {
 		.settings { settings.render_settings(state) }
 	}
 
-	out += '</main></div>'
+	out += '</main></div>' + render_tour(state)
 	if state.status_message != '' {
 		out += '<div id="notice" data-kind="${state.status_kind}" hidden>${markup.esc(state.status_message)}</div>'
 	}

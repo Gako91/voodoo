@@ -8,6 +8,8 @@ const shortcuts = [
 	['/', 'Filtrer la liste, puis Entrée pour chercher partout'],
 	['↑ ↓', 'Parcourir la liste'],
 	['R', 'Répondre'],
+	['A', 'Répondre à tous'],
+	['F', 'Transférer'],
 	['Suppr', 'Supprimer le message'],
 	['F5', 'Actualiser le courrier'],
 	['Ctrl Entrée', 'Envoyer ou enregistrer'],
@@ -34,5 +36,6 @@ pub fn render_preferences(state app.AppState) string {
 	for shortcut in shortcuts {
 		out += '<div><dt><kbd>${shortcut[0]}</kbd></dt><dd>${shortcut[1]}</dd></div>'
 	}
-	return out + '</dl></section>'
+	return out +
+		'</dl></section><section><header><h2>Visite guidée</h2><button class="btn" id="btn_tour" data-event="btn_tour">Lancer</button></header><p class="muted">Les principales fonctions, montrées sur des messages fictifs.</p></section>'
 }

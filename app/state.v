@@ -100,6 +100,9 @@ pub mut:
 	sign_in        ?SignIn // connexion par le navigateur
 	sign_in_number int
 	is_signing_in  bool
+	// Visite guidée : étape affichée, ou -1
+	tour_step        int = -1
+	tour_has_account bool // l'utilisateur a déjà un compte
 	// Message bref affiché une seule fois
 	status_message string
 	status_kind    NoticeKind

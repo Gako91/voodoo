@@ -129,7 +129,47 @@ function display(html, isLatest, quiet) {
     byId(focused).focus({ preventScroll: true });
     if (caret && caret[0] !== null) byId(focused).setSelectionRange(...caret);
   }
+  placeTour();
+  byId('tour_main')?.focus({ preventScroll: true });
 }
+
+// Visite guidée : le cadre entoure la zone décrite, et la bulle se met là où
+// elle tient sans la cacher.
+function placeTour() {
+  const tour = byId('tour');
+  if (!tour) return;
+  const spot = byId('tour_spot');
+  const bubble = byId('tour_bubble');
+  const target = tour.dataset.target && root.querySelector(tour.dataset.target);
+  spot.hidden = !target;
+  tour.classList.toggle('dim', !target);
+  const { innerWidth: width, innerHeight: height } = window;
+  const { offsetWidth: w, offsetHeight: h } = bubble;
+  let place = { left: (width - w) / 2, top: (height - h) / 2 };
+  if (target) {
+    target.scrollIntoView({ block: 'nearest' });
+    const box = target.getBoundingClientRect();
+    const left = Math.max(3, box.left - 4);
+    const top = Math.max(3, box.top - 4);
+    const right = Math.min(width - 3, box.right + 4);
+    const bottom = Math.min(height - 3, box.bottom + 4);
+    Object.assign(spot.style, { left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px` });
+    const places = [
+      { left, top: bottom + 12 },
+      { left, top: top - h - 12 },
+      { left: right + 12, top },
+      { left: left - w - 12, top },
+    ];
+    const x = (p) => Math.min(width - w - 12, Math.max(12, p.left));
+    // Dans la barre latérale, la bulle vient à côté : dessous, elle cacherait les boutons.
+    if (target.closest('.rail')) places.unshift({ left: right + 12, top: Math.max(12, Math.min(top, height - h - 12)) });
+    const fits = (p) => p.top >= 12 && p.top + h <= height - 12 && (p.top >= bottom || p.top + h <= top || (p.left >= right && p.left + w <= width - 12) || (p.left >= 12 && p.left + w <= left));
+    const found = places.find(fits);
+    if (found) place = { left: x(found), top: found.top };
+  }
+  Object.assign(bubble.style, { left: `${place.left}px`, top: `${place.top}px` });
+}
+window.addEventListener('resize', placeTour);
 
 // Un cadre déplacé dans la page perd son contenu : si le même message reste
 // ouvert, tout est remplacé autour de lui.
@@ -357,6 +397,14 @@ function moveInList(step) {
 
 document.addEventListener('keydown', (e) => {
   if (confirmBox.open || e.isComposing) return;
+  if (byId('tour')) {
+    // Tab, Entrée et Espace gardent leur rôle habituel sur les boutons.
+    if (e.key === 'F5') e.preventDefault();
+    if (e.key === 'Escape') send('tour_end');
+    else if (e.key === 'ArrowRight') trigger(root.querySelector('[data-tour=next]'));
+    else if (e.key === 'ArrowLeft') trigger(root.querySelector('[data-tour=back]'));
+    return;
+  }
   const typing = e.target instanceof Element ? e.target.closest('input:not([type=checkbox]), textarea, select') : null;
   const menu = root.querySelector('.menu[open]');
   if (e.key === 'Escape' && menu) {

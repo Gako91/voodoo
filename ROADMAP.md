@@ -40,6 +40,7 @@ Phase 5 : Recherche, Polissage UI & Tests
 - Fait : tous les messages non lus d'un compte, y compris ceux que Voodoo n'a pas encore reçus (IMAP SEARCH UNSEEN).
 5.2 Amélioration visuelle :
 - Fait : sélecteur de compte, dossiers usuels en icônes, réceptions de tous les comptes réunies, layout compact HTML/CSS, thème clair / sombre / système, raccourcis clavier.
+- Fait : visite guidée au premier lancement, puis à la demande, sur une application fictive en mémoire.
 5.3 Tests unitaires :
-- Fait : 36 fichiers *_test.v (reply, unread, all_inboxes, graph, online_edit, search, exchange, oauth, access, sign_in, html, html_safe, watcher, mail_watch, mail_search, thread, wire, mime, ical, caldav, calendar_sync, imap, smtp, mail_service, contact_repo, mail_repo, download, location, views, attachments, compose, draft, events, mail_sync, moves, main).
+- Fait : 37 fichiers *_test.v (tour, reply, unread, all_inboxes, graph, online_edit, search, exchange, oauth, access, sign_in, html, html_safe, watcher, mail_watch, mail_search, thread, wire, mime, ical, caldav, calendar_sync, imap, smtp, mail_service, contact_repo, mail_repo, download, location, views, attachments, compose, draft, events, mail_sync, moves, main).
 - Reste : tests dédiés pour storage/account_repo.v, storage/folder_repo.v et storage/calendar_repo.v.

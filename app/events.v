@@ -23,7 +23,7 @@ fn (mut a App) dispatch(event string) ! {
 			a.close_account_form()
 			a.state.adding_account = true
 		}
-		'open_account_form' {
+		'open_account_form', 'tour_add_account' {
 			a.state.set_view(.settings)
 			a.close_account_form()
 			a.state.adding_account = true
@@ -67,6 +67,11 @@ fn (mut a App) dispatch(event string) ! {
 		'notify_on' { a.set_notifies(true)! }
 		'notify_off' { a.set_notifies(false)! }
 		'mail_changed' { a.request_sync() }
+		'tour_end' {
+			// La visite a pu retenir une réception.
+			a.request_sync()
+			a.request_calendar_sync()
+		}
 		'btn_sync', 'auto_sync' {
 			if event == 'btn_sync' {
 				a.refresh_unread()

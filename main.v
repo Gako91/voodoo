@@ -38,6 +38,7 @@ pub struct VoodooUI {
 pub mut:
 	app app.App
 mut:
+	tour        app.Tour
 	credentials security.CredentialStore = security.SystemCredentials{}
 	access      &services.Access         = services.new_access(security.SystemCredentials{})
 	// Dossier où le sélecteur de fichiers s'ouvre.
@@ -60,7 +61,15 @@ struct UiEvent {
 fn (mut ui VoodooUI) on_event(payload string) !string {
 	ev := json2.decode[UiEvent](payload)!
 	ui.mu.lock()
-	ui.app.apply_fields(ev.fields)
+	was_touring := ui.tour.is_open
+	if html := ui.tour_page(ev.event) {
+		ui.mu.unlock()
+		return html
+	}
+	// Les champs de la visite ne sont pas ceux de l'utilisateur.
+	if !was_touring {
+		ui.app.apply_fields(ev.fields)
+	}
 	ui.mu.unlock()
 
 	// Le trousseau peut attendre un déverrouillage : jamais sous le verrou.
@@ -83,12 +92,36 @@ fn (mut ui VoodooUI) on_event(payload string) !string {
 	return html
 }
 
+// tour_page renvoie la visite guidée si elle est ouverte ou s'ouvre, sinon none.
+// Les événements qui la ferment sont ensuite traités par l'application.
+fn (mut ui VoodooUI) tour_page(event string) ?string {
+	if ui.tour.is_open {
+		if event in ['tour_end', 'tour_add_account'] || event.starts_with('show_mail_')
+			|| event.starts_with('mailto:') {
+			ui.tour.close()
+			return none
+		}
+		ui.tour.handle(event)
+	} else if event == 'btn_tour' || (event == 'auto_sync' && ui.app.wants_tour()) {
+		ui.tour = ui.app.start_tour() or {
+			ui.app.state.set_error('Visite guidée indisponible : ${err}')
+			return none
+		}
+	} else {
+		return none
+	}
+	return views.render_shell(ui.tour.app.state)
+}
+
 // save_draft enregistre la saisie en cours, sans nouveau rendu.
 fn (mut ui VoodooUI) save_draft(payload string) ! {
 	ev := json2.decode[UiEvent](payload)!
 	ui.mu.lock()
 	defer {
 		ui.mu.unlock()
+	}
+	if ui.tour.is_open {
+		return
 	}
 	ui.app.apply_fields(ev.fields)
 	ui.app.save_draft()!

@@ -327,3 +327,19 @@ fn test_unread_list_names_folders_and_follows_the_server() {
 	state.server_has_more = true
 	assert render_shell(state).contains('lire la suite')
 }
+
+fn test_tour_covers_the_page() {
+	mut state := hostile_state()
+	assert !render_shell(state).contains('id="tour"')
+	for i, step in app.tour_steps {
+		state.tour_step = i
+		out := render_shell(state)
+		assert !out.contains('<img')
+		assert out.contains('<div class="shell" inert')
+		assert out.contains(step.title) && out.contains('id="tour_main"')
+		assert out.contains('<button class="spot"') == step.is_click
+	}
+	assert render_shell(state).contains('tour_add_account')
+	state.tour_has_account = true
+	assert !render_shell(state).contains('tour_add_account')
+}

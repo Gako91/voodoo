@@ -65,7 +65,8 @@ lui, la compilation s'arrête sur `ipc/binary_stream.v`.
 ./voodoo          # utiliser ses propres comptes
 ```
 
-Au premier lancement, ajoutez un compte :
+Au premier lancement, une visite guidée montre l'essentiel sur des messages fictifs. Elle
+peut être relancée depuis les paramètres. Ajoutez ensuite un compte :
 
 - **Avec un mot de passe** : indiquez les serveurs SMTP et IMAP, et l'adresse CalDAV
   si vous avez un agenda en ligne.

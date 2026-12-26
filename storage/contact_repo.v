@@ -30,6 +30,37 @@ pub fn (mut r ContactRepository) get_contact(id string) !domain.Contact {
 pub fn (mut r ContactRepository) list_contacts(account_id string) ![]domain.Contact {
 	rows := r.db_contact.db.exec_param('SELECT ${contact_columns} FROM contacts WHERE account_id = ? ORDER BY last_name, first_name;',
 		account_id)!
+	return r.contacts_from_rows(rows)!
+}
+
+// list_all renvoie les contacts de cet ordinateur et ceux des comptes en ligne.
+pub fn (mut r ContactRepository) list_all() ![]domain.Contact {
+	rows := r.db_contact.db.exec('SELECT ${contact_columns} FROM contacts ORDER BY last_name, first_name;')!
+	return r.contacts_from_rows(rows)!
+}
+
+// replace_contacts enregistre les contacts lus sur un serveur, en tout ou rien.
+pub fn (mut r ContactRepository) replace_contacts(account_id string, contacts []domain.Contact) ! {
+	mut known := map[string]domain.Contact{}
+	for contact in r.list_contacts(account_id)! {
+		known[contact.id] = contact
+	}
+	r.db_contact.transaction('replace_contacts', fn [mut r, mut known, contacts] () ! {
+		for contact in contacts {
+			// Les dates ne disent que le moment de l'enregistrement local.
+			old := known[contact.id] or { domain.Contact{} }
+			if domain.Contact{ ...old, created_at: contact.created_at, updated_at: contact.updated_at } != contact {
+				r.write_contact(contact)!
+			}
+			known.delete(contact.id)
+		}
+		for id, _ in known {
+			r.remove_contact(id)!
+		}
+	})!
+}
+
+fn (mut r ContactRepository) contacts_from_rows(rows []sqlite.Row) ![]domain.Contact {
 	mut contacts := []domain.Contact{cap: rows.len}
 	for row in rows {
 		contacts << r.contact_from_row(row)!

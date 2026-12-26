@@ -7,6 +7,7 @@ import time
 pub struct ContactForm {
 pub mut:
 	id           string
+	account_id   string
 	first_name   string
 	last_name    string
 	organization string
@@ -19,6 +20,7 @@ pub mut:
 pub fn new_contact_form(c Contact) ContactForm {
 	return ContactForm{
 		id:           c.id
+		account_id:   c.account_id
 		first_name:   c.first_name
 		last_name:    c.last_name
 		organization: c.organization

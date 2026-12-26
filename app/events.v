@@ -45,7 +45,11 @@ fn (mut a App) dispatch(event string) ! {
 		'btn_cancel_contact' { a.state.editing_contact = false }
 		'btn_delete_contact' { a.delete_contact()! }
 		'btn_more_emails' { a.state.contact_form.emails << domain.ContactEmail{} }
-		'btn_more_phones' { a.state.contact_form.phones << domain.PhoneNumber{} }
+		'btn_more_phones' {
+			a.state.contact_form.phones << domain.PhoneNumber{
+				label: domain.phone_mobile
+			}
+		}
 		'btn_write_contact' { a.write_to_contact() }
 		'btn_reply' { a.reply() }
 		'btn_delete_mail' { a.delete_opened()! }
@@ -95,6 +99,8 @@ fn (mut a App) dispatch_item(event string) ! {
 		a.new_event(event.all_after('day_'))!
 	} else if event.starts_with('event_') {
 		a.open_event(event.all_after('event_'))!
+	} else if event.starts_with('contacts_in_') {
+		a.choose_contacts(event.all_after('contacts_in_'))
 	} else if event.starts_with('contact_') {
 		a.check_contact_form()!
 		a.state.selected_contact_id = event.all_after('contact_')

@@ -8,15 +8,18 @@ import net.urllib
 // Provider décrit un service ; `scopes` ne demande que ce que Voodoo utilise.
 pub struct Provider {
 pub:
-	kind         domain.OAuthProvider
-	auth_url     string
-	token_url    string
-	redirect     string // hôte de retour, sans le port
-	scopes       []string
+	kind      domain.OAuthProvider
+	auth_url  string
+	token_url string
+	redirect  string // hôte de retour, sans le port
+	scopes    []string
+	// Agendas et contacts de Microsoft : un autre service, donc un autre jeton.
+	graph_scopes []string
 	needs_secret bool
 }
 
 const gmail_scope = 'https://mail.google.com/'
+const graph_url = 'https://graph.microsoft.com/v1.0/me'
 const google_calendar_scope = 'https://www.googleapis.com/auth/calendar'
 
 pub fn provider(kind domain.OAuthProvider) !Provider {
@@ -37,14 +40,18 @@ pub fn provider(kind domain.OAuthProvider) !Provider {
 		}
 		.microsoft {
 			Provider{
-				kind:      kind
-				auth_url:  'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?prompt=select_account'
-				token_url: 'https://login.microsoftonline.com/common/oauth2/v2.0/token'
+				kind:         kind
+				auth_url:     'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?prompt=select_account'
+				token_url:    'https://login.microsoftonline.com/common/oauth2/v2.0/token'
 				// Seul « localhost » peut être déclaré avec un port libre.
-				redirect:  'http://localhost'
-				scopes:    ['openid', 'email', 'profile', 'offline_access',
+				redirect:     'http://localhost'
+				scopes:       ['openid', 'email', 'profile', 'offline_access',
 					'https://outlook.office.com/IMAP.AccessAsUser.All',
 					'https://outlook.office.com/SMTP.Send']
+				graph_scopes: [
+					'https://graph.microsoft.com/Calendars.ReadWrite',
+					'https://graph.microsoft.com/Contacts.ReadWrite',
+				]
 			}
 		}
 	}
@@ -76,10 +83,12 @@ pub fn configure(base domain.Account, kind domain.OAuthProvider, session Session
 			username:   session.username
 			uses_token: true
 		}
-		caldav_url:    if session.reads_calendars {
-			'https://apidata.googleusercontent.com/caldav/v2/${urllib.path_escape(session.email)}/user'
-		} else {
+		caldav_url:    if !session.reads_calendars {
 			''
+		} else if kind == .microsoft {
+			graph_url
+		} else {
+			'https://apidata.googleusercontent.com/caldav/v2/${urllib.path_escape(session.email)}/user'
 		}
 		is_active:     true
 	}

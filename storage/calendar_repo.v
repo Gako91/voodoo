@@ -4,7 +4,8 @@ import db.sqlite
 import domain
 import time
 
-const event_columns = 'id, calendar_id, uid, title, description, location, start_time, end_time, is_all_day, status, recurrence, created_at, updated_at'
+const event_columns = 'id, calendar_id, uid, title, description, location, start_time, end_time, is_all_day, status, recurrence, created_at, updated_at, is_meeting'
+const calendar_columns = 'id, account_id, name, color, caldav_url, version, read_on, can_edit, is_default'
 
 pub struct CalendarRepository {
 pub mut:
@@ -58,11 +59,12 @@ fn event_from_row(row sqlite.Row) domain.Event {
 		recurrence:  v[10]
 		created_at:  time.parse_iso8601(v[11]) or { time.now() }
 		updated_at:  time.parse_iso8601(v[12]) or { time.now() }
+		is_meeting:  v[13] == '1'
 	}
 }
 
 pub fn (mut r CalendarRepository) list_calendars() ![]domain.Calendar {
-	rows := r.db.db.exec('SELECT id, account_id, name, color, caldav_url, version, read_on FROM calendars ORDER BY name;')!
+	rows := r.db.db.exec('SELECT ${calendar_columns} FROM calendars ORDER BY name;')!
 	return rows.map(domain.Calendar{
 		id:         it.vals[0]
 		account_id: it.vals[1]
@@ -71,6 +73,8 @@ pub fn (mut r CalendarRepository) list_calendars() ![]domain.Calendar {
 		caldav_url: it.vals[4]
 		version:    it.vals[5]
 		read_on:    it.vals[6]
+		can_edit:   it.vals[7] == '1'
+		is_default: it.vals[8] == '1'
 	})
 }
 
@@ -83,17 +87,19 @@ pub fn (mut r CalendarRepository) apply_snapshot(snapshot domain.CalendarSnapsho
 			}
 		}
 		for calendar in snapshot.calendars {
-			// Un agenda peut changer de nom ou de couleur sans changer de contenu.
-			r.db.db.exec_param_many('UPDATE calendars SET name = ?, color = ? WHERE id = ?;', [
+			// Un agenda peut changer de nom, de couleur ou de droits sans changer de contenu.
+			r.db.db.exec_param_many('UPDATE calendars SET name = ?, color = ?, can_edit = ?, is_default = ? WHERE id = ?;', [
 				calendar.name,
 				calendar.color,
+				flag(calendar.can_edit),
+				flag(calendar.is_default),
 				calendar.id,
 			])!
 		}
 		for update in snapshot.updates {
 			c := update.calendar
 			r.delete_calendar(c.id)!
-			r.db.db.exec_param_many('INSERT INTO calendars (id, account_id, name, color, caldav_url, version, read_on) VALUES (?, ?, ?, ?, ?, ?, ?);', [
+			r.db.db.exec_param_many('INSERT INTO calendars (${calendar_columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);', [
 				c.id,
 				c.account_id,
 				c.name,
@@ -101,6 +107,8 @@ pub fn (mut r CalendarRepository) apply_snapshot(snapshot domain.CalendarSnapsho
 				c.caldav_url,
 				c.version,
 				c.read_on,
+				flag(c.can_edit),
+				flag(c.is_default),
 			])!
 			for event in update.events {
 				r.save_event(event)!
@@ -123,14 +131,18 @@ pub fn (mut r CalendarRepository) delete_account_calendars(account_id string) ! 
 	}
 }
 
+// forget_version fait relire en entier un agenda modifié depuis Voodoo.
+pub fn (mut r CalendarRepository) forget_version(calendar_id string) ! {
+	r.db.db.exec_param("UPDATE calendars SET version = '' WHERE id = ?;", calendar_id)!
+}
+
 pub fn (mut r CalendarRepository) save_event(event domain.Event) ! {
-	is_all_day := if event.is_all_day { 1 } else { 0 }
 	start_str := event.start_time.format_ss()
 	end_str := event.end_time.format_ss()
 	created_str := event.created_at.format_ss()
 	updated_str := event.updated_at.format_ss()
 
-	r.db.db.exec_param_many('INSERT OR REPLACE INTO events (id, calendar_id, uid, title, description, location, start_time, end_time, is_all_day, status, recurrence, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);', [
+	r.db.db.exec_param_many('INSERT OR REPLACE INTO events (${event_columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);', [
 		event.id,
 		event.calendar_id,
 		event.uid,
@@ -139,11 +151,12 @@ pub fn (mut r CalendarRepository) save_event(event domain.Event) ! {
 		event.location,
 		start_str,
 		end_str,
-		is_all_day.str(),
+		flag(event.is_all_day),
 		event.status.str(),
 		event.recurrence,
 		created_str,
 		updated_str,
+		flag(event.is_meeting),
 	])!
 }
 

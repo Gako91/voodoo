@@ -43,6 +43,7 @@ fn hostile_state() app.AppState {
 	state.calendar_error = hostile
 	state.draft = domain.Draft{ account_id: 'x', to: hostile, cc: hostile, bcc: hostile, subject: hostile, body: '</textarea>${hostile}', attachments: [domain.Attachment{ filename: hostile }] }
 	state.contact_form = domain.new_contact_form(state.contacts[0])
+	state.contact_form.account_id = hostile
 	state.event_form = domain.EventForm{ title: hostile, location: hostile, description: '</textarea>${hostile}' }
 	state.set_error(hostile)
 	return state
@@ -253,4 +254,30 @@ fn test_layout_frame_is_isolated() {
 	page := mail.render_message_document('<p>a</p><img src="https://x.fr/a">', false)
 	assert page.blocked == 1
 	assert page.html.contains('default-src \'none\'; style-src \'unsafe-inline\'; img-src data:"')
+}
+
+fn test_outlook_editors_offer_a_destination_and_freeze() {
+	mut state := hostile_state()
+	state.accounts[0].provider = .microsoft
+	state.calendars = [domain.Calendar{ id: hostile, account_id: hostile, name: hostile, can_edit: true }]
+	state.set_view(.calendar)
+	state.editing_event = true
+	mut out := render_shell(state)
+	assert !out.contains('<img')
+	assert out.contains('name="event_calendar"') && out.contains('btn_save_event')
+	state.set_view(.contacts)
+	state.contact_form.id = ''
+	state.editing_contact = true
+	out = render_shell(state)
+	assert !out.contains('<img')
+	assert out.contains('Actualisation incomplète')
+	assert out.contains('contacts_in_local') && out.contains('<option>Domicile</option>')
+	assert !out.contains('contact_email_label_0'), 'Outlook ne garde pas ce libellé'
+
+	state.online_edit = domain.OnlineEdit{}
+	out = render_shell(state)
+	assert out.contains(' data-online') && out.contains(' inert')
+	assert !out.contains('btn_save_contact')
+	state.set_view(.calendar)
+	assert !render_shell(state).contains('btn_save_event')
 }

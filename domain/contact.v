@@ -2,6 +2,11 @@ module domain
 
 import time
 
+// Seules catégories de numéros qu'Outlook connaisse.
+pub const phone_mobile = 'Mobile'
+pub const phone_work = 'Travail'
+pub const phone_home = 'Domicile'
+
 pub struct PhoneNumber {
 pub mut:
 	label  string

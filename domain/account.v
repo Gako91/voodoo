@@ -55,8 +55,13 @@ pub mut:
 	provider      OAuthProvider // none : connexion par mot de passe
 	incoming      ServerConfig
 	outgoing      ServerConfig
-	caldav_url    string // vide : pas d'agenda en ligne
+	caldav_url    string // vide : pas d'agenda en ligne ; pour Microsoft, adresse de Graph
 	is_active     bool
 	created_at    time.Time
 	updated_at    time.Time
+}
+
+// uses_graph indique un compte dont les agendas et les contacts viennent d'Outlook.
+pub fn (a Account) uses_graph() bool {
+	return a.provider == .microsoft && a.caldav_url != ''
 }

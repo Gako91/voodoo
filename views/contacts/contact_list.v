@@ -11,8 +11,25 @@ pub fn render_contacts(state app.AppState) string {
 		} else {
 			''
 		}) +
+		render_refresh(state) +
 		'<button class="btn primary" data-event="btn_add_contact">${markup.icon('plus')}<span>Contact</span></button></header>' +
+		render_alert(state) +
 		'<div class="split">${render_contact_list(state)}${render_contact_pane(state)}</div></section>'
+}
+
+fn render_refresh(state app.AppState) string {
+	if state.graph_accounts().len == 0 {
+		return ''
+	}
+	busy := if state.calendar_syncing || state.calendar_pending { ' busy' } else { '' }
+	return '<button class="btn quiet square${busy}" id="btn_sync" data-event="btn_sync" aria-label="Actualiser" title="Actualiser (F5)">${markup.icon('refresh')}</button>'
+}
+
+fn render_alert(state app.AppState) string {
+	if state.graph_accounts().len == 0 || state.calendar_error == '' || state.calendar_syncing {
+		return ''
+	}
+	return '<p class="alert" role="status">Actualisation incomplète. ${markup.esc(state.calendar_error)}</p>'
 }
 
 fn render_contact_list(state app.AppState) string {

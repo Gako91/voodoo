@@ -36,15 +36,22 @@ pub fn (mut a App) take_calendar_requests() ![]sync_engine.CalendarRequest {
 		}
 	}
 	a.state.calendar_syncing = requests.len > 0
+	a.state.edits_at_reading = a.state.online_edits
 	return requests
 }
 
 // finish_calendar_sync enregistre ce qui a été lu ; `errors` décrit les échecs.
 pub fn (mut a App) finish_calendar_sync(snapshots []domain.CalendarSnapshot, errors []string) {
 	a.state.calendar_syncing = false
+	if a.state.is_saving_online() || a.state.online_edits != a.state.edits_at_reading {
+		// Cette lecture effacerait ce qui vient d'être modifié : on recommence.
+		a.request_calendar_sync()
+		return
+	}
 	mut failures := errors.clone()
 	mut skipped := []string{}
 	mut repo := storage.new_calendar_repository(&a.db)
+	mut contacts := storage.new_contact_repository(&a.db)
 	for snapshot in snapshots {
 		// Le compte a pu être supprimé, ou changer d'agenda, entre-temps.
 		account := a.state.account(snapshot.account_id) or { continue }
@@ -55,6 +62,9 @@ pub fn (mut a App) finish_calendar_sync(snapshots []domain.CalendarSnapshot, err
 		repo.apply_snapshot(snapshot) or {
 			failures << err.msg()
 			continue
+		}
+		if found := snapshot.contacts {
+			contacts.replace_contacts(account.id, found) or { failures << err.msg() }
 		}
 		for update in snapshot.updates {
 			skipped << update.skipped

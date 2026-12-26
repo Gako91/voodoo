@@ -155,6 +155,11 @@ pub fn open_database(path string) !Database {
 		updated_at TEXT
 	);')!
 
+	// Bases antérieures aux agendas Outlook.
+	add_column(db, 'events', 'is_meeting', 'INTEGER NOT NULL DEFAULT 0')!
+	add_column(db, 'calendars', 'can_edit', 'INTEGER NOT NULL DEFAULT 0')!
+	add_column(db, 'calendars', 'is_default', 'INTEGER NOT NULL DEFAULT 0')!
+
 	db.exec('CREATE INDEX IF NOT EXISTS events_by_start ON events (start_time);')!
 	db.exec('CREATE INDEX IF NOT EXISTS events_by_calendar ON events (calendar_id);')!
 

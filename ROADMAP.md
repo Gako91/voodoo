@@ -24,11 +24,14 @@ Phase 3 : Protocoles Réseau & Sécurité (protocols & security)
 - Reste : création, modification et suppression sur le serveur, choix des agendas affichés, essai de l'agenda Google (jeton OAuth2).
 3.3 Protocole CardDAV (carddav) :
 - Reste : authentification, PROPFIND réel, génération et parsing .vcf (vCard / RFC 6350).
-3.4 Sécurité (security) :
+3.4 Agendas et contacts Outlook (graph) :
+- Fait : lecture, création, modification et suppression par Microsoft Graph, avec un jeton distinct de celui du courrier ; seuls les champs modifiés sont envoyés. Les réunions avec invités restent en lecture seule (les modifier écrirait aux invités) ; pour un événement périodique, une seule date à la fois.
+- Reste : agendas partagés par d'autres personnes, réponses aux invitations.
+3.5 Sécurité (security) :
 - Fait : stockage des mots de passe, jetons durables et codes secrets dans le trousseau système (libsecret via Vulpi) dans credentials.v ; TLS avec certificats racine du système.
 
 Phase 4 : Synchronisation d'arrière-plan (sync_engine & services)
-- Fait : envoi, synchronisation mail et agendas, marquage « lu », téléchargement et sélecteur de fichiers exécutés sur le DispatchQueue Vulpi (12 workers), sans bloquer l'UI, avec remontée d'erreurs.
+- Fait : envoi, synchronisation mail et agendas, marquage « lu », téléchargement et sélecteur de fichiers exécutés sur le DispatchQueue Vulpi (13 workers), sans bloquer l'UI, avec remontée d'erreurs.
 
 Phase 5 : Recherche, Polissage UI & Tests
 5.1 Recherche :
@@ -37,5 +40,5 @@ Phase 5 : Recherche, Polissage UI & Tests
 5.2 Amélioration visuelle :
 - Fait : layout compact HTML/CSS, thème clair / sombre / système, raccourcis clavier.
 5.3 Tests unitaires :
-- Fait : 31 fichiers *_test.v (search, exchange, oauth, access, sign_in, html, html_safe, watcher, mail_watch, mail_search, thread, wire, mime, ical, caldav, calendar_sync, imap, smtp, mail_service, contact_repo, mail_repo, download, location, views, attachments, compose, draft, events, mail_sync, moves, main).
+- Fait : 33 fichiers *_test.v (graph, online_edit, search, exchange, oauth, access, sign_in, html, html_safe, watcher, mail_watch, mail_search, thread, wire, mime, ical, caldav, calendar_sync, imap, smtp, mail_service, contact_repo, mail_repo, download, location, views, attachments, compose, draft, events, mail_sync, moves, main).
 - Reste : tests dédiés pour storage/account_repo.v, storage/folder_repo.v et storage/calendar_repo.v.

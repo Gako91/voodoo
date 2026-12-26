@@ -39,9 +39,14 @@ fn detail(label string, value string) string {
 	}
 }
 
-// render_event montre un événement en ligne, que Voodoo ne sait pas modifier.
+// render_event montre un événement en ligne, que Voodoo ne modifie pas.
 fn render_event(state app.AppState, event domain.Event) string {
-	mut out := '<article class="side card" id="event_card" data-scroll><header class="identity"><div><h1>${markup.esc(event.title)}</h1><p class="muted">Lecture seule</p></div><span class="spacer"></span>'
+	reason := if event.is_meeting {
+		'Réunion, à modifier dans Outlook'
+	} else {
+		'Lecture seule'
+	}
+	mut out := '<article class="side card" id="event_card" data-scroll><header class="identity"><div><h1>${markup.esc(event.title)}</h1><p class="muted">${reason}</p></div><span class="spacer"></span>'
 	out += '<button class="btn quiet square" data-event="btn_close_event" data-cancel aria-label="Fermer l\'événement" title="Fermer (Échap)">${markup.icon('close')}</button></header><dl>'
 	start, end := markup.long_date(event.start_time), markup.long_date(event.end_time)
 	out += detail('Date', if start == end { start.capitalize() } else { 'Du ${start} au ${end}' })

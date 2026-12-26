@@ -25,6 +25,8 @@ pub mut:
 	caldav_url string
 	version    string // change dès que le serveur modifie l'agenda
 	read_on    string // jour de la dernière lecture
+	can_edit   bool   // Voodoo peut y écrire
+	is_default bool   // reçoit les nouveaux événements
 }
 
 // CalendarUpdate est le nouveau contenu d'un agenda.
@@ -43,6 +45,7 @@ pub:
 	username   string
 	calendars  []Calendar
 	updates    []CalendarUpdate
+	contacts   ?[]Contact // none : pas lus, la copie locale est gardée
 }
 
 pub struct Attendee {
@@ -63,6 +66,7 @@ pub mut:
 	start_time  time.Time
 	end_time    time.Time
 	is_all_day  bool
+	is_meeting  bool // réunion avec d'autres personnes, en lecture seule
 	status      EventStatus
 	recurrence  string
 	attendees   []Attendee

@@ -7,10 +7,10 @@ import views.markup
 // render_contact_pane affiche la fiche choisie ou son formulaire.
 pub fn render_contact_pane(state app.AppState) string {
 	if state.editing_contact {
-		return render_contact_editor(state.contact_form)
+		return render_contact_editor(state)
 	}
 	contact := state.selected_contact() or { return '' }
-	return render_contact_view(contact)
+	return render_contact_view(state, contact)
 }
 
 fn row(label string, value string) string {
@@ -21,10 +21,13 @@ fn row(label string, value string) string {
 	}
 }
 
-pub fn render_contact_view(contact domain.Contact) string {
+pub fn render_contact_view(state app.AppState, contact domain.Contact) string {
 	name := contact.full_name()
 	role := [contact.job_title, contact.organization].filter(it != '' && it != name).join(' · ')
 	mut out := '<article class="side card" id="card_${markup.esc(contact.id)}" data-scroll><header class="identity">${markup.avatar(name)}<div><h1>${markup.esc(name)}</h1><p class="muted">${markup.esc(role)}</p></div></header>'
+	if state.is_saving_online() {
+		return out + '<p role="status">Suppression chez Outlook…</p></article>'
+	}
 	out += '<div class="tools">'
 	if contact.emails.len > 0 {
 		out += '<button class="btn primary" data-event="btn_write_contact">${markup.icon('mail')}<span>Écrire</span></button>'
@@ -40,6 +43,9 @@ pub fn render_contact_view(contact domain.Contact) string {
 	for a in contact.addresses {
 		lines := [a.street, '${a.postal_code} ${a.city}'.trim_space(), a.state, a.country]
 		out += row(if a.label == '' { 'Adresse' } else { a.label }, lines.filter(it != '').join('\n'))
+	}
+	if account := state.account(contact.account_id) {
+		out += row('Carnet', 'Outlook (${account.email_address})')
 	}
 	return out + row('Notes', contact.notes) + '</dl></article>'
 }

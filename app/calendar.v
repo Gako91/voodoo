@@ -16,6 +16,7 @@ fn (mut a App) show_today() {
 
 // new_event ouvre un formulaire vide pour `date` (AAAA-MM-JJ), ou aujourd'hui.
 fn (mut a App) new_event(date string) ! {
+	a.state.check_online_edit()!
 	if a.state.editing_event && a.state.event_form.id == '' && date != '' {
 		// Un événement en cours de création change simplement de jour.
 		a.state.event_form.start_date = date
@@ -25,8 +26,10 @@ fn (mut a App) new_event(date string) ! {
 	a.check_event_form()!
 	day := if date == '' { time.now().ymmdd() } else { date }
 	a.state.event_form = domain.EventForm{
-		start_date: day
-		end_date:   day
+		uid:         rand.uuid_v4()
+		calendar_id: a.state.default_calendar()
+		start_date:  day
+		end_date:    day
 	}
 	a.state.event_form_start = a.state.event_form
 	a.state.editing_event = true
@@ -35,6 +38,7 @@ fn (mut a App) new_event(date string) ! {
 
 // check_event_form refuse d'abandonner une saisie sans décision explicite.
 fn (a &App) check_event_form() ! {
+	a.state.check_online_edit()!
 	if a.state.editing_event && a.state.event_form != a.state.event_form_start {
 		return error("Enregistrez ou annulez d'abord l'événement en cours")
 	}
@@ -45,7 +49,7 @@ fn (mut a App) open_event(id string) ! {
 	a.check_event_form()!
 	mut repo := storage.new_calendar_repository(&a.db)
 	event := repo.get_event(id)!
-	a.state.editing_event = event.calendar_id == local_id
+	a.state.editing_event = a.state.can_edit(event)
 	if !a.state.editing_event {
 		a.state.viewed_event = event
 		return
@@ -59,11 +63,11 @@ fn (mut a App) save_event() ! {
 	form := a.state.event_form
 	mut repo := storage.new_calendar_repository(&a.db)
 	base := if form.id == '' {
-		id := rand.uuid_v4()
+		calendar_id := if form.calendar_id == '' { local_id } else { form.calendar_id }
 		domain.Event{
-			id:          id
-			uid:         id
-			calendar_id: local_id
+			id:          if calendar_id == local_id { form.uid } else { '' }
+			uid:         form.uid
+			calendar_id: calendar_id
 			status:      .confirmed
 			created_at:  time.now()
 		}
@@ -71,6 +75,15 @@ fn (mut a App) save_event() ! {
 		repo.get_event(form.id)!
 	}
 	event := form.apply(base)!
+	if event.calendar_id != local_id {
+		a.request_online_edit(
+			account:      a.state.calendar_account(event.calendar_id)!
+			action:       .save_event
+			event_before: if form.id == '' { domain.Event{} } else { base }
+			event:        event
+		)!
+		return
+	}
 	repo.save_event(event)!
 	a.state.editing_event = false
 	a.state.month = event.start_time
@@ -79,7 +92,48 @@ fn (mut a App) save_event() ! {
 
 fn (mut a App) delete_event() ! {
 	mut repo := storage.new_calendar_repository(&a.db)
-	repo.delete_event(a.state.event_form.id)!
+	event := repo.get_event(a.state.event_form.id)!
+	if event.calendar_id != local_id {
+		a.request_online_edit(
+			account: a.state.calendar_account(event.calendar_id)!
+			action:  .delete_event
+			event:   event
+		)!
+		return
+	}
+	repo.delete_event(event.id)!
 	a.state.editing_event = false
 	a.state.set_success('Événement supprimé')
+}
+
+pub fn (s AppState) editable_calendars() []domain.Calendar {
+	return s.calendars.filter(it.can_edit)
+}
+
+// default_calendar reçoit les nouveaux événements : celui d'Outlook s'il existe.
+fn (s AppState) default_calendar() string {
+	for calendar in s.editable_calendars() {
+		if calendar.is_default {
+			return calendar.id
+		}
+	}
+	return local_id
+}
+
+fn (s AppState) can_edit(event domain.Event) bool {
+	if event.calendar_id == local_id {
+		return true
+	}
+	calendar := s.calendar(event) or { return false }
+	return calendar.can_edit && !event.is_meeting
+}
+
+// calendar_account trouve le compte où écrire dans cet agenda.
+fn (s AppState) calendar_account(calendar_id string) !domain.Account {
+	for calendar in s.editable_calendars() {
+		if calendar.id == calendar_id {
+			return s.account(calendar.account_id) or { break }
+		}
+	}
+	return error('Cet agenda n’est plus disponible')
 }

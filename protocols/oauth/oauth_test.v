@@ -161,8 +161,58 @@ fn test_microsoft_account() {
 	assert account.incoming.username == 'pnom@ecole.fr'
 	assert account.incoming.uses_token && account.outgoing.uses_token
 	assert account.caldav_url == ''
+	open := configure(domain.Account{}, .microsoft, Session{ ...session, reads_calendars: true })
+	assert open.caldav_url == graph_url && open.uses_graph()
 	assert decode_grant(session.grant.encode())! == session.grant
 	if _ := decode_grant('ancien mot de passe') {
 		assert false
 	}
+}
+
+fn test_microsoft_needs_one_token_per_service() {
+	requests := chan string{cap: 5}
+	identified := '{"access_token":"courrier","refresh_token":"d1","expires_in":3599,"id_token":"${identity('{"email":"moi@outlook.fr"}')}"}'
+	url := token_server(200, [identified,
+		'{"access_token":"agenda","refresh_token":"d2","expires_in":3599}'], requests)!
+	microsoft := Provider{
+		...provider(.microsoft)!
+		token_url: url
+	}
+	opened := chan string{cap: 1}
+	session := microsoft.sign_in(
+		client_id: 'voodoo'
+		open:      fn [opened] (url string) ! {
+			opened <- url
+			spawn fn [url] () {
+				asked := parameters(url)
+				http.get('${asked['redirect_uri']}/?code=c&state=${asked['state']}') or {}
+			}()
+		}
+		stopped:   fn () bool {
+			return false
+		}
+	)!
+	asked := parameters(<-opened)['scope']
+	assert asked.contains('IMAP.AccessAsUser.All') && asked.contains('Contacts.ReadWrite')
+	mail := parameters('?' + <-requests)['scope']
+	graph := parameters('?' + <-requests)
+	assert mail.contains('IMAP') && !mail.contains('graph.microsoft.com')
+	assert graph['scope'].contains('Calendars.ReadWrite') && !graph['scope'].contains('outlook.office.com')
+	assert graph['refresh_token'] == 'd1'
+	assert session.token.access_token == 'courrier'
+	assert session.graph_token.access_token == 'agenda'
+	assert session.grant.refresh_token == 'd2'
+	assert session.reads_calendars
+}
+
+fn test_refused_calendars_leave_the_mail_working() {
+	requests := chan string{cap: 5}
+	url := token_server(400, ['{"error":"consent_required","error_description":"non"}'], requests)!
+	microsoft := Provider{
+		...provider(.microsoft)!
+		token_url: url
+	}
+	session := microsoft.open_graph(Session{ email: 'a@b.fr', grant: Grant{'c', '', 'd1'} })
+	assert !session.reads_calendars
+	assert session.grant.refresh_token == 'd1'
 }

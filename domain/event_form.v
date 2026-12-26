@@ -6,6 +6,8 @@ import time
 pub struct EventForm {
 pub mut:
 	id          string
+	uid         string // identifie la création, même répétée
+	calendar_id string
 	title       string
 	location    string
 	description string
@@ -14,19 +16,24 @@ pub mut:
 	end_date    string
 	end_time    string = '10:00'
 	is_all_day  bool
+	// Date d'une série en ligne.
+	is_recurring bool
 }
 
 pub fn new_event_form(e Event) EventForm {
 	return EventForm{
-		id:          e.id
-		title:       e.title
-		location:    e.location
-		description: e.description
-		start_date:  e.start_time.ymmdd()
-		start_time:  e.start_time.hhmm()
-		end_date:    e.end_time.ymmdd()
-		end_time:    e.end_time.hhmm()
-		is_all_day:  e.is_all_day
+		id:           e.id
+		uid:          e.uid
+		calendar_id:  e.calendar_id
+		title:        e.title
+		location:     e.location
+		description:  e.description
+		start_date:   e.start_time.ymmdd()
+		start_time:   e.start_time.hhmm()
+		end_date:     e.end_time.ymmdd()
+		end_time:     e.end_time.hhmm()
+		is_all_day:   e.is_all_day
+		is_recurring: e.recurrence != ''
 	}
 }
 

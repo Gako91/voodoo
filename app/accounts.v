@@ -35,6 +35,8 @@ pub fn (mut a App) save_account(account domain.Account) ! {
 			|| old.outgoing.username != account.outgoing.username {
 			mut calendars := storage.new_calendar_repository(&a.db)
 			calendars.delete_account_calendars(account.id)!
+			mut contacts := storage.new_contact_repository(&a.db)
+			contacts.replace_contacts(account.id, [])!
 		}
 	}
 	mut repo := storage.new_account_repository(&a.db)
@@ -52,6 +54,8 @@ pub fn (mut a App) remove_account(id string) ! {
 	folders.delete_account_mail(id)!
 	mut calendars := storage.new_calendar_repository(&a.db)
 	calendars.delete_account_calendars(id)!
+	mut contacts := storage.new_contact_repository(&a.db)
+	contacts.replace_contacts(id, [])!
 	mut repo := storage.new_account_repository(&a.db)
 	repo.delete_account(id)!
 	a.reload_accounts()!

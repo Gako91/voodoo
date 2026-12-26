@@ -27,10 +27,10 @@ const app_origin = 'vulpi://app'
 // Les images distantes ne sont chargées que dans le cadre d'un message, dont la
 // propre politique les interdit tant qu'elles ne sont pas demandées.
 const content_policy = webview.default_csp_header.replace('img-src ', 'img-src https: ')
-// Envoi, réception, recherche, agendas, marquage, déplacement, mise en page,
+// Envoi, réception, recherche, agendas, leur modification, marquage, déplacement, mise en page,
 // téléchargement, choix d'un fichier et connexion d'un compte occupent chacun un
 // thread au plus ; les autres gardent l'interface réactive.
-const ipc_workers = 12
+const ipc_workers = 13
 const ipc_queue_size = 64
 
 @[heap]
@@ -261,7 +261,7 @@ fn (mut ui VoodooUI) connect_account(job app.SignInJob) ! {
 		}
 		return error(failure)
 	}
-	ui.access.keep(account.id, session.token)
+	ui.access.keep_session(account.id, session)
 	ui.restart_watch()
 }
 
@@ -408,6 +408,26 @@ fn (mut ui VoodooUI) sync_calendars() ! {
 
 	ui.mu.lock()
 	ui.app.finish_calendar_sync(snapshots, errors)
+	ui.mu.unlock()
+}
+
+// save_online envoie une modification à Outlook, sans bloquer l'interface.
+fn (mut ui VoodooUI) save_online() {
+	ui.mu.lock()
+	edit := ui.app.take_online_edit() or {
+		ui.mu.unlock()
+		return
+	}
+	ui.mu.unlock()
+
+	mut failure := ''
+	result := services.save_online(edit, mut ui.access) or {
+		failure = reason(err)
+		domain.OnlineResult{}
+	}
+
+	ui.mu.lock()
+	ui.app.finish_online_edit(result, failure)
 	ui.mu.unlock()
 }
 
@@ -675,6 +695,11 @@ fn run_window(mut ui VoodooUI) ! {
 		return ''
 	})
 
+	router.register('calendar.save', fn [mut ui] (_ ipc.Message) !string {
+		ui.save_online()
+		return ''
+	})
+
 	router.register('mail.mark_read', fn [mut ui] (_ ipc.Message) !string {
 		ui.mark_read()!
 		return ''
@@ -713,7 +738,7 @@ fn run_window(mut ui VoodooUI) ! {
 	mut perms := capabilities.new_permission_set()
 	for command in ['ui.event', 'draft.save', 'mail.send', 'mail.sync', 'calendar.sync',
 		'mail.mark_read', 'mail.move', 'mail.download', 'mail.attach', 'mail.html', 'mail.layout',
-		'account.sign_in', 'mail.search'] {
+		'account.sign_in', 'mail.search', 'calendar.save'] {
 		perms.grant(capabilities.Capability{
 			window:  window_name
 			command: command

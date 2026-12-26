@@ -31,7 +31,7 @@ pub fn (p Provider) sign_in(request SignIn) !Session {
 		auth_endpoint:  p.auth_url
 		token_endpoint: p.token_url
 		redirect_uri:   redirect
-		scopes:         p.scopes
+		scopes:         [...p.scopes, ...p.graph_scopes]
 	)!
 	mut url := flow.start_authorization()!.url
 	if request.login_hint != '' {
@@ -46,14 +46,16 @@ pub fn (p Provider) sign_in(request SignIn) !Session {
 		return error('refusé par ${p.kind.label()} : ${answer['error_description'] or { reason }}')
 	}
 	flow.handle_callback(answer)!
-	return p.session(p.request_token({
+	session := p.session(p.request_token({
 		'grant_type':    'authorization_code'
 		'code':          flow.authorization_code
 		'code_verifier': flow.code_verifier
 		'redirect_uri':  redirect
 		'client_id':     request.client_id
 		'client_secret': request.client_secret
-	})!, request.client_id, request.client_secret)
+		'scope':         p.mail_scope()
+	})!, request.client_id, request.client_secret)!
+	return p.open_graph(session)
 }
 
 // wait_for_answer ignore toute visite qui ne porte pas l'état attendu : un autre

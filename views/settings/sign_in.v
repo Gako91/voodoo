@@ -66,6 +66,9 @@ fn render_provider_account(form domain.AccountForm) string {
 		autofocus: true
 	)
 	out += '<fieldset><legend>Connexion</legend><p>${markup.esc(form.email)}, connecté avec ${form.provider.label()}.</p>'
+	if form.provider == .microsoft && form.caldav_url == '' {
+		out += '<p>Reconnectez-vous pour ajouter vos agendas et vos contacts Outlook. Le courrier fonctionne sans cela.</p>'
+	}
 	return out +
 		'<div class="choices"><button class="btn" data-event="reconnect_${markup.esc(form.id)}">Se reconnecter</button></div></fieldset></div></section>'
 }

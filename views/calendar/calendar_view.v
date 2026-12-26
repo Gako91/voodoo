@@ -86,7 +86,7 @@ pub fn render_calendar_view(state app.AppState) string {
 	}
 	out += '<aside class="side">'
 	out += if state.editing_event {
-		render_event_editor(state.event_form)
+		render_event_editor(state)
 	} else {
 		render_agenda(state)
 	}

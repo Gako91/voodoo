@@ -51,6 +51,7 @@ pub:
 	reads_calendars bool
 	grant           Grant
 	token           Token
+	graph_token     Token
 }
 
 struct TokenAnswer {
@@ -68,13 +69,50 @@ struct Claims {
 	preferred_username string
 }
 
-// renew obtient un nouveau jeton d'accès.
+// mail_scope précise le service voulu quand le fournisseur en a plusieurs.
+fn (p Provider) mail_scope() string {
+	return if p.graph_scopes.len > 0 { p.scopes.join(' ') } else { '' }
+}
+
+// renew obtient un nouveau jeton d'accès au courrier.
 pub fn (p Provider) renew(grant Grant) !Token {
+	return p.renew_for(grant, p.mail_scope())!
+}
+
+// renew_graph obtient un nouveau jeton d'accès aux agendas et aux contacts.
+pub fn (p Provider) renew_graph(grant Grant) !Token {
+	return p.renew_for(grant, p.graph_scopes.join(' '))!
+}
+
+// open_graph complète une connexion. Une organisation peut refuser les agendas
+// et les contacts : le courrier reste alors utilisable.
+fn (p Provider) open_graph(session Session) Session {
+	if p.graph_scopes.len == 0 {
+		return session
+	}
+	token := p.renew_graph(session.grant) or { return session }
+	return Session{
+		...session
+		reads_calendars: true
+		graph_token:     token
+		grant:           Grant{
+			...session.grant
+			refresh_token: if token.refresh_token == '' {
+				session.grant.refresh_token
+			} else {
+				token.refresh_token
+			}
+		}
+	}
+}
+
+fn (p Provider) renew_for(grant Grant, scope string) !Token {
 	answer := p.request_token({
 		'grant_type':    'refresh_token'
 		'refresh_token': grant.refresh_token
 		'client_id':     grant.client_id
 		'client_secret': grant.client_secret
+		'scope':         scope
 	})!
 	return answer.token()
 }

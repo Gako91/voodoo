@@ -87,6 +87,7 @@ fn (mut a App) apply_contact_field(name string, value string) {
 
 fn (mut a App) apply_event_field(name string, value string) {
 	match name {
+		'event_calendar' { a.state.event_form.calendar_id = value }
 		'event_title' { a.state.event_form.title = value }
 		'event_location' { a.state.event_form.location = value }
 		'event_description' { a.state.event_form.description = value }

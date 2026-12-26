@@ -37,7 +37,7 @@ fn hostile_state() app.AppState {
 	]
 	state.accounts = [domain.Account{ id: hostile, name: hostile, email_address: hostile, incoming: domain.ServerConfig{ host: 'imap.example.com' } }]
 	state.accounts[0].caldav_url = hostile
-	state.account_form = domain.AccountForm{ caldav_url: hostile }
+	state.account_form = domain.AccountForm{ caldav_url: hostile, signature: '</textarea>${hostile}' }
 	state.upcoming = state.events
 	state.calendars = [domain.Calendar{ id: 'c', name: hostile, color: hostile }]
 	state.calendar_error = hostile
@@ -69,10 +69,11 @@ fn test_sign_in_escapes_external_text() {
 		state.sign_in = none
 		state.adding_account = true
 		state.account_form = domain.AccountForm{
-			id:       hostile
-			provider: provider
-			email:    hostile
-			name:     hostile
+			id:        hostile
+			provider:  provider
+			email:     hostile
+			name:      hostile
+			signature: '</textarea>${hostile}'
 		}
 		editor := render_shell(state)
 		assert !editor.contains('<img') && editor.contains('&lt;img')

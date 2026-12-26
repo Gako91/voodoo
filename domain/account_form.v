@@ -20,6 +20,7 @@ pub mut:
 	imap_port     string = '993'
 	imap_security string = 'ssl_tls'
 	caldav_url    string
+	signature     string
 }
 
 pub fn new_account_form(a Account) AccountForm {
@@ -33,6 +34,7 @@ pub fn new_account_form(a Account) AccountForm {
 		port:       a.outgoing.port.str()
 		security:   a.outgoing.security.str()
 		caldav_url: a.caldav_url
+		signature:  a.signature
 	}
 	if a.incoming.host != '' {
 		form.imap_host = a.incoming.host
@@ -49,6 +51,7 @@ pub fn (f AccountForm) apply(base Account) !Account {
 		return Account{
 			...base
 			name:       f.name.trim_space()
+			signature:  tidy_signature(f.signature)
 			updated_at: time.now()
 		}
 	}
@@ -70,6 +73,7 @@ pub fn (f AccountForm) apply(base Account) !Account {
 		}
 		outgoing:      server('SMTP', f.host, f.port, f.security, username)!
 		caldav_url:    caldav_address(f.caldav_url)!
+		signature:     tidy_signature(f.signature)
 		is_active:     true
 		updated_at:    time.now()
 	}

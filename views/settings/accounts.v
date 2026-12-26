@@ -52,6 +52,11 @@ fn render_server(title string, hint string, prefix string, host string, port str
 		markup.field(name: '${prefix}port', label: 'Port', value: port) + '</div></fieldset>'
 }
 
+fn render_signature(signature string) string {
+	return '<fieldset><legend>Signature</legend><p class="muted">Ajoutée à la fin de vos nouveaux messages, et avant la citation dans une réponse ou un transfert.</p>' +
+		markup.textarea('account_signature', 'Texte', signature) + '</fieldset>'
+}
+
 pub fn render_account_form(form domain.AccountForm) string {
 	if form.provider != .none {
 		return render_provider_account(form)
@@ -78,6 +83,7 @@ pub fn render_account_form(form domain.AccountForm) string {
 	keep := if is_new { '' } else { 'Vide : inchangé' }
 	out += '<div class="field"><label for="account_password">Mot de passe</label><input id="account_password" type="password" placeholder="${keep}" data-keep></div></div>'
 	out += '<p class="muted">Le mot de passe est gardé dans le trousseau de votre système.</p>'
+	out += render_signature(form.signature)
 	out += '<div class="pair servers">'
 	out += render_server('Réception (IMAP)', "Laissez vide pour un compte d'envoi seulement.", 'account_imap_',
 		form.imap_host, form.imap_port, form.imap_security, 'imap.exemple.fr')

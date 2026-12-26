@@ -12,6 +12,7 @@ pub:
 
 // apply_fields mémorise les champs saisis dans la page.
 pub fn (mut a App) apply_fields(fields map[string]string) {
+	previous := a.state.draft.account_id
 	for name, value in fields {
 		if name.starts_with('compose_') {
 			// Le message est figé pendant son envoi.
@@ -25,6 +26,10 @@ pub fn (mut a App) apply_fields(fields map[string]string) {
 		} else if name.starts_with('event_') {
 			a.apply_event_field(name, value)
 		}
+	}
+	// Après tous les champs : le texte reçu contient encore l'ancienne signature.
+	if a.state.draft.account_id != previous {
+		a.sign_draft()
 	}
 }
 
@@ -57,6 +62,7 @@ fn (mut a App) apply_account_field(name string, value string) {
 		'account_imap_port' { a.state.account_form.imap_port = value }
 		'account_imap_security' { a.state.account_form.imap_security = value }
 		'account_caldav_url' { a.state.account_form.caldav_url = value }
+		'account_signature' { a.state.account_form.signature = value }
 		'account_username' { a.state.account_form.username = value }
 		else {}
 	}
@@ -110,9 +116,10 @@ pub fn (mut a App) open_compose() {
 	}
 	if a.state.draft.is_empty() {
 		// Une réponse vidée de son contenu devient un nouveau message.
-		a.state.draft.in_reply_to = ''
-		a.state.draft.references = []
-		a.state.draft.account_id = a.state.shown_account()
+		a.state.draft = domain.Draft{
+			account_id: a.state.shown_account()
+		}
+		a.sign_draft()
 	}
 	a.state.set_view(.compose)
 }
@@ -138,7 +145,14 @@ fn (mut a App) start_draft(draft domain.Draft) {
 	if draft.account_id == '' {
 		a.state.draft.account_id = a.state.shown_account()
 	}
+	a.sign_draft()
 	a.open_compose()
+}
+
+// sign_draft met dans le brouillon la signature du compte d'envoi.
+fn (mut a App) sign_draft() {
+	account := a.draft_account() or { return }
+	a.state.draft.sign(account.signature)
 }
 
 pub fn (mut a App) discard_draft() {

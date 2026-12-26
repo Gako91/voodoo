@@ -19,12 +19,16 @@ pub mut:
 	// Réponse : identifiants du message d'origine et de ceux qui le précèdent.
 	in_reply_to string
 	references  []string
+	// Signature telle qu'écrite dans `body`, et première ligne du message cité.
+	signature   string
+	quote_start string
 }
 
-// is_empty ignore le compte et le message d'origine : ils ne constituent pas un contenu.
+// is_empty ignore ce que l'utilisateur n'a pas écrit : le compte, le message
+// d'origine et la signature.
 pub fn (d Draft) is_empty() bool {
-	return d.to == '' && d.cc == '' && d.bcc == '' && d.subject == '' && d.body == ''
-		&& d.attachments.len == 0
+	return d.to == '' && d.cc == '' && d.bcc == '' && d.subject == ''
+		&& d.body.trim_space() in ['', d.signature.trim_space()] && d.attachments.len == 0
 }
 
 // to_email valide le brouillon et le convertit en e-mail envoyé par `account`.

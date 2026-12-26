@@ -56,6 +56,7 @@ pub mut:
 	incoming      ServerConfig
 	outgoing      ServerConfig
 	caldav_url    string // vide : pas d'agenda en ligne ; pour Microsoft, adresse de Graph
+	signature     string // texte ajouté aux messages, vide : aucune
 	is_active     bool
 	created_at    time.Time
 	updated_at    time.Time

@@ -372,6 +372,7 @@ root.addEventListener('input', (e) => {
 root.addEventListener('change', (e) => {
   const { id, value } = e.target;
   if (id === 'event_all_day') syncAllDay();
+  if (id === 'compose_from') send('sender_changed'); // la signature change aussi
   if (id === 'event_start_date' && byId('event_end_date').value < value) byId('event_end_date').value = value;
   const ports = { account_security: ['465', '587'], account_imap_security: ['993', '143'] }[id];
   if (ports) {

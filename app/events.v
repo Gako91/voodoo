@@ -18,6 +18,7 @@ fn (mut a App) dispatch(event string) ! {
 		}
 		'btn_compose' { a.open_compose() }
 		'btn_send_mail' { a.queue_send()! }
+		'sender_changed' {} // le champ « De » est déjà pris en compte
 		'btn_discard_draft' { a.discard_draft() }
 		'btn_add_account' {
 			a.close_account_form()

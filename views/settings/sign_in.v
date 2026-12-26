@@ -65,6 +65,7 @@ fn render_provider_account(form domain.AccountForm) string {
 		value:     form.name
 		autofocus: true
 	)
+	out += render_signature(form.signature)
 	out += '<fieldset><legend>Connexion</legend><p>${markup.esc(form.email)}, connecté avec ${form.provider.label()}.</p>'
 	if form.provider == .microsoft && form.caldav_url == '' {
 		out += '<p>Reconnectez-vous pour ajouter vos agendas et vos contacts Outlook. Le courrier fonctionne sans cela.</p>'

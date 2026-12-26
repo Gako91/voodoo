@@ -3,6 +3,7 @@ module app
 import domain
 import storage
 
+const forward_intro = '---------- Message transféré ----------'
 const forward_prefixes = ['fwd:', 'fw:', 'tr:', 'tr :']
 
 fn (mut a App) reply() {
@@ -25,6 +26,7 @@ fn (mut a App) start_reply(email domain.Email, to []string, cc []string) {
 	quoted := email.body_text.split_into_lines().map('> ' + it).join('\n')
 	in_reply_to, references := email.thread()
 	author := if email.from.name == '' { email.from.address } else { email.from.name }
+	intro := '${author} a écrit :'
 	a.start_draft(domain.Draft{
 		account_id:  email.account_id
 		in_reply_to: in_reply_to
@@ -32,7 +34,8 @@ fn (mut a App) start_reply(email domain.Email, to []string, cc []string) {
 		to:          to.join(', ')
 		cc:          cc.join(', ')
 		subject:     subject
-		body:        '\n\n${author} a écrit :\n${quoted}'
+		body:        '\n\n${intro}\n${quoted}'
+		quote_start: intro
 	})
 }
 
@@ -88,7 +91,7 @@ fn (mut a App) forward() {
 		'Fwd: ${email.subject}'
 	}
 	date := email.date
-	mut lines := ['', '', '---------- Message transféré ----------', 'De : ${mailbox(email.from)}',
+	mut lines := ['', '', forward_intro, 'De : ${mailbox(email.from)}',
 		'Date : ${date.day:02}/${int(date.month):02}/${date.year} à ${date.hhmm()}',
 		'Sujet : ${email.subject}']
 	if email.to.len > 0 {
@@ -102,6 +105,7 @@ fn (mut a App) forward() {
 		account_id:  email.account_id
 		subject:     subject
 		body:        lines.join('\n')
+		quote_start: forward_intro
 		attachments: email.attachments.map(domain.Attachment{
 			...it
 			local_path: ''

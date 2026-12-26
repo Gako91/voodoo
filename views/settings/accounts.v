@@ -27,7 +27,7 @@ pub fn render_accounts_settings(accounts []domain.Account) string {
 	for acc in accounts {
 		name := if acc.name == '' { acc.email_address } else { acc.name }
 		usage := if acc.incoming.host == '' { 'envoi seulement' } else { 'réception et envoi' }
-		out += '<div class="row">${markup.avatar(name)}<div><strong>${markup.esc(name)}</strong><span class="muted">${markup.esc(acc.email_address)} · ${usage}</span></div>'
+		out += '<div class="row">${markup.avatar(acc.email_address)}<div><strong>${markup.esc(name)}</strong><span class="muted">${markup.esc(acc.email_address)} · ${usage}</span></div>'
 		out += '<button class="btn" data-event="edit_account_${markup.esc(acc.id)}">Modifier</button>'
 		out += '<button class="btn quiet danger" data-event="delete_account_${markup.esc(acc.id)}" data-confirm="Supprimer ce compte et ses identifiants ?">Supprimer</button></div>'
 	}

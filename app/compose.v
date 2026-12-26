@@ -111,8 +111,15 @@ pub fn (mut a App) open_compose() {
 		// Une réponse vidée de son contenu devient un nouveau message.
 		a.state.draft.in_reply_to = ''
 		a.state.draft.references = []
+		a.state.draft.account_id = a.state.shown_account()
 	}
 	a.state.set_view(.compose)
+}
+
+// shown_account est le compte du dossier affiché : un nouveau message en part.
+fn (s AppState) shown_account() string {
+	folder := s.selected_folder() or { return '' }
+	return folder.account_id
 }
 
 // start_draft ouvre `draft`, sans jamais écraser un brouillon commencé.
@@ -123,6 +130,9 @@ fn (mut a App) start_draft(draft domain.Draft) {
 		return
 	}
 	a.state.draft = draft
+	if draft.account_id == '' {
+		a.state.draft.account_id = a.state.shown_account()
+	}
 	a.open_compose()
 }
 

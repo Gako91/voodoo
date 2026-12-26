@@ -131,9 +131,13 @@ fn test_folder_tabs_follow_the_selected_account() {
 	out := render_shell(state)
 	assert out.contains('id="tab_b/in"')
 	assert !out.contains('id="tab_a/in"')
-	for id in ['a/in', 'b/in', 'b/perso'] {
-		assert out.contains('id="choice_${id}"'), 'le menu montre tous les comptes'
-	}
+	assert out.contains('id="choice_b/perso"')
+	assert out.contains('Compte affiché : b@x.fr')
+	assert out.contains('id="account_a" data-event="folder_a/in"')
+	assert out.contains('2 non lus dans les autres comptes')
+	assert out.contains('id="account_b" data-event="folder_b/in" aria-current="true"')
+	state.accounts = state.accounts[1..]
+	assert !render_shell(state).contains('id="account_menu"'), 'inutile avec un seul compte'
 	assert out.contains('<span class="badge">5<')
 }
 

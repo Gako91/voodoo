@@ -1,6 +1,7 @@
 module app
 
 import domain
+import storage
 
 fn new_test_app() !App {
 	mut a := new_application(':memory:')!
@@ -82,4 +83,30 @@ fn test_failed_send_keeps_draft_and_success_clears_it() {
 	a.finish_send('')
 	assert a.state.draft == domain.Draft{}
 	assert a.state.current_view == .mail
+}
+
+fn test_new_message_leaves_from_the_shown_account() {
+	mut a := new_application(':memory:')!
+	defer {
+		a.close()
+	}
+	mut folders := storage.new_folder_repository(&a.db)
+	for id in ['a', 'b'] {
+		a.save_account(domain.Account{ id: id, email_address: '${id}@x.fr' })!
+		folders.save_folder(domain.Folder{ id: '${id}/in', account_id: id, folder_type: .inbox })!
+	}
+	a.reload_folders()!
+	a.handle('folder_b/in')
+	a.handle('btn_compose')
+	assert a.state.draft.account_id == 'b'
+	a.handle('folder_a/in')
+	a.handle('btn_compose')
+	assert a.state.draft.account_id == 'a'
+	// Un message commencé garde son expéditeur.
+	a.apply_fields({
+		'compose_subject': 'Bonjour'
+	})
+	a.handle('folder_b/in')
+	a.handle('btn_compose')
+	assert a.state.draft.account_id == 'a'
 }

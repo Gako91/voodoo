@@ -81,7 +81,7 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 3px; backg
 .alert { flex: none; padding: 7px 12px; background: var(--danger); color: var(--on-danger); font-weight: 500; user-select: text; overflow-wrap: anywhere; }
 
 /* Onglets de dossiers */
-.tabs { display: flex; min-width: 0; height: 100%; margin-left: -4px; }
+.tabs { display: flex; flex: none; height: 100%; margin-left: -4px; }
 .tab { position: relative; display: flex; align-items: center; gap: 6px; height: 100%; padding: 0 9px; color: var(--muted); font-weight: 550; white-space: nowrap; cursor: pointer; list-style: none; }
 .tab:hover { color: var(--text); }
 .tab[aria-current] { color: var(--text); font-weight: 700; }
@@ -92,13 +92,21 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 3px; backg
 .menu .tab span { overflow: hidden; text-overflow: ellipsis; }
 .menu .icon { width: 13px; height: 13px; }
 .popup { position: absolute; z-index: 5; top: 40px; left: 0; width: 260px; max-height: 60vh; padding: 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); box-shadow: var(--shadow); overflow-y: auto; }
+.menu.accounts { flex: 0 1 auto; max-width: 250px; min-width: 84px; padding-right: 8px; border-right: 1px solid var(--line); }
+.accounts .tab { padding: 0 4px; color: var(--text); font-weight: 650; }
+.elsewhere { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.accounts .popup { width: 320px; }
+.accounts .avatar { overflow: visible; }
+.choice.account { justify-content: flex-start; min-height: 36px; }
+.choice.account > span:not(.avatar) { flex: 1; min-width: 0; text-align: left; }
+.choice.account small { color: var(--muted); }
 .menu.move { flex: none; min-width: 0; height: auto; }
 .menu.move .popup { top: 32px; left: auto; right: 0; }
 .popup h2 { padding: 8px 8px 3px; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .choice { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 28px; padding: 3px 8px; border-radius: 4px; overflow-wrap: anywhere; }
 .choice:hover { background: var(--hover); }
 .choice[aria-current] { background: var(--selected); color: var(--on-selected); }
-.filter { position: relative; flex: 0 1 220px; min-width: 110px; }
+.filter { position: relative; flex: 0 4 220px; min-width: 110px; }
 .filter .icon { position: absolute; left: 8px; top: 6px; color: var(--muted); }
 .filter input[type=search] { padding-left: 29px; }
 

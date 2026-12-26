@@ -31,6 +31,9 @@ pub fn new_application(db_path string) !App {
 	}
 	application.saved_draft = application.state.draft
 	application.reload_accounts()!
+	if db.get_setting(all_inboxes_setting)! == 'on' {
+		application.state.selected_folder_id = all_inboxes_id
+	}
 	application.reload_view()!
 	return application
 }
@@ -44,6 +47,8 @@ pub fn (mut a App) reload_view() ! {
 		.mail {
 			mut emails := if a.state.is_searching() {
 				mails.search_emails(a.state.search, a.state.found_ids, a.state.list_limit + 1)!
+			} else if a.state.shows_all_inboxes() {
+				mails.list_inboxes(a.state.list_limit + 1)!
 			} else {
 				mails.list_emails(a.state.selected_folder_id, a.state.list_limit + 1)!
 			}

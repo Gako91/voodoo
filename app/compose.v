@@ -118,8 +118,12 @@ pub fn (mut a App) open_compose() {
 
 // shown_account est le compte du dossier affiché : un nouveau message en part.
 fn (s AppState) shown_account() string {
-	folder := s.selected_folder() or { return '' }
-	return folder.account_id
+	if folder := s.selected_folder() {
+		return folder.account_id
+	}
+	// Dans la vue commune, seul un message ouvert désigne un compte.
+	email := s.opened_email or { return '' }
+	return email.account_id
 }
 
 // start_draft ouvre `draft`, sans jamais écraser un brouillon commencé.

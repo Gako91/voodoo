@@ -31,9 +31,13 @@ fn render_status(state app.AppState) string {
 			} else {
 				' parmi les messages déjà reçus dans Voodoo'
 			}
-	} else if folder := state.selected_folder() {
+	} else if state.selected_folder_id != '' {
 		parts << count_label(state.emails.len, 'message', 'messages')
-		unread := state.unread[folder.id]
+		unread := if state.shows_all_inboxes() {
+			inbox_unread(state)
+		} else {
+			state.unread[state.selected_folder_id]
+		}
 		if unread > 0 {
 			parts << count_label(unread, 'non lu', 'non lus')
 		}
@@ -73,6 +77,9 @@ fn render_no_mail(state app.AppState) string {
 		} else {
 			'<div class="next">${button}</div>'
 		}
+	}
+	if state.shows_all_inboxes() {
+		return markup.empty_state('inbox', 'Aucun message', 'Les réceptions de vos comptes sont vides, ou pas encore lues.')
 	}
 	folder := state.selected_folder() or {
 		if state.receives_mail() {
@@ -158,8 +165,21 @@ fn render_close_search(state app.AppState) string {
 	return '<button class="btn quiet square" id="btn_close_search" data-event="btn_close_search"${cancel} aria-label="Quitter la recherche" title="Quitter la recherche (Échap)">${markup.icon('close')}</button>'
 }
 
-// render_place nomme le dossier d'un résultat, et son compte s'il y en a plusieurs.
+// short_address réduit une adresse à son domaine s'il suffit à la reconnaître.
+fn short_address(state app.AppState, account domain.Account) string {
+	host := account.email_address.all_after_last('@')
+	same := state.accounts.filter(it.email_address.all_after_last('@') == host)
+	return if same.len > 1 { account.email_address } else { host }
+}
+
+// render_place nomme le dossier d'un résultat, et son compte s'il y en a
+// plusieurs ; dans la vue commune, le compte suffit.
 fn render_place(state app.AppState, email domain.Email) string {
+	if state.shows_all_inboxes() && !state.is_searching() {
+		account := state.account(email.account_id) or { return '' }
+		address := markup.esc(account.email_address)
+		return '<span class="folder account" title="${address}">${markup.esc(short_address(state, account))}</span> '
+	}
 	if !state.is_searching() {
 		return ''
 	}

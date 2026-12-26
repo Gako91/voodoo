@@ -38,7 +38,7 @@ Phase 5 : Recherche, Polissage UI & Tests
 - Fait : filtrage instantané côté page dans la liste affichée ; Entrée cherche dans tous les dossiers et comptes (FTS5, accents ignorés, début de mot accepté).
 - Fait : à la demande, recherche sur le serveur (IMAP SEARCH) dans tous les dossiers ; les messages trouvés sont gardés à part, sans trou dans la liste de leur dossier.
 5.2 Amélioration visuelle :
-- Fait : layout compact HTML/CSS, thème clair / sombre / système, raccourcis clavier.
+- Fait : sélecteur de compte, dossiers usuels en icônes, réceptions de tous les comptes réunies, layout compact HTML/CSS, thème clair / sombre / système, raccourcis clavier.
 5.3 Tests unitaires :
-- Fait : 33 fichiers *_test.v (graph, online_edit, search, exchange, oauth, access, sign_in, html, html_safe, watcher, mail_watch, mail_search, thread, wire, mime, ical, caldav, calendar_sync, imap, smtp, mail_service, contact_repo, mail_repo, download, location, views, attachments, compose, draft, events, mail_sync, moves, main).
+- Fait : 34 fichiers *_test.v (all_inboxes, graph, online_edit, search, exchange, oauth, access, sign_in, html, html_safe, watcher, mail_watch, mail_search, thread, wire, mime, ical, caldav, calendar_sync, imap, smtp, mail_service, contact_repo, mail_repo, download, location, views, attachments, compose, draft, events, mail_sync, moves, main).
 - Reste : tests dédiés pour storage/account_repo.v, storage/folder_repo.v et storage/calendar_repo.v.

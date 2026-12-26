@@ -17,9 +17,8 @@ fn folder_label(folder domain.Folder) string {
 }
 
 // render_account_menu nomme le compte affiché et mène aux autres. Avec un seul
-// compte, il n'apprendrait rien.
+// compte, il n'apprendrait rien. `shown_id` est vide pour la vue commune.
 fn render_account_menu(state app.AppState, shown_id string) string {
-	shown := state.account(shown_id) or { return '' }
 	if state.accounts.len < 2 {
 		return ''
 	}
@@ -47,15 +46,34 @@ fn render_account_menu(state app.AppState, shown_id string) string {
 		current := if is_shown { ' aria-current="true"' } else { '' }
 		choices += '<button class="choice account" id="account_${markup.esc(account.id)}" data-event="folder_${markup.esc(home.id)}"${current}>${address}${render_count(count, 'non lus')}</button>'
 	}
-	email := markup.esc(shown.email_address)
-	// Un nombre passerait pour celui du compte affiché.
-	hint := '${elsewhere} non lus dans les autres comptes'
-	dot := if elsewhere > 0 {
-		'<i class="elsewhere" role="img" aria-label="${hint}" title="${hint}"></i>'
-	} else {
-		''
+	if state.has_all_inboxes() {
+		current := if shown_id == '' { ' aria-current="true"' } else { '' }
+		choices = '<button class="choice account" id="account_all" data-event="folder_${app.all_inboxes_id}"${current}>${all_accounts}${render_count(inbox_unread(state), 'non lus')}</button>' +
+			choices
 	}
-	return '<details class="menu accounts" id="account_menu"><summary class="tab" title="Compte affiché : ${email}">${markup.avatar(shown.email_address)}<span>${email}</span>${dot}${markup.icon('down')}</summary><div class="popup" id="account_popup" data-scroll>${choices}</div></details>'
+	title, label, dot := if shown := state.account(shown_id) {
+		// Un nombre passerait pour celui du compte affiché.
+		hint := '${elsewhere} non lus dans les autres comptes'
+		email := markup.esc(shown.email_address)
+		'Compte affiché : ${email}', '${markup.avatar(shown.email_address)}<span>${email}</span>', if elsewhere > 0 {
+			'<i class="elsewhere" role="img" aria-label="${hint}" title="${hint}"></i>'
+		} else {
+			''
+		}
+	} else {
+		'Réceptions de tous les comptes', all_accounts, ''
+	}
+	return '<details class="menu accounts" id="account_menu"><summary class="tab" title="${title}">${label}${dot}${markup.icon('down')}</summary><div class="popup" id="account_popup" data-scroll>${choices}</div></details>'
+}
+
+const all_accounts = '<span class="avatar all">${markup.icon('inbox')}</span><span>Tous les comptes</span>'
+
+pub fn inbox_unread(state app.AppState) int {
+	mut total := 0
+	for folder in state.inboxes() {
+		total += state.unread[folder.id]
+	}
+	return total
 }
 
 fn render_count(count int, label string) string {
@@ -69,6 +87,9 @@ fn render_count(count int, label string) string {
 // render_folder_tabs montre le compte affiché, ses dossiers usuels en onglets et
 // les autres dans un menu.
 fn render_folder_tabs(state app.AppState) string {
+	if state.shows_all_inboxes() {
+		return render_account_menu(state, '')
+	}
 	selected := state.selected_folder() or { return '<h1>Courrier</h1>' }
 	folders := state.folders.filter(it.account_id == selected.account_id)
 	mut out := render_account_menu(state, selected.account_id)

@@ -69,19 +69,22 @@ fn one_line(text string, fallback string) string {
 	return if line == '' { fallback } else { line }
 }
 
-// show_mail ouvre le message d'une notification, ou la réception.
+// show_mail ouvre le message d'une notification, ou les réceptions s'il y en a
+// plusieurs à montrer.
 fn (mut a App) show_mail(id string) ! {
 	mut mails := storage.new_mail_repository(&a.db)
 	if email := mails.get_email_by_id(id) {
-		a.open_folder(email.folder_id)
+		in_common := a.state.shows_all_inboxes()
+			&& a.state.inboxes().any(it.id == email.folder_id)
+		a.open_folder(if in_common { all_inboxes_id } else { email.folder_id })
 		a.open_email(id)!
 		return
 	}
-	for folder in a.state.folders {
-		if folder.folder_type == .inbox {
-			a.open_folder(folder.id)
-			return
-		}
+	inboxes := a.state.inboxes()
+	if inboxes.len > 1 {
+		a.open_folder(all_inboxes_id)
+	} else if inboxes.len == 1 {
+		a.open_folder(inboxes[0].id)
 	}
 }
 

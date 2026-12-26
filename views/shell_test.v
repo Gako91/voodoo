@@ -287,3 +287,23 @@ fn test_outlook_editors_offer_a_destination_and_freeze() {
 	state.set_view(.calendar)
 	assert !render_shell(state).contains('btn_save_event')
 }
+
+fn test_common_inbox_names_the_account_of_each_message() {
+	mut state := hostile_state()
+	state.accounts << domain.Account{ id: 'b', email_address: 'b@x.fr' }
+	state.folders = [
+		domain.Folder{ id: 'a/in', account_id: hostile, folder_type: .inbox },
+		domain.Folder{ id: 'b/in', account_id: 'b', folder_type: .inbox },
+	]
+	state.emails = [domain.Email{ id: 'm', account_id: 'b', folder_id: 'b/in' }]
+	state.selected_folder_id = 'b/in'
+	assert render_shell(state).contains('id="account_all" data-event="folder_*"')
+	state.selected_folder_id = app.all_inboxes_id
+	out := render_shell(state)
+	assert !out.contains('<img')
+	assert out.contains('title="b@x.fr">x.fr</span>')
+	state.accounts << domain.Account{ id: 'c', email_address: 'c@x.fr' }
+	assert render_shell(state).contains('title="b@x.fr">b@x.fr</span>'), 'même domaine : adresse entière'
+	assert out.contains('Réceptions de tous les comptes')
+	assert out.contains('id="account_all" data-event="folder_*" aria-current="true"')
+}

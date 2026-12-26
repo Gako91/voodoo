@@ -108,7 +108,7 @@ fn (mut a App) read_again(folder_id string) ! {
 			folder.is_synced = false
 		}
 	}
-	if folder_id == a.state.selected_folder_id {
+	if folder_id == a.state.selected_folder_id || a.state.shows_all_inboxes() {
 		a.request_sync()
 	}
 }

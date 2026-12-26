@@ -47,7 +47,7 @@ pub fn (mut a App) take_sync_requests() ![]sync_engine.MailRequest {
 		}
 		requests << sync_engine.MailRequest{
 			account:    account
-			folder_id:  a.state.selected_folder_id
+			folder_id:  a.state.read_folder(account)
 			load_older: a.state.wants_older()
 			known:      known
 		}
@@ -96,6 +96,9 @@ pub fn (s AppState) can_load_more() bool {
 	if s.is_searching() {
 		return s.more_local
 	}
+	if s.shows_all_inboxes() {
+		return s.more_local || (s.receives_mail() && s.inboxes().any(it.has_older))
+	}
 	folder := s.selected_folder() or { return false }
 	return s.more_local || (folder.has_older && s.receives_mail())
 }
@@ -123,10 +126,14 @@ fn (mut a App) open_folder(id string) {
 	a.leave_search()
 	a.state.list_limit = emails_per_page
 	a.state.selected_email_id = ''
-	if folder := a.state.selected_folder() {
-		if !folder.is_synced {
-			a.request_sync()
-		}
+	a.remember_all_inboxes() or { a.state.set_error(err.msg()) }
+	shown := if a.state.shows_all_inboxes() {
+		a.state.inboxes()
+	} else {
+		a.state.folders.filter(it.id == id)
+	}
+	if shown.any(!it.is_synced) {
+		a.request_sync()
 	}
 }
 
@@ -134,6 +141,9 @@ fn (mut a App) open_folder(id string) {
 fn (mut a App) reload_folders() ! {
 	mut repo := storage.new_folder_repository(&a.db)
 	a.state.folders = repo.list_folders()!
+	if a.state.shows_all_inboxes() && a.state.has_all_inboxes() {
+		return
+	}
 	if a.state.selected_folder() == none {
 		a.state.selected_folder_id = if a.state.folders.len > 0 {
 			a.state.folders[0].id

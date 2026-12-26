@@ -17,16 +17,6 @@ fn nav_button(name string, label string, key int, active bool, unread int) strin
 	return '<button class="nav" id="nav_${name}" data-event="nav_${name}" title="${label} (${key})"${current}>${markup.icon(name)}<span class="sr">${label}</span>${badge}</button>'
 }
 
-fn inbox_unread(state app.AppState) int {
-	mut total := 0
-	for folder in state.folders {
-		if folder.folder_type == .inbox {
-			total += state.unread[folder.id]
-		}
-	}
-	return total
-}
-
 // render_shell produit le HTML complet de la fenêtre pour l'état donné.
 pub fn render_shell(state app.AppState) string {
 	view := state.current_view
@@ -50,7 +40,7 @@ pub fn render_shell(state app.AppState) string {
 	mut out := '<div class="shell" data-theme="${state.theme}"${sync}${calendars}${online}${mark}${move}${download}${layout}${sign_in}${search}><nav class="rail" aria-label="Navigation">'
 	pending := if state.is_busy || !state.draft.is_empty() { ' pending' } else { '' }
 	out += '<button class="nav write${pending}" id="btn_compose" data-event="btn_compose" title="${compose} (N)">${markup.icon('edit')}<span class="sr">${compose}</span></button>'
-	out += nav_button('mail', 'Courrier', 1, view in [.mail, .compose], inbox_unread(state))
+	out += nav_button('mail', 'Courrier', 1, view in [.mail, .compose], mail.inbox_unread(state))
 	out += nav_button('calendar', 'Calendrier', 2, view == .calendar, 0)
 	out += nav_button('contacts', 'Contacts', 3, view == .contacts, 0)
 	out += '<span class="spacer"></span>'

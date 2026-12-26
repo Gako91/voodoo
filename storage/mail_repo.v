@@ -41,6 +41,23 @@ pub fn (mut r MailRepository) list_emails(folder_id string, limit int) ![]domain
 	return rows.map(email_from_row(it))
 }
 
+// list_inboxes réunit les réceptions de tous les comptes. La liste s'arrête à la
+// première date où l'une d'elles n'est plus complète : plus loin, il manquerait
+// des messages sans que rien ne le montre.
+pub fn (mut r MailRepository) list_inboxes(limit int) ![]domain.Email {
+	mut complete_from := ''
+	// Le plus petit numéro est le plus ancien arrivé, même si un message a été
+	// déplacé vers la réception depuis.
+	for row in r.db.db.exec("SELECT (SELECT date FROM emails WHERE folder_id = folders.id AND is_apart = 0 ORDER BY uid LIMIT 1) FROM folders WHERE folder_type = 'inbox' AND has_older = 1;")! {
+		if row.vals[0] > complete_from {
+			complete_from = row.vals[0]
+		}
+	}
+	rows := r.db.db.exec_param("SELECT ${email_list_columns}, substr(body_text, 1, ${preview_length}) FROM emails WHERE folder_id IN (SELECT id FROM folders WHERE folder_type = 'inbox') AND is_apart = 0 AND date >= ? ORDER BY date DESC, uid DESC LIMIT ${limit};",
+		complete_from)!
+	return rows.map(email_from_row(it))
+}
+
 fn email_from_row(row sqlite.Row) domain.Email {
 	v := row.vals
 	return domain.Email{

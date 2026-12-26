@@ -39,6 +39,10 @@ pub mut:
 	emails             []domain.Email // textes réduits à un aperçu
 	opened_email       ?domain.Email
 	search             string // mots cherchés dans tous les dossiers, ou vide
+	plain_text         bool   // préférer le texte seul, pour le message ouvert
+	remote_images      bool   // montrer ses images distantes
+	reading_html       bool
+	html_failed        string // message dont la mise en page n'a pas pu être lue
 	list_limit         int = emails_per_page // messages affichés au plus
 	more_local         bool   // la base en contient d'autres
 	older_folder       string // dossier dont on veut des messages plus anciens

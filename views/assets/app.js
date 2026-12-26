@@ -79,6 +79,7 @@ function display(html, isLatest, quiet) {
   if (next.querySelector('.shell[data-mark]')) runTask('mail.mark_read');
   if (next.querySelector('.shell[data-move]')) runTask('mail.move');
   if (next.querySelector('.shell[data-download]')) runTask('mail.download');
+  if (next.querySelector('.shell[data-layout]')) runTask('mail.html');
   if (!isLatest) return; // une réponse plus récente a priorité
 
   // Pendant une saisie, seule la barre latérale est mise à jour.
@@ -97,7 +98,8 @@ function display(html, isLatest, quiet) {
   const openMenus = quiet ? [...root.querySelectorAll('.menu[open]')].map((el) => el.id) : [];
   const wasReading = root.querySelector('.reader');
 
-  root.replaceChildren(...next.childNodes);
+  replacePage(next);
+  showLayout();
 
   for (const [id, value] of kept) if (byId(id)) byId(id).value = value;
   root.querySelectorAll('[data-filter]').forEach(applyFilter);
@@ -125,6 +127,82 @@ function display(html, isLatest, quiet) {
     if (caret && caret[0] !== null) byId(focused).setSelectionRange(...caret);
   }
 }
+
+// Un cadre déplacé dans la page perd son contenu : si le même message reste
+// ouvert, tout est remplacé autour de lui.
+function replacePage(next) {
+  let kept = byId('mail_layout');
+  let fresh = next.querySelector('#mail_layout');
+  if (!kept || !fresh || kept.dataset.message !== fresh.dataset.message || kept.dataset.images !== fresh.dataset.images) {
+    root.replaceChildren(...next.childNodes);
+    return;
+  }
+  while (kept !== root) {
+    const parent = kept.parentNode;
+    const siblings = [...fresh.parentNode.childNodes];
+    const place = siblings.indexOf(fresh);
+    for (const el of [...parent.childNodes]) if (el !== kept) el.remove();
+    kept.before(...siblings.slice(0, place));
+    kept.after(...siblings.slice(place + 1));
+    kept = parent;
+    fresh = fresh.parentNode;
+    if (kept !== root) {
+      for (const { name } of [...kept.attributes]) if (!fresh.hasAttribute(name)) kept.removeAttribute(name);
+      for (const { name, value } of [...fresh.attributes]) if (kept.getAttribute(name) !== value) kept.setAttribute(name, value);
+    }
+  }
+}
+
+// La mise en page du message est écrite dans un cadre sans script : V l'a déjà
+// nettoyée, et sa politique n'autorise aucune requête.
+async function showLayout() {
+  const frame = byId('mail_layout');
+  if (!frame) return;
+  const notice = byId('blocked_images');
+  if (frame.dataset.blocked && notice) notice.hidden = frame.dataset.blocked === '0';
+  if (frame.dataset.blocked) return;
+  frame.dataset.blocked = '0';
+  try {
+    const { html, blocked } = JSON.parse(await window.__vulpi__.invoke('mail.layout', frame.dataset.message));
+    if (!frame.isConnected) return;
+    frame.dataset.blocked = String(blocked);
+    if (byId('blocked_images')) byId('blocked_images').hidden = blocked === 0;
+    const page = frame.contentDocument;
+    page.open();
+    page.write(html);
+    page.close();
+    fitLayout(frame);
+  } catch (err) {
+    if (frame.isConnected) showError(err);
+  }
+}
+
+// Le cadre prend la hauteur du message : c'est la lecture qui défile.
+function fitLayout(frame) {
+  let changes = 0;
+  const fit = () => {
+    const page = frame.contentDocument?.body;
+    if (!page) return;
+    const height = Math.min(30000, Math.ceil(Math.max(page.scrollHeight, page.offsetHeight)) + 1);
+    // Un message dont la hauteur dépend de celle du cadre grandirait sans fin.
+    if (Math.abs(height - frame.offsetHeight) > 1 && changes++ < 200) frame.style.height = `${height}px`;
+  };
+  fit();
+  new ResizeObserver(fit).observe(frame.contentDocument.body);
+}
+
+// Les touches tapées dans le cadre n'arrivent pas ici : la page reprend le focus.
+window.addEventListener('blur', () => setTimeout(() => {
+  if (document.activeElement?.id !== 'mail_layout') return;
+  document.activeElement.blur();
+  window.focus();
+}));
+document.addEventListener('copy', (e) => {
+  const selected = byId('mail_layout')?.contentWindow.getSelection().toString();
+  if (!selected || document.getSelection().toString()) return;
+  e.clipboardData.setData('text/plain', selected);
+  e.preventDefault();
+});
 
 // Une tâche de fond à la fois par commande ; le rendu suivant relance la file.
 async function runTask(command, then = 'refresh') {
@@ -336,6 +414,7 @@ document.addEventListener('keydown', (e) => {
 
 // Annonces de V : un serveur signale un message, ou une notification est ouverte.
 window.__vulpi__.listen?.('mail:changed', () => send('mail_changed'));
+window.__vulpi__.listen?.('mail:write', (link) => send(link));
 window.__vulpi__.listen?.('mail:open', (id) => send(`show_mail_${id}`));
 
 send('auto_sync');

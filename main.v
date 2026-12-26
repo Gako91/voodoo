@@ -7,6 +7,7 @@ import sync
 import time
 import vulpi.capabilities
 import vulpi.ipc
+import vulpi.plugins.opener
 import vulpi.webview
 import app
 import domain
@@ -14,6 +15,7 @@ import security
 import services
 import storage
 import views
+import views.mail
 
 const window_width = 1240
 const window_height = 800
@@ -21,9 +23,12 @@ const min_window_width = 960
 const min_window_height = 600
 const window_name = 'main'
 const app_origin = 'vulpi://app'
-// Envoi, réception, agendas, marquage, déplacement, téléchargement et choix d'un fichier occupent
+// Les images distantes ne sont chargées que dans le cadre d'un message, dont la
+// propre politique les interdit tant qu'elles ne sont pas demandées.
+const content_policy = webview.default_csp_header.replace('img-src ', 'img-src https: ')
+// Envoi, réception, agendas, marquage, déplacement, mise en page, téléchargement et choix d'un fichier occupent
 // chacun un thread au plus ; les autres gardent l'interface réactive.
-const ipc_workers = 9
+const ipc_workers = 10
 const ipc_queue_size = 64
 
 @[heap]
@@ -36,6 +41,7 @@ mut:
 	attach_dir string = os.home_dir()
 	// Prévient des nouveaux messages, une fois la fenêtre ouverte.
 	watch ?&services.MailWatch
+	view  ?webview.WebView
 	// Les gestionnaires IPC peuvent s'exécuter hors du thread principal.
 	mu &sync.Mutex = sync.new_mutex()
 }
@@ -253,6 +259,7 @@ fn show_notice(notice app.MailNotice) {
 
 // connect_view relie à la page les annonces qui ne viennent pas d'elle.
 fn (mut ui VoodooUI) connect_view(view webview.WebView) {
+	ui.view = view
 	webview.set_notification_app_name('Voodoo')
 	webview.set_notification_focus_window(webview.native_window_handle(view))
 	webview.on_notification_activated(fn [view] (ev webview.NotificationActivatedEvent) {
@@ -375,6 +382,52 @@ fn (mut ui VoodooUI) download_next() {
 	ui.mu.unlock()
 }
 
+// read_html lit la mise en page du message ouvert, sans bloquer l'interface.
+fn (mut ui VoodooUI) read_html() {
+	ui.mu.lock()
+	request := ui.app.take_html() or {
+		ui.mu.unlock()
+		return
+	}
+	ui.mu.unlock()
+
+	mut failure := ''
+	html := services.read_html(request, ui.credentials) or {
+		failure = reason(err)
+		''
+	}
+
+	ui.mu.lock()
+	ui.app.finish_html(request.email_id, html, failure)
+	ui.mu.unlock()
+}
+
+// message_layout renvoie la page nettoyée du message ouvert.
+fn (mut ui VoodooUI) message_layout(id string) !string {
+	ui.mu.lock()
+	html, remote_images := ui.app.opened_html(id) or {
+		ui.mu.unlock()
+		return err
+	}
+	ui.mu.unlock()
+	return json2.encode(mail.render_message_document(html, remote_images))
+}
+
+// open_link confie un lien cliqué dans un message au navigateur du système.
+fn (mut ui VoodooUI) open_link(url string) {
+	view := ui.view or { return }
+	if url.to_lower().starts_with('mailto:') {
+		webview.emit_event(view, 'mail:write', json2.encode(url)) or {}
+		return
+	}
+	browser := opener.new_opener(
+		policy: capabilities.OpenerPolicy{
+			allowed_url_schemes: ['http', 'https']
+		}
+	)
+	browser.open_url(url, '') or { ui.set_error('Lien non ouvert : ${err}') }
+}
+
 struct PickedFiles {
 	paths   []string
 	failure string
@@ -489,6 +542,15 @@ fn run_window(mut ui VoodooUI) ! {
 		return ''
 	})
 
+	router.register('mail.html', fn [mut ui] (_ ipc.Message) !string {
+		ui.read_html()
+		return ''
+	})
+
+	router.register('mail.layout', fn [mut ui] (msg ipc.Message) !string {
+		return ui.message_layout(msg.payload)!
+	})
+
 	router.register('mail.attach', fn [mut ui] (_ ipc.Message) !string {
 		ui.attach_files()!
 		return ''
@@ -497,7 +559,7 @@ fn run_window(mut ui VoodooUI) ! {
 	// Vulpi refuse tout par défaut : seules ces commandes sont ouvertes.
 	mut perms := capabilities.new_permission_set()
 	for command in ['ui.event', 'draft.save', 'mail.send', 'mail.sync', 'calendar.sync',
-		'mail.mark_read', 'mail.move', 'mail.download', 'mail.attach'] {
+		'mail.mark_read', 'mail.move', 'mail.download', 'mail.attach', 'mail.html', 'mail.layout'] {
 		perms.grant(capabilities.Capability{
 			window:  window_name
 			command: command
@@ -505,14 +567,20 @@ fn run_window(mut ui VoodooUI) ! {
 		})
 	}
 
+	webview.default_protocol_registry().set_csp(content_policy)
 	mut view := webview.create(
-		title:      'Voodoo — Client Email & Calendrier'
-		url:        '${app_origin}/index.html'
-		width:      window_width
-		height:     window_height
-		min_width:  min_window_width
-		min_height: min_window_height
-		app_id:     'voodoo'
+		title:         'Voodoo — Client Email & Calendrier'
+		url:           '${app_origin}/index.html'
+		width:         window_width
+		height:        window_height
+		min_width:     min_window_width
+		min_height:    min_window_height
+		app_id:        'voodoo'
+		csp:           content_policy
+		on_new_window: fn [mut ui] (request webview.NewWindowRequest) webview.NewWindowDecision {
+			ui.open_link(request.url)
+			return webview.NewWindowDecision{}
+		}
 	)!
 	webview.attach_view_bridge(mut view, mut router, perms, window_name, app_origin)!
 	mut queue := ipc.new_dispatch_queue(router, ipc_workers, ipc_queue_size)!

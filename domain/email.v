@@ -67,6 +67,8 @@ pub mut:
 	reply_to    []EmailAddress
 	body_text   string
 	body_html   string
+	has_html    bool // une mise en page est dans la base, lue à part
+	html_known  bool // le serveur a déjà été interrogé à ce sujet
 	attachments []Attachment
 	date        time.Time
 	is_read     bool

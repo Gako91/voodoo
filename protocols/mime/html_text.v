@@ -127,16 +127,22 @@ fn tag_name(tag string) string {
 
 // skip_element renvoie la position qui suit `</name>`.
 fn skip_element(source string, start int, name string) int {
+	_, after := find_close(source, start, name) or { return source.len }
+	return after
+}
+
+// find_close renvoie le début de `</name>` et la position qui le suit.
+fn find_close(source string, start int, name string) ?(int, int) {
 	mut i := start
 	for {
-		i = source.index_after('</', i) or { return source.len }
-		end := source.index_after('>', i) or { return source.len }
+		i = source.index_after('</', i)?
+		end := source.index_after('>', i)?
 		if tag_name(source[i + 1..end]) == name {
-			return end + 1
+			return i, end + 1
 		}
 		i += 2
 	}
-	return source.len
+	return none
 }
 
 fn attribute(tag string, name string) string {

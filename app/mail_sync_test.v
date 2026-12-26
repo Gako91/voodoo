@@ -488,3 +488,53 @@ fn test_only_real_arrivals_are_announced() {
 	assert a.take_notice() == none, 'les messages passés sous silence le restent'
 	a.close()
 }
+
+fn test_layout_is_read_once_then_shown() {
+	mut a := new_test_app()!
+	sync(mut a, snapshot(1, 1, [domain.MessageFlags{ uid: 1 }, domain.MessageFlags{ uid: 2 }],
+		[mail(1, true), mail(2, true)]))!
+	assert a.take_html() == none, 'aucun message ouvert'
+	a.handle('email_acc/INBOX#1')
+	assert a.state.wants_html() && !a.state.shows_html()
+	request := a.take_html() or { panic('lecture attendue') }
+	assert request.uid == 1 && request.folder.id == 'acc/INBOX'
+	assert a.take_html() == none, 'une seule à la fois'
+
+	// Le message fermé entre-temps garde quand même sa mise en page.
+	a.handle('email_acc/INBOX#2')
+	a.finish_html('acc/INBOX#1', '<p>un</p>', '')
+	a.handle('refresh')
+	assert !a.state.shows_html()
+	a.take_html() or { panic('lecture attendue') }
+	a.finish_html('acc/INBOX#2', '', 'panne')
+	a.handle('refresh')
+	assert !a.state.wants_html(), 'pas de nouvel essai en boucle'
+
+	a.handle('email_acc/INBOX#1')
+	assert a.state.shows_html() && !a.state.wants_html()
+	html, images := a.opened_html('acc/INBOX#1')!
+	assert html == '<p>un</p>' && !images
+	if _, _ := a.opened_html('acc/INBOX#2') {
+		assert false
+	}
+	a.handle('btn_images')
+	_, shown := a.opened_html('acc/INBOX#1')!
+	assert shown
+	a.handle('btn_plain_text')
+	assert !a.state.shows_html()
+	a.handle('email_acc/INBOX#2')
+	assert a.state.wants_html(), 'rouvert : nouvel essai'
+	a.handle('email_acc/INBOX#1')
+	assert a.state.shows_html() && !a.state.remote_images, 'accord donné pour une seule ouverture'
+	a.close()
+}
+
+fn test_mail_links_start_a_draft() {
+	mut a := new_test_app()!
+	a.handle('mailto:zoe%2Bvoodoo@example.com?cc=intrus@x&Subject=D%C3%A9sinscription%0D%0ABcc:x')
+	assert a.state.current_view == .compose
+	assert a.state.draft.to == 'zoe+voodoo@example.com'
+	assert a.state.draft.subject == 'Désinscription  Bcc:x'
+	assert a.state.draft.cc == '' && a.state.draft.bcc == ''
+	a.close()
+}

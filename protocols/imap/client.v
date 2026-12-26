@@ -14,6 +14,8 @@ const max_text_bytes = 256 * 1024
 // Nouveaux messages lus par dossier à chaque réception, et par commande.
 const max_new_messages = 200
 const messages_per_batch = 50
+// La mise en page des messages qui arrivent est lue d'avance, sauf s'ils sont nombreux.
+const max_prefetched = 20
 
 // ImapClient lit une boîte sans la modifier : les dossiers sont ouverts par
 // EXAMINE et les corps lus par BODY.PEEK. Seuls mark_read, save_sent et
@@ -182,8 +184,10 @@ pub fn (mut c ImapClient) fetch_mailbox(folder domain.Folder, known domain.Known
 		}
 	}
 	mut emails := []domain.Email{}
-	for uids in batches(flags.map(it.uid).filter(it !in have)) {
-		emails << c.fetch_emails(folder, uids)!
+	missing := flags.map(it.uid).filter(it !in have)
+	prefetch := have.len > 0 && missing.len <= max_prefetched
+	for uids in batches(missing) {
+		emails << c.fetch_emails(folder, uids, prefetch)!
 	}
 	return domain.MailboxUpdate{
 		folder_id:    folder.id
@@ -229,10 +233,11 @@ fn has_flag(flags []string, name string) bool {
 	return flags.any(it.to_lower() == name.to_lower())
 }
 
-fn (mut c ImapClient) fetch_emails(folder domain.Folder, uids []u32) ![]domain.Email {
+fn (mut c ImapClient) fetch_emails(folder domain.Folder, uids []u32, with_html bool) ![]domain.Email {
 	mut emails := []domain.Email{}
 	mut parts := map[u32]TextPart{}
 	mut by_section := map[string][]u32{}
+	mut structures := map[u32]netimap.BodyStructure{}
 	for m in c.session.uid_fetch(netimap.seq_set(uids), '(UID FLAGS INTERNALDATE ENVELOPE BODYSTRUCTURE)')! {
 		if m.uid == 0 || m.uid !in uids {
 			continue
@@ -253,6 +258,7 @@ fn (mut c ImapClient) fetch_emails(folder domain.Folder, uids []u32) ![]domain.E
 		}
 		if structure := m.structure {
 			content := inspect(structure)
+			structures[m.uid] = structure
 			email.attachments = content.attachments
 			if part := content.text {
 				parts[m.uid] = part
@@ -272,6 +278,10 @@ fn (mut c ImapClient) fetch_emails(folder domain.Folder, uids []u32) ![]domain.E
 	}
 	for mut email in emails {
 		email.body_text = texts[email.uid]
+		if with_html && email.uid in structures {
+			email.body_html = c.read_html(structures[email.uid], email.uid)!
+			email.html_known = true
+		}
 	}
 	return emails
 }

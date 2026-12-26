@@ -48,6 +48,9 @@ fn (mut a App) dispatch(event string) ! {
 		'btn_delete_mail' { a.delete_opened()! }
 		'btn_close_mail' { a.state.selected_email_id = '' }
 		'btn_close_search' { a.find_mail('') }
+		'btn_plain_text' { a.state.plain_text = true }
+		'btn_layout' { a.state.plain_text = false }
+		'btn_images' { a.state.remote_images = true }
 		'btn_load_more' { a.load_more() }
 		'btn_close_event' { a.state.viewed_event = none }
 		'notify_on' { a.set_notifies(true)! }
@@ -71,6 +74,8 @@ fn (mut a App) dispatch_item(event string) ! {
 		a.move_opened(event.all_after('move_'))!
 	} else if event.starts_with('find_') {
 		a.find_mail(event.all_after_first('find_'))
+	} else if event.starts_with('mailto:') {
+		a.write_to(event)
 	} else if event.starts_with('show_mail_') {
 		a.show_mail(event.all_after('show_mail_'))!
 	} else if event.starts_with('folder_') {
@@ -96,6 +101,9 @@ fn (mut a App) dispatch_item(event string) ! {
 
 fn (mut a App) open_email(id string) ! {
 	a.state.selected_email_id = id
+	a.state.plain_text = false
+	a.state.remote_images = false
+	a.state.html_failed = ''
 	mut mails := storage.new_mail_repository(&a.db)
 	if mails.mark_read(id)! && a.state.receives_mail() {
 		a.state.mark_pending = true

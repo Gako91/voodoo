@@ -70,6 +70,17 @@ pub fn receive_mail(request sync_engine.MailRequest, credentials security.Creden
 	return sync_engine.fetch_mail(request, password)!
 }
 
+// read_html lit la mise en page d'un message, vide s'il n'en a pas.
+pub fn read_html(request domain.HtmlRequest, credentials security.CredentialStore) !string {
+	password := credentials.get(security.account_key(request.account.id))!
+	mut client := imap.new_imap_client(request.account.incoming)
+	client.connect(password)!
+	defer {
+		client.disconnect()
+	}
+	return client.fetch_html(request.folder, request.uid)!
+}
+
 // mark_read signale des lectures au serveur et renvoie celles qu'il a acceptées ;
 // un dossier refusé n'empêche pas les autres.
 pub fn mark_read(request domain.MarkRequest, credentials security.CredentialStore, mut errors []string) ![]domain.ReadMarks {

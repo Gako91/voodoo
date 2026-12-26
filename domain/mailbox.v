@@ -10,6 +10,15 @@ pub:
 	attachment Attachment
 }
 
+// HtmlRequest désigne un message dont la mise en page reste à lire.
+pub struct HtmlRequest {
+pub:
+	account  Account
+	folder   Folder
+	email_id string
+	uid      u32
+}
+
 // ReadMarks désigne des messages d'un dossier lus dans Voodoo, que le serveur
 // croit encore non lus.
 pub struct ReadMarks {

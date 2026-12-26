@@ -5,8 +5,9 @@ import domain
 import json2
 import time
 
-const email_columns = 'id, account_id, folder_id, message_id, subject, from_name, from_address, body_html, date, is_read, is_flagged, is_draft, priority, in_reply_to, created_at, uid, to_list, cc_list, reply_to_list, attachments'
-const email_list_columns = "id, account_id, folder_id, message_id, subject, from_name, from_address, '', date, is_read, is_flagged, is_draft, priority, in_reply_to, created_at, uid, to_list, cc_list, reply_to_list, attachments"
+const email_columns = 'id, account_id, folder_id, message_id, subject, from_name, from_address, body_html, date, is_read, is_flagged, is_draft, priority, in_reply_to, created_at, uid, to_list, cc_list, reply_to_list, attachments, html_known'
+// La mise en page peut contenir des images : seule sa présence est lue ici.
+const email_list_columns = "id, account_id, folder_id, message_id, subject, from_name, from_address, coalesce(body_html, '') != '', date, is_read, is_flagged, is_draft, priority, in_reply_to, created_at, uid, to_list, cc_list, reply_to_list, attachments, html_known"
 const preview_length = 300
 // INSERT OR REPLACE effacerait l'ancienne ligne sans prévenir l'index de recherche.
 const email_replacement = 'read_here = 0, ' +
@@ -24,7 +25,7 @@ pub fn new_mail_repository(db &Database) MailRepository {
 }
 
 pub fn (mut r MailRepository) get_email_by_id(id string) !domain.Email {
-	rows := r.db.db.exec_param('SELECT ${email_columns}, body_text FROM emails WHERE id = ?;', id)!
+	rows := r.db.db.exec_param('SELECT ${email_list_columns}, body_text FROM emails WHERE id = ?;', id)!
 	if rows.len == 0 {
 		return error('Message introuvable')
 	}
@@ -51,7 +52,7 @@ fn email_from_row(row sqlite.Row) domain.Email {
 			name:    v[5]
 			address: v[6]
 		}
-		body_html:   v[7]
+		has_html:    v[7] == '1'
 		date:        time.parse_iso8601(v[8]) or { time.now() }
 		is_read:     v[9] == '1'
 		is_flagged:  v[10] == '1'
@@ -64,7 +65,8 @@ fn email_from_row(row sqlite.Row) domain.Email {
 		cc:          decode_list[domain.EmailAddress](v[17])
 		reply_to:    decode_list[domain.EmailAddress](v[18])
 		attachments: decode_list[domain.Attachment](v[19])
-		body_text:   v[20]
+		html_known:  v[20] == '1'
+		body_text:   v[21]
 	}
 }
 
@@ -77,7 +79,7 @@ fn flag(value bool) string {
 }
 
 pub fn (mut r MailRepository) save_email(email domain.Email) ! {
-	r.db.db.exec_param_many('INSERT INTO emails (${email_columns}, body_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET ${email_replacement};', [
+	r.db.db.exec_param_many('INSERT INTO emails (${email_columns}, body_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET ${email_replacement};', [
 		email.id,
 		email.account_id,
 		email.folder_id,
@@ -98,8 +100,20 @@ pub fn (mut r MailRepository) save_email(email domain.Email) ! {
 		json2.encode(email.cc),
 		json2.encode(email.reply_to),
 		json2.encode(email.attachments),
+		flag(email.html_known),
 		email.body_text,
 	])!
+}
+
+// body_html renvoie la mise en page d'origine : à nettoyer avant de l'afficher.
+pub fn (mut r MailRepository) body_html(id string) !string {
+	rows := r.db.db.exec_param('SELECT body_html FROM emails WHERE id = ?;', id)!
+	return if rows.len == 0 { '' } else { rows[0].vals[0] }
+}
+
+// save_html garde la mise en page lue après coup ; vide, le message n'en a pas.
+pub fn (mut r MailRepository) save_html(id string, html string) ! {
+	r.db.db.exec_param2('UPDATE emails SET body_html = ?, html_known = 1 WHERE id = ?;', html, id)!
 }
 
 pub fn (mut r MailRepository) delete_email(id string) ! {

@@ -2,6 +2,7 @@ module views
 
 import app
 import domain
+import views.mail
 
 const hostile = '"><img src=x onerror="alert(1)">'
 
@@ -186,4 +187,25 @@ fn test_search_results_name_their_folder() {
 	empty := render_shell(state)
 	assert empty.contains('Aucun résultat')
 	assert empty.contains('id="btn_close_search" data-event="btn_close_search" data-cancel')
+}
+
+fn test_layout_frame_is_isolated() {
+	mut state := hostile_state()
+	mut email := state.opened_email or { panic('') }
+	email.has_html = true
+	state.opened_email = email
+	mut out := render_shell(state)
+	assert !out.contains('<img')
+	assert out.contains('sandbox="allow-same-origin allow-popups"')
+	assert out.contains('id="blocked_images" hidden')
+	assert !out.contains('<div class="body">')
+	state.remote_images = true
+	assert !render_shell(state).contains('blocked_images')
+	state.plain_text = true
+	out = render_shell(state)
+	assert !out.contains('<iframe') && out.contains('btn_layout')
+
+	page := mail.render_message_document('<p>a</p><img src="https://x.fr/a">', false)
+	assert page.blocked == 1
+	assert page.html.contains('default-src \'none\'; style-src \'unsafe-inline\'; img-src data:"')
 }

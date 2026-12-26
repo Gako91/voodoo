@@ -39,11 +39,15 @@ fn test_mail_repo_save_list_and_read_tracking() {
 	listed := mails.list_emails(folder.id, 10)!
 	assert listed.len == 1
 	assert listed[0].body_text.len == preview_length
-	assert listed[0].body_html == ''
+	assert listed[0].has_html && listed[0].body_html == ''
 
 	full := mails.get_email_by_id(email.id)!
 	assert full.body_text.len == 500
-	assert full.body_html == '<p>Bonjour</p>'
+	assert full.has_html && !full.html_known
+	assert mails.body_html(email.id)! == '<p>Bonjour</p>'
+	mails.save_html(email.id, '')!
+	unformatted := mails.get_email_by_id(email.id)!
+	assert !unformatted.has_html && unformatted.html_known
 
 	assert mails.unread_counts()![folder.id] == 1
 	assert mails.mark_read(email.id)!

@@ -96,6 +96,7 @@ pub fn open_database(path string) !Database {
 	migrate_older_mail(db)!
 	add_column(db, 'emails', 'uid', 'INTEGER NOT NULL DEFAULT 0')!
 	add_column(db, 'emails', 'read_here', 'INTEGER NOT NULL DEFAULT 0')!
+	add_column(db, 'emails', 'html_known', 'INTEGER NOT NULL DEFAULT 0')!
 	for name in ['to_list', 'cc_list', 'reply_to_list', 'attachments'] {
 		add_column(db, 'emails', name, "TEXT NOT NULL DEFAULT ''")!
 	}

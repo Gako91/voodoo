@@ -23,6 +23,7 @@ pub fn new_application(db_path string) !App {
 		state: new_app_state()
 		db:    db
 	}
+	application.state.notifies = db.get_setting('notifications')! != 'off'
 	application.state.theme = Theme.from_string(theme) or { Theme.system }
 	application.state.draft = db.load_draft() or {
 		eprintln('Brouillon illisible : ${err}')

@@ -11,7 +11,7 @@ let lastItem = ''; // ligne d'où repartent les flèches, message fermé compris
 const tasks = new Set();
 
 // Événements sans action de l'utilisateur : ils ne doivent pas le déranger.
-const background = new Set(['refresh', 'auto_sync']);
+const background = new Set(['refresh', 'auto_sync', 'mail_changed']);
 const syncInterval = 5 * 60 * 1000;
 
 const byId = (id) => document.getElementById(id);
@@ -333,6 +333,10 @@ document.addEventListener('keydown', (e) => {
   else if (key === 'delete') { e.preventDefault(); trigger(root.querySelector('[data-event=btn_delete_mail]')); }
   else if (key === '/') { e.preventDefault(); root.querySelector('[data-filter], [data-search]')?.focus(); }
 });
+
+// Annonces de V : un serveur signale un message, ou une notification est ouverte.
+window.__vulpi__.listen?.('mail:changed', () => send('mail_changed'));
+window.__vulpi__.listen?.('mail:open', (id) => send(`show_mail_${id}`));
 
 send('auto_sync');
 setInterval(() => send('auto_sync'), syncInterval);

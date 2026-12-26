@@ -439,3 +439,52 @@ fn test_reply_uses_the_receiving_account_and_thread() {
 	assert a.state.draft.references.len == 0
 	a.close()
 }
+
+fn test_only_real_arrivals_are_announced() {
+	mut a := new_test_app()!
+	flags := [domain.MessageFlags{ uid: 5 }, domain.MessageFlags{ uid: 6 }]
+	sync(mut a, snapshot(1, 5, flags, [mail(5, false), mail(6, false)]))!
+	assert a.take_notice() == none, 'première lecture du dossier'
+
+	// Anciens messages chargés à la demande, et message déjà lu ailleurs.
+	sync(mut a, snapshot(1, 1, flags, [mail(2, false), mail(7, true)]))!
+	assert a.take_notice() == none
+
+	hostile := domain.Email{
+		...mail(8, false)
+		subject: 'Un\r\n deux\0'
+		from:    domain.EmailAddress{'', 'zoe@example.com'}
+	}
+	sync(mut a, snapshot(1, 5, flags, [hostile]))!
+	one := a.take_notice() or { panic('annonce attendue') }
+	assert one == MailNotice{'acc/INBOX#8', 'zoe@example.com', 'Un deux'}
+	assert a.take_notice() == none, 'une seule fois'
+
+	a.handle('nav_calendar')
+	a.handle('show_mail_' + one.email_id)
+	opened := a.state.opened_email or { panic('message attendu') }
+	assert opened.uid == 8 && opened.is_read
+	assert a.state.current_view == .mail
+	a.state.mark_pending = false
+
+	sync(mut a, snapshot(1, 5, flags, [9, 10, 11, 12, 13].map(mail(it, false))))!
+	several := a.take_notice() or { panic('annonce attendue') }
+	assert several.title == '5 nouveaux messages'
+	assert several.email_id == ''
+	assert several.body.split_into_lines().len == 5
+	assert several.body.starts_with('Nouveau message : Message 13\n')
+	a.handle('show_mail_')
+	assert a.state.selected_folder_id == 'acc/INBOX'
+
+	// Le serveur a renuméroté : rien n'est vraiment nouveau.
+	sync(mut a, snapshot(2, 1, [domain.MessageFlags{ uid: 20 }], [mail(20, false)]))!
+	assert a.take_notice() == none
+
+	a.handle('notify_off')
+	sync(mut a, snapshot(2, 1, [domain.MessageFlags{ uid: 21 }], [mail(21, false)]))!
+	assert a.take_notice() == none
+	assert a.db.get_setting('notifications')! == 'off'
+	a.handle('notify_on')
+	assert a.take_notice() == none, 'les messages passés sous silence le restent'
+	a.close()
+}

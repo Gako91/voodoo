@@ -5,7 +5,7 @@ import app
 const shortcuts = [
 	['N', 'Nouveau message'],
 	['1 à 4', 'Changer de section'],
-	['/', 'Filtrer la liste'],
+	['/', 'Filtrer la liste, puis Entrée pour chercher partout'],
 	['↑ ↓', 'Parcourir la liste'],
 	['R', 'Répondre'],
 	['Suppr', 'Supprimer le message'],
@@ -14,16 +14,23 @@ const shortcuts = [
 	['Échap', 'Fermer le message ou le formulaire'],
 ]
 
-pub fn render_preferences(theme app.Theme) string {
+pub fn render_preferences(state app.AppState) string {
 	mut out := '<section><header><h2>Apparence</h2></header><div class="segments" role="group" aria-label="Thème">'
 	for value, label in {
 		'system': 'Système'
 		'light':  'Clair'
 		'dark':   'Sombre'
 	} {
-		out += '<button id="theme_${value}" data-event="theme_${value}" aria-pressed="${value == theme.str()}">${label}</button>'
+		out += '<button id="theme_${value}" data-event="theme_${value}" aria-pressed="${value == state.theme.str()}">${label}</button>'
 	}
-	out += '</div></section><section><header><h2>Raccourcis clavier</h2></header><dl class="keys">'
+	out += '</div></section><section><header><h2>Notifications</h2></header><div class="stack"><p class="muted">Annoncer l’arrivée d’un message, avec son expéditeur et son sujet.</p><div class="segments" role="group" aria-label="Notifications">'
+	for value, label in {
+		'on':  'Activées'
+		'off': 'Désactivées'
+	} {
+		out += '<button id="notify_${value}" data-event="notify_${value}" aria-pressed="${(value == 'on') == state.notifies}">${label}</button>'
+	}
+	out += '</div></div></section><section><header><h2>Raccourcis clavier</h2></header><dl class="keys">'
 	for shortcut in shortcuts {
 		out += '<div><dt><kbd>${shortcut[0]}</kbd></dt><dd>${shortcut[1]}</dd></div>'
 	}

@@ -70,7 +70,12 @@ pub fn (mut a App) finish_sync(snapshots []domain.AccountSnapshot, errors []stri
 		if !account.incoming.same_mailbox(snapshot.source) {
 			continue
 		}
-		repo.apply_snapshot(snapshot) or { failures << err.msg() }
+		arrivals := a.arrivals(snapshot) or { [] }
+		repo.apply_snapshot(snapshot) or {
+			failures << err.msg()
+			continue
+		}
+		a.state.arrivals << arrivals
 	}
 	a.state.sync_error = failures.join(' · ')
 	if failures.len == 0 {

@@ -34,6 +34,8 @@ mut:
 	credentials security.CredentialStore = security.SystemCredentials{}
 	// Dossier où le sélecteur de fichiers s'ouvre.
 	attach_dir string = os.home_dir()
+	// Prévient des nouveaux messages, une fois la fenêtre ouverte.
+	watch ?&services.MailWatch
 	// Les gestionnaires IPC peuvent s'exécuter hors du thread principal.
 	mu &sync.Mutex = sync.new_mutex()
 }
@@ -128,6 +130,9 @@ fn (mut ui VoodooUI) save_account(password string) {
 		ui.set_error('Compte non enregistré : ${failure}')
 		return
 	}
+	defer {
+		ui.restart_watch()
+	}
 	// En modification, un champ vide garde le mot de passe actuel.
 	if !is_new && password != '' {
 		ui.credentials.set(key, password) or {
@@ -145,6 +150,7 @@ fn (mut ui VoodooUI) delete_account(id string) {
 		ui.set_error('Compte non supprimé : ${failure}')
 		return
 	}
+	ui.restart_watch()
 	ui.credentials.delete(security.account_key(id)) or {
 		ui.set_error('Compte supprimé, mais son mot de passe reste au trousseau : ${err}')
 	}
@@ -200,16 +206,73 @@ fn (mut ui VoodooUI) sync_mail() ! {
 
 	mut snapshots := []domain.AccountSnapshot{}
 	mut errors := []string{}
+	mut answered := []domain.Account{}
 	for request in requests {
 		snapshots << services.receive_mail(request, ui.credentials) or {
 			errors << '${request.account.email_address} : ${reason(err)}'
 			continue
 		}
+		answered << request.account
 	}
 
 	ui.mu.lock()
 	ui.app.finish_sync(snapshots, errors)
+	notice := ui.app.take_notice()
+	// Un compte modifié entre-temps attend sa prochaine réception.
+	current := ui.app.state.accounts.clone()
+	if mut watch := ui.watch {
+		for account in answered {
+			if account in current {
+				watch.follow(account)
+			}
+		}
+	}
 	ui.mu.unlock()
+	if message := notice {
+		show_notice(message)
+	}
+}
+
+// show_notice annonce les messages arrivés dans les notifications du système.
+fn show_notice(notice app.MailNotice) {
+	webview.dispatch_main(fn [notice] () {
+		mut ticket := webview.show_notification(webview.NotificationOptions{
+			title:        notice.title
+			body:         notice.body
+			// Rendu au clic ; Vulpi limite sa longueur.
+			id:           if notice.email_id.len > 255 { '' } else { notice.email_id }
+			group:        'courrier'
+			action_label: 'Ouvrir'
+		}) or {
+			eprintln('Notification impossible : ${err}')
+			return
+		}
+		ticket.close()
+	}) or { eprintln('Notification impossible : ${err}') }
+}
+
+// connect_view relie à la page les annonces qui ne viennent pas d'elle.
+fn (mut ui VoodooUI) connect_view(view webview.WebView) {
+	webview.set_notification_app_name('Voodoo')
+	webview.set_notification_focus_window(webview.native_window_handle(view))
+	webview.on_notification_activated(fn [view] (ev webview.NotificationActivatedEvent) {
+		if !ev.already_focused {
+			webview.focus_view(view) or {}
+		}
+		webview.emit_event(view, 'mail:open', json2.encode(ev.id)) or {}
+	})
+	ui.watch = services.new_mail_watch(ui.credentials, fn [view] () {
+		webview.dispatch_main(fn [view] () {
+			webview.emit_event(view, 'mail:changed', 'null') or {}
+		}) or {}
+	})
+}
+
+// restart_watch suit les comptes tels qu'ils sont désormais.
+fn (mut ui VoodooUI) restart_watch() {
+	if mut watch := ui.watch {
+		watch.reset()
+	}
 }
 
 // sync_calendars lit les agendas en ligne, sans bloquer l'interface.
@@ -454,6 +517,7 @@ fn run_window(mut ui VoodooUI) ! {
 	webview.attach_view_bridge(mut view, mut router, perms, window_name, app_origin)!
 	mut queue := ipc.new_dispatch_queue(router, ipc_workers, ipc_queue_size)!
 	attach_queue(mut view, mut queue)!
+	ui.connect_view(view)
 	webview.run_view(view)!
 }
 

@@ -31,6 +31,7 @@ pub struct AppState {
 pub mut:
 	current_view ViewMode
 	theme        Theme
+	notifies     bool = true // annoncer les nouveaux messages
 	// Courrier
 	folders            []domain.Folder
 	selected_folder_id string
@@ -53,6 +54,7 @@ pub mut:
 	is_marking         bool
 	mark_failed        bool // échec déjà annoncé
 	synced_at          string
+	arrivals           []domain.Email             // reçus, pas encore annoncés
 	downloads          []domain.AttachmentRequest // le premier est en cours si download_running
 	download_running   bool
 	moves              []domain.MoveRequest // messages masqués en attendant le serveur

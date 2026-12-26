@@ -10,7 +10,7 @@ pub fn render_settings(state app.AppState) string {
 		return render_account_form(state.account_form)
 	}
 	return '<section class="page"><header class="bar"><h1>Paramètres</h1></header><div class="settings" id="settings" data-scroll>' +
-		render_accounts_settings(state.accounts) + render_preferences(state.theme) +
+		render_accounts_settings(state.accounts) + render_preferences(state) +
 		'</div></section>'
 }
 

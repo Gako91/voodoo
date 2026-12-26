@@ -50,6 +50,9 @@ fn (mut a App) dispatch(event string) ! {
 		'btn_close_search' { a.find_mail('') }
 		'btn_load_more' { a.load_more() }
 		'btn_close_event' { a.state.viewed_event = none }
+		'notify_on' { a.set_notifies(true)! }
+		'notify_off' { a.set_notifies(false)! }
+		'mail_changed' { a.request_sync() }
 		'btn_sync', 'auto_sync' {
 			a.request_sync()
 			a.request_calendar_sync()
@@ -68,14 +71,12 @@ fn (mut a App) dispatch_item(event string) ! {
 		a.move_opened(event.all_after('move_'))!
 	} else if event.starts_with('find_') {
 		a.find_mail(event.all_after_first('find_'))
+	} else if event.starts_with('show_mail_') {
+		a.show_mail(event.all_after('show_mail_'))!
 	} else if event.starts_with('folder_') {
 		a.open_folder(event.all_after('folder_'))
 	} else if event.starts_with('email_') {
-		a.state.selected_email_id = event.all_after('email_')
-		mut mails := storage.new_mail_repository(&a.db)
-		if mails.mark_read(a.state.selected_email_id)! && a.state.receives_mail() {
-			a.state.mark_pending = true
-		}
+		a.open_email(event.all_after('email_'))!
 	} else if event.starts_with('edit_account_') {
 		a.edit_account(event.all_after('edit_account_'))
 	} else if event.starts_with('day_') {
@@ -90,5 +91,13 @@ fn (mut a App) dispatch_item(event string) ! {
 		name := event.all_after('theme_')
 		a.state.theme = Theme.from_string(name) or { return error('Thème inconnu') }
 		a.db.set_setting('theme', name)!
+	}
+}
+
+fn (mut a App) open_email(id string) ! {
+	a.state.selected_email_id = id
+	mut mails := storage.new_mail_repository(&a.db)
+	if mails.mark_read(id)! && a.state.receives_mail() {
+		a.state.mark_pending = true
 	}
 }

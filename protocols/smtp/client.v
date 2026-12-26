@@ -54,7 +54,12 @@ fn send_timeout(mail netsmtp.Mail) time.Duration {
 		size += attachment.bytes.len
 	}
 	// Le base64 ajoute un tiers.
-	return network_timeout + size / 3 * 4 / slowest_bytes_per_second * time.second
+	return transfer_timeout(size / 3 * 4)
+}
+
+// transfer_timeout laisse le temps de transmettre `size` octets.
+pub fn transfer_timeout(size int) time.Duration {
+	return network_timeout + size / slowest_bytes_per_second * time.second
 }
 
 // build_mail convertit un e-mail du domaine vers le format de net.smtp.
@@ -83,6 +88,7 @@ fn build_mail(email domain.Email) !netsmtp.Mail {
 		to:          format_mailboxes(email.to)!
 		cc:          format_mailboxes(email.cc)!
 		bcc:         format_mailboxes(email.bcc)!
+		date:        if email.date.year == 0 { time.now() } else { email.date }
 		subject:     email.subject
 		text:        netsmtp.Message{
 			body:        email.body_text.replace('\r\n', '\n').replace('\n', '\r\n')

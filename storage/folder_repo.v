@@ -119,6 +119,11 @@ fn (mut r FolderRepository) apply_update(update domain.MailboxUpdate) ! {
 		update.uid_validity.str(), update.folder_id)!
 }
 
+// mark_stale fait relire le dossier à sa prochaine ouverture.
+pub fn (mut r FolderRepository) mark_stale(folder_id string) ! {
+	r.db.db.exec_param('UPDATE folders SET is_synced = 0 WHERE id = ?;', folder_id)!
+}
+
 // delete_account_mail oublie la copie locale du courrier d'un compte.
 pub fn (mut r FolderRepository) delete_account_mail(account_id string) ! {
 	r.db.db.exec_param('DELETE FROM emails WHERE account_id = ?;', account_id)!

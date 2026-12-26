@@ -6,15 +6,41 @@ import protocols.smtp
 import security
 import storage
 import sync_engine
+import time
+
+// Ces serveurs rangent eux-mêmes ce qu'ils envoient : une copie ferait doublon.
+const self_filing_hosts = ['smtp.gmail.com', 'smtp.googlemail.com', 'smtp.office365.com',
+	'smtp-mail.outlook.com']
 
 // Ces appels sont bloquants : ne pas les exécuter dans le thread de l'interface.
 
-// send_draft envoie le brouillon avec le mot de passe gardé au trousseau.
-pub fn send_draft(account domain.Account, draft domain.Draft, credentials security.CredentialStore) ! {
-	email := draft.to_email(account)!
+// send_draft envoie le brouillon avec le mot de passe gardé au trousseau, et
+// renvoie le message parti.
+pub fn send_draft(account domain.Account, draft domain.Draft, credentials security.CredentialStore) !domain.Email {
+	email := domain.Email{
+		...draft.to_email(account)!
+		date: time.now()
+	}
 	password := credentials.get(security.account_key(account.id))!
 	mut client := smtp.new_smtp_client(account.outgoing)
 	client.send(email, password)!
+	return email
+}
+
+// save_sent_copy range un message parti dans le dossier « Envoyés » du compte.
+pub fn save_sent_copy(account domain.Account, email domain.Email, credentials security.CredentialStore) ! {
+	if account.incoming.host == '' || account.outgoing.host.to_lower() in self_filing_hosts {
+		return
+	}
+	message := smtp.sent_copy(email)!
+	password := credentials.get(security.account_key(account.id))!
+	mut client := imap.new_imap_client(account.incoming)
+	client.timeout = smtp.transfer_timeout(message.len)
+	client.connect(password)!
+	defer {
+		client.disconnect()
+	}
+	client.save_sent(message)!
 }
 
 // receive_mail lit le courrier d'un compte, sans rien modifier sur le serveur.

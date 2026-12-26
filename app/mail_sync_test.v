@@ -273,3 +273,35 @@ fn test_no_report_during_reception() {
 	a.finish_sync([], ['panne'])
 	assert a.state.wants_mark()
 }
+
+fn test_sent_folder_is_read_again_after_a_copy() {
+	mut a := new_test_app()!
+	base := snapshot(1, 1, [], [])
+	mut folders := base.folders.clone()
+	folders << domain.Folder{ id: 'acc/Sent', account_id: 'acc', name: 'Sent', folder_type: .sent, remote_path: 'Sent' }
+	sent := domain.AccountSnapshot{
+		...base
+		folders: folders
+		updates: [domain.MailboxUpdate{ folder_id: 'acc/Sent', uid_validity: 1, first_uid: 1 }]
+	}
+	sync(mut a, sent)!
+	a.handle('folder_acc/Sent')
+	assert !a.state.sync_pending
+	a.handle('folder_acc/INBOX')
+	a.state.sync_pending = false
+
+	a.finish_copy('acc', '')
+	assert !a.state.sync_pending
+	a.handle('folder_acc/Sent')
+	assert a.state.sync_pending, 'la copie doit apparaître'
+
+	// Dossier déjà affiché : il est relu aussitôt.
+	sync(mut a, sent)!
+	assert !a.state.sync_pending
+	a.finish_copy('acc', '')
+	assert a.state.sync_pending
+
+	a.finish_copy('acc', 'panne')
+	assert a.state.status_kind == .error
+	assert a.state.status_message.starts_with('Message bien envoyé')
+}

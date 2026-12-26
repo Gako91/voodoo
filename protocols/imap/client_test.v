@@ -56,6 +56,18 @@ fn serve(mut listener net.TcpListener, commands chan string) {
 			}
 		} else if command.starts_with('FETCH') {
 			out = '* 1 FETCH (UID 10 FLAGS (\\Seen))\r\n* 2 FETCH (UID 20 FLAGS ())\r\n* 3 FETCH (UID 30 FLAGS (\\Seen \\Flagged))\r\n'
+		} else if command.starts_with('APPEND') {
+			conn.write_string('+ pret\r\n') or { return }
+			size := command.all_after_last('{').int()
+			mut body := ''
+			for body.len < size {
+				body += conn.read_line()
+			}
+			// Ligne vide qui termine la commande.
+			if body.len == size {
+				conn.read_line()
+			}
+			commands <- 'MESSAGE ' + body[..size]
 		} else if command.starts_with('LOGOUT') {
 			conn.write_string('* BYE\r\n${tag} OK\r\n') or {}
 			conn.close() or {}
@@ -148,6 +160,32 @@ fn test_mark_read_only_adds_the_seen_flag() {
 		}
 	}
 	assert writes == ['UID STORE 20,30 +FLAGS.SILENT (\\Seen)']
+}
+
+fn test_save_sent_adds_a_read_message_to_the_sent_folder() {
+	mut listener := net.listen_tcp(.ip, '127.0.0.1:0')!
+	port := listener.addr()!.port()!
+	commands := chan string{cap: 50}
+	server := spawn serve(mut listener, commands)
+	mut client := new_imap_client(domain.ServerConfig{
+		host:     '127.0.0.1'
+		port:     int(port)
+		security: .none
+	})
+	client.connect('')!
+	message := 'Subject: a\r\n\r\nBonjour\r\n'
+	client.save_sent(message.bytes())!
+	client.disconnect()
+	server.wait()
+	listener.close()!
+
+	commands.close()
+	mut seen := []string{}
+	for {
+		seen << <-commands or { break }
+	}
+	assert 'APPEND "INBOX.Partis" (\\Seen) {${message.len}}' in seen, seen.str()
+	assert 'MESSAGE ${message}' in seen
 }
 
 fn test_downloads_attachment_in_chunks() {

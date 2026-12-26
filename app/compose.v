@@ -1,6 +1,7 @@
 module app
 
 import domain
+import storage
 
 // SendJob est une copie autonome de ce qu'il faut envoyer.
 pub struct SendJob {
@@ -199,4 +200,23 @@ pub fn (mut a App) finish_send(error_message string) {
 	a.state.set_success('Message envoyé')
 	// Sans attendre l'événement suivant : un message parti ne doit pas revenir.
 	a.save_draft() or { a.state.set_error('Message envoyé. ${err}') }
+}
+
+// finish_copy fait relire « Envoyés », ou annonce que la copie a échoué.
+pub fn (mut a App) finish_copy(account_id string, failure string) {
+	if failure != '' {
+		a.state.set_error('Message bien envoyé, mais non copié dans « Envoyés » : ${failure}')
+		return
+	}
+	mut repo := storage.new_folder_repository(&a.db)
+	for mut folder in a.state.folders {
+		if folder.account_id != account_id || folder.folder_type != .sent {
+			continue
+		}
+		folder.is_synced = false
+		repo.mark_stale(folder.id) or { a.state.set_error('Message envoyé. ${err}') }
+		if folder.id == a.state.selected_folder_id {
+			a.request_sync()
+		}
+	}
 }

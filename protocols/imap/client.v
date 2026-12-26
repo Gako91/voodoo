@@ -12,10 +12,12 @@ const chunk_bytes = 512 * 1024
 const max_text_bytes = 256 * 1024
 
 // ImapClient lit une boîte sans la modifier : les dossiers sont ouverts par
-// EXAMINE et les corps lus par BODY.PEEK. Seul mark_read écrit sur le serveur.
+// EXAMINE et les corps lus par BODY.PEEK. Seuls mark_read et save_sent écrivent
+// sur le serveur.
 pub struct ImapClient {
 pub mut:
-	config domain.ServerConfig
+	config  domain.ServerConfig
+	timeout time.Duration = network_timeout
 mut:
 	session &netimap.Client = unsafe { nil }
 }
@@ -35,7 +37,7 @@ pub fn (mut c ImapClient) connect(password string) ! {
 		password:               password
 		ssl:                    c.config.security == .ssl_tls
 		starttls:               c.config.security == .starttls
-		timeout:                network_timeout
+		timeout:                c.timeout
 		verify:                 if use_tls { tls.system_ca_bundle()! } else { '' }
 		in_memory_verification: use_tls
 	) or { return error(explain(err.msg(), c.config)) }
@@ -241,6 +243,18 @@ pub fn (mut c ImapClient) mark_read(marks domain.ReadMarks) ! {
 	// Par UID : mark_seen de net.imap désigne les messages par leur position,
 	// qui change dès qu'un autre est supprimé.
 	c.session.uid_store(netimap.seq_set(marks.uids), '+FLAGS.SILENT', ['\\Seen'])!
+}
+
+// save_sent ajoute un message, déjà lu, au dossier des messages envoyés.
+pub fn (mut c ImapClient) save_sent(message []u8) ! {
+	for folder in c.fetch_folders('')! {
+		if folder.folder_type == .sent {
+			// Sans date, le serveur retient l'heure du dépôt.
+			c.session.append(folder.remote_path, ['\\Seen'], time.Time{}, message)!
+			return
+		}
+	}
+	return error('aucun dossier « Envoyés » sur le serveur')
 }
 
 // fetch_attachment lit un fichier joint par morceaux, remis décodés à `sink`,

@@ -2,6 +2,7 @@ module smtp
 
 import net
 import os
+import protocols.mime
 import time
 import domain
 
@@ -126,4 +127,35 @@ fn test_file_without_text_and_slow_link() {
 	mail := build_mail(email)!
 	assert mail.attachments.len == 1
 	assert send_timeout(mail) == 94 * time.second
+}
+
+fn test_sent_copy() {
+	path := os.join_path(os.vtmp_dir(), 'voodoo_copie_${os.getpid()}.txt')
+	os.write_file(path, 'contenu')!
+	defer {
+		os.rm(path) or {}
+	}
+	mut email := sample()
+	email.date = time.now()
+	if _ := sent_copy(email) {
+		assert false, 'le HTML ne doit pas être perdu en silence'
+	}
+	email.body_html = ''
+	email.subject = 'Été\r\nX-Intrus: 1'
+	email.attachments = [domain.Attachment{ filename: 'été.txt', local_path: path }]
+	copy := sent_copy(email)!.bytestr()
+	headers := copy.all_before('\r\n\r\n')
+	assert headers.contains('To: "Dupont; Jean" <a@example.com>,\r\n b@example.com\r\n')
+	assert headers.contains('Bcc: cache@example.com')
+	assert !headers.contains('\r\nX-Intrus')
+	assert mime.decode_header(headers.all_after('Subject: ').all_before('\r\nMIME')) == 'Été  X-Intrus: 1'
+	assert copy.contains('\r\nQm9uam91cg==\r\n')
+	assert copy.contains('\r\nY29udGVudQ==\r\n')
+	assert copy.bytes().all(it < 128)
+	assert !copy.replace('\r\n', '').contains_any('\r\n')
+
+	email.attachments[0].local_path = '/inexistant/x'
+	if _ := sent_copy(email) {
+		assert false
+	}
 }

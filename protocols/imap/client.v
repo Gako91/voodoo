@@ -1,5 +1,6 @@
 module imap
 
+import arrays
 import net.imap as netimap
 import protocols.mime
 import protocols.tls
@@ -10,6 +11,9 @@ const network_timeout = 30 * time.second
 // Au-delà, le texte est tronqué : un e-mail lisible est bien plus court.
 const chunk_bytes = 512 * 1024
 const max_text_bytes = 256 * 1024
+// Nouveaux messages lus par dossier à chaque réception, et par commande.
+const max_new_messages = 200
+const messages_per_batch = 50
 
 // ImapClient lit une boîte sans la modifier : les dossiers sont ouverts par
 // EXAMINE et les corps lus par BODY.PEEK. Seuls mark_read et save_sent écrivent
@@ -140,44 +144,74 @@ fn display_name(path string, delimiter string) string {
 	return name.split(delimiter).join(' / ')
 }
 
-// fetch_mailbox lit l'état des `limit` derniers messages du dossier, et le
-// contenu de ceux que `known` ne contient pas encore.
+// fetch_mailbox lit l'état des `limit` derniers messages du dossier et de tous
+// ceux que `known` contient, puis le contenu des messages encore inconnus.
 pub fn (mut c ImapClient) fetch_mailbox(folder domain.Folder, known domain.KnownMailbox, limit int) !domain.MailboxUpdate {
 	box := c.session.examine_mailbox(folder.remote_path)!
 	mut flags := []domain.MessageFlags{}
 	mut first_uid := u32(1)
-	mut missing := []u32{}
+	mut have := map[u32]bool{}
+	if box.uid_validity == known.uid_validity {
+		for uid in known.uids {
+			have[uid] = true
+		}
+	}
 	if box.exists > 0 {
 		first := if box.exists > u32(limit) { box.exists - u32(limit) + 1 } else { u32(1) }
-		for m in c.session.fetch(netimap.seq_range(first, box.exists), '(UID FLAGS)')! {
-			if m.uid == 0 {
-				continue
-			}
-			flags << domain.MessageFlags{
-				uid:        m.uid
-				is_read:    has_flag(m.flags, '\\Seen')
-				is_flagged: has_flag(m.flags, '\\Flagged')
-			}
-			if box.uid_validity != known.uid_validity || m.uid !in known.uids {
-				missing << m.uid
-			}
-		}
+		flags << read_flags(c.session.fetch(netimap.seq_range(first, box.exists), '(UID FLAGS)')!)
 		if first > 1 && flags.len > 0 {
-			first_uid = flags[0].uid
-			for f in flags {
-				if f.uid < first_uid {
-					first_uid = f.uid
-				}
+			first_uid = lowest(flags.map(it.uid))
+			// Les messages plus anciens ont pu être lus ou supprimés ailleurs, et
+			// d'autres sont peut-être arrivés entre eux et les derniers.
+			oldest := lowest(have.keys())
+			if oldest > 0 && oldest < first_uid {
+				older := netimap.seq_range(oldest, first_uid - 1)
+				flags << read_flags(c.session.uid_fetch(older, '(UID FLAGS)')!)
+				first_uid = oldest
 			}
 		}
+	}
+	mut emails := []domain.Email{}
+	for uids in batches(flags.map(it.uid).filter(it !in have)) {
+		emails << c.fetch_emails(folder, uids)!
 	}
 	return domain.MailboxUpdate{
 		folder_id:    folder.id
 		uid_validity: box.uid_validity
 		first_uid:    first_uid
 		flags:        flags
-		emails:       if missing.len > 0 { c.fetch_emails(folder, missing)! } else { [] }
+		emails:       emails
 	}
+}
+
+fn read_flags(messages []netimap.Message) []domain.MessageFlags {
+	return messages.filter(it.uid != 0).map(domain.MessageFlags{
+		uid:        it.uid
+		is_read:    has_flag(it.flags, '\\Seen')
+		is_flagged: has_flag(it.flags, '\\Flagged')
+	})
+}
+
+// lowest renvoie le plus petit UID, ou 0 si la liste est vide.
+fn lowest(uids []u32) u32 {
+	mut found := u32(0)
+	for uid in uids {
+		if found == 0 || uid < found {
+			found = uid
+		}
+	}
+	return found
+}
+
+// batches répartit les messages à lire, les plus récents d'abord. Après une
+// longue absence, le surplus est laissé aux réceptions suivantes.
+fn batches(missing []u32) [][]u32 {
+	mut uids := missing.clone()
+	uids.sort(a > b)
+	if uids.len > max_new_messages {
+		uids.trim(max_new_messages)
+	}
+	return arrays.chunk(uids, messages_per_batch)
 }
 
 fn has_flag(flags []string, name string) bool {

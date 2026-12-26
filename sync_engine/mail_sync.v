@@ -4,7 +4,8 @@ import domain
 import protocols.imap
 import storage
 
-// Nombre de messages récents suivis dans chaque dossier.
+// Nombre de messages récents lus dans un dossier encore inconnu ; ceux que la
+// base contient déjà restent suivis au-delà.
 const messages_per_folder = 50
 
 // MailRequest décrit ce qu'il faut lire pour un compte.

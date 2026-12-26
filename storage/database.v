@@ -87,6 +87,7 @@ pub fn open_database(path string) !Database {
 		add_column(db, 'emails', name, "TEXT NOT NULL DEFAULT ''")!
 	}
 	db.exec('CREATE INDEX IF NOT EXISTS emails_by_folder ON emails (folder_id, date);')!
+	db.exec('CREATE INDEX IF NOT EXISTS emails_by_uid ON emails (folder_id, uid);')!
 
 	db.exec('CREATE TABLE IF NOT EXISTS contact_emails (
 		contact_id TEXT NOT NULL,

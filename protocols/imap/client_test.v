@@ -47,6 +47,8 @@ fn serve(mut listener net.TcpListener, commands chan string) {
 			out =
 				'* 2 FETCH (UID 20 FLAGS () INTERNALDATE "25-Dec-2026 10:00:01 +0000" ${envelope('=?ISO-8859-1?Q?=C9t=E9?=')} BODYSTRUCTURE (("TEXT" "PLAIN" ("CHARSET" "UTF-8") NIL NIL "QUOTED-PRINTABLE" ${plain_text.len} 2)("APPLICATION" "PDF" ("NAME" "plan.pdf") NIL NIL "BASE64" 4000) "MIXED"))\r\n' +
 					'* 3 FETCH (UID 30 FLAGS (\\Seen \\Flagged) INTERNALDATE "25-Dec-2026 10:00:02 +0000" ${envelope('Lettre')} BODYSTRUCTURE ("TEXT" "HTML" ("CHARSET" "UTF-8") NIL NIL "7BIT" ${html_text.len} 1))\r\n'
+		} else if command.starts_with('UID FETCH') && command.contains('(UID FLAGS)') {
+			out = '* 1 FETCH (UID 10 FLAGS (\\Seen))\r\n'
 		} else if command.starts_with('UID FETCH') {
 			if command.contains('20') {
 				out += '* 2 FETCH (UID 20 BODY[1]<0> ${literal(plain_text)})\r\n'
@@ -54,6 +56,8 @@ fn serve(mut listener net.TcpListener, commands chan string) {
 			if command.contains('30') {
 				out += '* 3 FETCH (UID 30 BODY[1]<0> ${literal(html_text)})\r\n'
 			}
+		} else if command.starts_with('FETCH 2:3') {
+			out = '* 2 FETCH (UID 20 FLAGS ())\r\n* 3 FETCH (UID 30 FLAGS ())\r\n'
 		} else if command.starts_with('FETCH') {
 			out = '* 1 FETCH (UID 10 FLAGS (\\Seen))\r\n* 2 FETCH (UID 20 FLAGS ())\r\n* 3 FETCH (UID 30 FLAGS (\\Seen \\Flagged))\r\n'
 		} else if command.starts_with('APPEND') {
@@ -121,6 +125,49 @@ fn test_reads_folders_and_messages_without_changing_them() {
 			&& !command.contains('EXPUNGE'), command
 		assert !command.contains('BODY['), command
 	}
+}
+
+fn test_older_known_messages_are_checked_too() {
+	for known, expected in {
+		// 4 et 10 sont connus : leur état est relu, et 4 a disparu.
+		'4,10,30': 'UID FETCH 20 '
+		// 10 est arrivé entre deux réceptions, avant les deux derniers.
+		'4,30':    'UID FETCH 10,20 '
+	} {
+		mut listener := net.listen_tcp(.ip, '127.0.0.1:0')!
+		port := listener.addr()!.port()!
+		commands := chan string{cap: 50}
+		server := spawn serve(mut listener, commands)
+		mut client := new_imap_client(domain.ServerConfig{
+			host:     '127.0.0.1'
+			port:     int(port)
+			security: .none
+		})
+		client.connect('')!
+		update := client.fetch_mailbox(domain.Folder{ id: 'acc/INBOX', remote_path: 'INBOX' },
+			domain.KnownMailbox{ uid_validity: 7, uids: known.split(',').map(it.u32()) }, 2)!
+		client.disconnect()
+		server.wait()
+		listener.close()!
+		commands.close()
+		mut seen := []string{}
+		for {
+			seen << <-commands or { break }
+		}
+		assert update.first_uid == 4
+		assert update.flags.map(it.uid) == [u32(20), 30, 10]
+		assert update.flags[2].is_read
+		assert seen.any(it.starts_with('UID FETCH 4:19 (UID FLAGS)')), seen.str()
+		assert seen.any(it.starts_with(expected) && it.contains('ENVELOPE')), seen.str()
+	}
+}
+
+fn test_many_new_messages_are_read_in_batches() {
+	assert batches([]).len == 0
+	parts := batches([]u32{len: 230, init: u32(index + 1)})
+	assert parts.map(it.len) == [50, 50, 50, 50]
+	assert parts[0][0] == 230, 'les plus récents d abord'
+	assert parts[3].last() == 31
 }
 
 fn test_mark_read_only_adds_the_seen_flag() {

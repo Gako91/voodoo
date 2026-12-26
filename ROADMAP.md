@@ -15,8 +15,8 @@ Reste :
 
 Phase 3 : Protocoles Réseau & Sécurité (protocols & security)
 3.1 IMAP / SMTP / MIME :
-- Fait : dossiers et 50 derniers messages via net.imap (marquage « lu » par UID), décodage MIME / HTML→texte, téléchargement de pièces jointes, envoi SMTP avec pièces jointes (25 Mo max), copie dans « Envoyés » par APPEND (sauf Gmail et Outlook, qui la font eux-mêmes).
-- Reste : IDLE, déplacement et suppression sur le serveur, pagination au-delà de 50 messages, en-têtes In-Reply-To / References à la réponse (non exposés par net.smtp.Mail), affichage HTML assaini optionnel, OAuth2.
+- Fait : dossiers et 50 derniers messages via net.imap, puis suivi de tous les messages déjà reçus (marquage « lu » par UID), décodage MIME / HTML→texte, téléchargement de pièces jointes, envoi SMTP avec pièces jointes (25 Mo max), copie dans « Envoyés » par APPEND (sauf Gmail et Outlook, qui la font eux-mêmes).
+- Reste : IDLE, déplacement et suppression sur le serveur, chargement des messages antérieurs à la première réception, en-têtes In-Reply-To / References à la réponse (non exposés par net.smtp.Mail), affichage HTML assaini optionnel, OAuth2.
 3.2 Protocole CalDAV (caldav) :
 - Reste : authentification, PROPFIND réel, génération et parsing .ics (iCalendar / RFC 5545).
 3.3 Protocole CardDAV (carddav) :

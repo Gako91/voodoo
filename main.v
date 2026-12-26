@@ -21,9 +21,9 @@ const min_window_width = 960
 const min_window_height = 600
 const window_name = 'main'
 const app_origin = 'vulpi://app'
-// Envoi, réception, marquage, téléchargement et choix d'un fichier occupent
+// Envoi, réception, marquage, déplacement, téléchargement et choix d'un fichier occupent
 // chacun un thread au plus ; les autres gardent l'interface réactive.
-const ipc_workers = 7
+const ipc_workers = 8
 const ipc_queue_size = 64
 
 @[heap]
@@ -238,6 +238,34 @@ fn (mut ui VoodooUI) mark_read() ! {
 	ui.mu.unlock()
 }
 
+// move_mail déplace ou supprime les messages en attente, sans bloquer l'interface.
+fn (mut ui VoodooUI) move_mail() {
+	ui.mu.lock()
+	requests := ui.app.take_moves()
+	ui.mu.unlock()
+	if requests.len == 0 {
+		return
+	}
+
+	mut by_account := map[string][]domain.MoveRequest{}
+	for request in requests {
+		by_account[request.account.id] << request
+	}
+	mut done := []string{}
+	mut errors := []string{}
+	for _, group in by_account {
+		account := group[0].account
+		done << services.move_mail(account, group, ui.credentials, mut errors) or {
+			errors << '${account.email_address} : ${reason(err)}'
+			continue
+		}
+	}
+
+	ui.mu.lock()
+	ui.app.finish_moves(done, errors)
+	ui.mu.unlock()
+}
+
 // download_next télécharge la pièce jointe en tête de file.
 fn (mut ui VoodooUI) download_next() {
 	ui.mu.lock()
@@ -357,6 +385,11 @@ fn run_window(mut ui VoodooUI) ! {
 		return ''
 	})
 
+	router.register('mail.move', fn [mut ui] (_ ipc.Message) !string {
+		ui.move_mail()
+		return ''
+	})
+
 	router.register('mail.download', fn [mut ui] (_ ipc.Message) !string {
 		ui.download_next()
 		return ''
@@ -369,7 +402,7 @@ fn run_window(mut ui VoodooUI) ! {
 
 	// Vulpi refuse tout par défaut : seules ces commandes sont ouvertes.
 	mut perms := capabilities.new_permission_set()
-	for command in ['ui.event', 'draft.save', 'mail.send', 'mail.sync', 'mail.mark_read',
+	for command in ['ui.event', 'draft.save', 'mail.send', 'mail.sync', 'mail.mark_read', 'mail.move',
 		'mail.download', 'mail.attach'] {
 		perms.grant(capabilities.Capability{
 			window:  window_name

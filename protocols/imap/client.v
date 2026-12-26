@@ -16,8 +16,8 @@ const max_new_messages = 200
 const messages_per_batch = 50
 
 // ImapClient lit une boîte sans la modifier : les dossiers sont ouverts par
-// EXAMINE et les corps lus par BODY.PEEK. Seuls mark_read et save_sent écrivent
-// sur le serveur.
+// EXAMINE et les corps lus par BODY.PEEK. Seuls mark_read, save_sent et
+// move_message écrivent sur le serveur.
 pub struct ImapClient {
 pub mut:
 	config  domain.ServerConfig
@@ -277,6 +277,37 @@ pub fn (mut c ImapClient) mark_read(marks domain.ReadMarks) ! {
 	// Par UID : mark_seen de net.imap désigne les messages par leur position,
 	// qui change dès qu'un autre est supprimé.
 	c.session.uid_store(netimap.seq_set(marks.uids), '+FLAGS.SILENT', ['\\Seen'])!
+}
+
+// move_message déplace un message, ou l'efface définitivement sans `target`.
+pub fn (mut c ImapClient) move_message(request domain.MoveRequest) ! {
+	box := c.session.select_mailbox(request.folder.remote_path)!
+	if box.uid_validity != request.folder.uid_validity {
+		return error('le dossier a changé sur le serveur, actualisez-le')
+	}
+	if box.read_only {
+		return error('le dossier est en lecture seule')
+	}
+	set := netimap.seq_set([request.uid])
+	can_move := request.target != none && c.session.supports('MOVE')!
+	// EXPUNGE seul effacerait aussi les messages marqués par un autre logiciel :
+	// sans UIDPLUS, mieux vaut ne rien changer.
+	if !can_move && !c.session.supports('UIDPLUS')! {
+		return error('ce serveur ne permet pas de retirer un seul message')
+	}
+	if target := request.target {
+		if request.is_read {
+			// La lecture n'a peut-être pas encore été signalée.
+			c.session.uid_store(set, '+FLAGS.SILENT', ['\\Seen'])!
+		}
+		if can_move {
+			c.session.uid_move(set, target.remote_path)!
+			return
+		}
+		c.session.uid_copy(set, target.remote_path)!
+	}
+	c.session.uid_store(set, '+FLAGS.SILENT', ['\\Deleted'])!
+	c.session.command('UID EXPUNGE ${request.uid}')!
 }
 
 // save_sent ajoute un message, déjà lu, au dossier des messages envoyés.

@@ -11,6 +11,9 @@ pub fn render_mail_view(state app.AppState) string {
 	mut out := '<div class="splitter" id="splitter" role="separator" aria-orientation="horizontal" aria-label="Hauteur de la lecture" tabindex="0"></div>'
 	out += '<article class="reader" aria-label="Message"><header><h1>${markup.esc(subject(email))}</h1>'
 	out += '<button class="btn primary" data-event="btn_reply" title="Répondre (R)">${markup.icon('reply')}<span>Répondre</span></button>'
+	if state.can_move(email) {
+		out += render_move_menu(state, email) + render_delete(state, email)
+	}
 	out += '<button class="btn quiet square" data-event="btn_close_mail" data-cancel aria-label="Fermer le message" title="Fermer (Échap)">${markup.icon('close')}</button></header>'
 	out += '<div class="columns" id="reader_${markup.esc(email.id)}" data-scroll>'
 	out += if email.body_text == '' {
@@ -24,6 +27,29 @@ pub fn render_mail_view(state app.AppState) string {
 	out += '<div><dt>Date</dt><dd>${markup.long_date(email.date).capitalize()}, ${email.date.hhmm()}</dd></div>'
 	out += render_recipients('À', email.to) + render_recipients('Cc', email.cc) + '</dl>'
 	return out + '</aside></div></article>'
+}
+
+// render_move_menu liste les autres dossiers du compte.
+fn render_move_menu(state app.AppState, email domain.Email) string {
+	targets := state.folders.filter(it.account_id == email.account_id && it.id != email.folder_id)
+	if targets.len == 0 {
+		return ''
+	}
+	mut out := '<details class="menu move" id="move_menu"><summary class="btn quiet"><span>Déplacer</span>${markup.icon('down')}</summary><div class="popup" id="move_popup" data-scroll>'
+	for folder in targets {
+		out += '<button class="choice" data-event="move_${markup.esc(folder.id)}"><span>${markup.esc(folder_label(folder))}</span></button>'
+	}
+	return out + '</div></details>'
+}
+
+// render_delete demande confirmation quand la suppression est définitive.
+fn render_delete(state app.AppState, email domain.Email) string {
+	confirm := if state.trash_for(email) == none {
+		' data-confirm="Supprimer définitivement ce message ?"'
+	} else {
+		''
+	}
+	return '<button class="btn quiet square" data-event="btn_delete_mail"${confirm} aria-label="Supprimer le message" title="Supprimer (Suppr)">${markup.icon('trash')}</button>'
 }
 
 fn render_recipients(label string, list []domain.EmailAddress) string {

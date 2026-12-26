@@ -6,6 +6,7 @@ const confirmBox = document.getElementById('confirm');
 const running = new Set();
 let lastCall = 0;
 let toastTimer = 0;
+let lastIndex = 0; // sa place, si elle disparaît
 let lastItem = ''; // ligne d'où repartent les flèches, message fermé compris
 const tasks = new Set();
 
@@ -68,6 +69,7 @@ function display(html, isLatest, quiet) {
   }
   if (next.querySelector('.shell[data-sync]')) runTask('mail.sync');
   if (next.querySelector('.shell[data-mark]')) runTask('mail.mark_read');
+  if (next.querySelector('.shell[data-move]')) runTask('mail.move');
   if (next.querySelector('.shell[data-download]')) runTask('mail.download');
   if (!isLatest) return; // une réponse plus récente a priorité
 
@@ -84,7 +86,7 @@ function display(html, isLatest, quiet) {
   const kept = [...root.querySelectorAll('[data-keep]')].map((el) => [el.id, el.value]);
   const known = new Set([...root.querySelectorAll('[data-autofocus]')].map((el) => el.id));
 
-  const menuOpen = quiet && byId('folder_menu')?.open;
+  const openMenus = quiet ? [...root.querySelectorAll('.menu[open]')].map((el) => el.id) : [];
   const wasReading = root.querySelector('.reader');
 
   root.replaceChildren(...next.childNodes);
@@ -94,9 +96,12 @@ function display(html, isLatest, quiet) {
   syncAllDay();
   for (const [id, top] of scrolls) if (byId(id)) byId(id).scrollTop = top;
 
-  if (menuOpen && byId('folder_menu')) byId('folder_menu').open = true;
+  for (const id of openMenus) if (byId(id)) byId(id).open = true;
   const current = root.querySelector('.list .item[aria-current]');
-  if (current) lastItem = current.id;
+  if (current) {
+    lastItem = current.id;
+    lastIndex = visibleItems().indexOf(current);
+  }
   // La lecture réduit la liste : la ligne choisie doit rester visible.
   if (current && !wasReading) current.scrollIntoView({ block: 'nearest' });
 
@@ -183,9 +188,13 @@ function trigger(el) {
 
 root.addEventListener('click', (e) => trigger(e.target instanceof Element ? e.target.closest('[data-event]') : null));
 document.addEventListener('pointerdown', (e) => {
-  const menu = byId('folder_menu');
-  if (menu && menu.open && !menu.contains(e.target)) menu.open = false;
+  for (const menu of root.querySelectorAll('.menu[open]')) if (!menu.contains(e.target)) menu.open = false;
 });
+// Un menu ouvert bas dans la fenêtre défile au lieu d'en sortir.
+root.addEventListener('toggle', (e) => {
+  const popup = e.target.open && e.target.querySelector('.popup');
+  if (popup) popup.style.maxHeight = `min(60vh, ${window.innerHeight - popup.getBoundingClientRect().top - 8}px)`;
+}, true);
 
 // Hauteur de la lecture, en pourcentage de la page ; gardée d'une session à l'autre.
 let readerSize = 58;
@@ -236,11 +245,15 @@ root.addEventListener('change', (e) => {
   }
 });
 
+const visibleItems = () => [...root.querySelectorAll('.list .item:not([hidden])')];
+
 function moveInList(step) {
-  const items = [...root.querySelectorAll('.list .item:not([hidden])')];
+  const items = visibleItems();
   if (!items.length) return;
   let index = items.findIndex((el) => el.hasAttribute('aria-current'));
   if (index < 0) index = items.findIndex((el) => el.id === lastItem);
+  // Message supprimé : le suivant a pris sa place.
+  if (index < 0 && lastItem && !byId(lastItem)) index = step > 0 ? lastIndex - 1 : lastIndex;
   const next = items[index < 0 ? 0 : Math.min(items.length - 1, Math.max(0, index + step))];
   next.focus();
   next.scrollIntoView({ block: 'nearest' });
@@ -250,8 +263,9 @@ function moveInList(step) {
 document.addEventListener('keydown', (e) => {
   if (confirmBox.open || e.isComposing) return;
   const typing = e.target instanceof Element ? e.target.closest('input:not([type=checkbox]), textarea, select') : null;
-  if (e.key === 'Escape' && byId('folder_menu')?.open) {
-    byId('folder_menu').open = false;
+  const menu = root.querySelector('.menu[open]');
+  if (e.key === 'Escape' && menu) {
+    menu.open = false;
     return;
   }
   if (e.key === 'Escape') {
@@ -294,6 +308,7 @@ document.addEventListener('keydown', (e) => {
   if (views[key]) send(views[key]);
   else if (key === 'n') { e.preventDefault(); send('btn_compose'); }
   else if (key === 'r') { e.preventDefault(); trigger(root.querySelector('[data-event=btn_reply]')); }
+  else if (key === 'delete') { e.preventDefault(); trigger(root.querySelector('[data-event=btn_delete_mail]')); }
   else if (key === '/') { e.preventDefault(); root.querySelector('[data-filter]')?.focus(); }
 });
 

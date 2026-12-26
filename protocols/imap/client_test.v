@@ -235,6 +235,98 @@ fn test_save_sent_adds_a_read_message_to_the_sent_folder() {
 	assert 'MESSAGE ${message}' in seen
 }
 
+// move_commands déplace un message sur un serveur doté de `capabilities` et
+// renvoie les commandes qui modifient la boîte.
+fn move_commands(capabilities string, request domain.MoveRequest) !([]string, string) {
+	mut listener := net.listen_tcp(.ip, '127.0.0.1:0')!
+	port := listener.addr()!.port()!
+	commands := chan string{cap: 50}
+	server := spawn fn [capabilities, commands] (mut listener net.TcpListener) {
+		mut conn := listener.accept() or { return }
+		conn.write_string('* OK pret\r\n') or { return }
+		for {
+			line := conn.read_line().trim_space()
+			if line == '' {
+				return
+			}
+			tag := line.all_before(' ')
+			command := line.all_after(' ')
+			mut out := ''
+			if command == 'CAPABILITY' {
+				out = '* CAPABILITY IMAP4rev1 ${capabilities}\r\n'
+			} else if command.starts_with('SELECT') {
+				out = '* 3 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n'
+			} else if command != 'LOGOUT' {
+				commands <- command
+			}
+			conn.write_string('${out}${tag} OK fini\r\n') or { return }
+		}
+	}(mut listener)
+	mut client := new_imap_client(domain.ServerConfig{
+		host:     '127.0.0.1'
+		port:     int(port)
+		security: .none
+	})
+	client.connect('')!
+	mut failure := ''
+	client.move_message(request) or { failure = err.msg() }
+	client.disconnect()
+	server.wait()
+	listener.close()!
+	commands.close()
+	mut seen := []string{}
+	for {
+		seen << <-commands or { break }
+	}
+	return seen, failure
+}
+
+fn test_move_and_delete_touch_only_one_message() {
+	forever := domain.MoveRequest{
+		folder:  domain.Folder{
+			remote_path:  'INBOX'
+			uid_validity: 7
+		}
+		uid:     20
+		is_read: true
+	}
+	to_trash := domain.MoveRequest{
+		...forever
+		target: domain.Folder{
+			remote_path: 'Trash'
+		}
+	}
+	seen := 'UID STORE 20 +FLAGS.SILENT (\\Seen)'
+	deleted := 'UID STORE 20 +FLAGS.SILENT (\\Deleted)'
+
+	mut commands, mut failure := move_commands('MOVE UIDPLUS', to_trash)!
+	assert commands == [seen, 'UID MOVE 20 "Trash"']
+	assert failure == ''
+
+	commands, failure = move_commands('UIDPLUS', to_trash)!
+	assert commands == [seen, 'UID COPY 20 "Trash"', deleted, 'UID EXPUNGE 20']
+	assert failure == ''
+
+	commands, failure = move_commands('UIDPLUS', forever)!
+	assert commands == [deleted, 'UID EXPUNGE 20']
+	assert failure == ''
+
+	// Rien n'est modifié si le serveur ne sait pas viser un seul message, ou si
+	// le dossier a été renuméroté.
+	renumbered := domain.MoveRequest{
+		...to_trash
+		folder: domain.Folder{
+			remote_path:  'INBOX'
+			uid_validity: 8
+		}
+	}
+	for request in [to_trash, forever, renumbered] {
+		commands, failure = move_commands('', request)!
+		assert commands == []
+		assert failure != ''
+	}
+}
+
 fn test_downloads_attachment_in_chunks() {
 	// Plus d'un morceau, dont la coupure tombe au milieu d'un groupe base64.
 	content := []u8{len: 700_001, init: u8(index * 7)}

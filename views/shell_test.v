@@ -34,7 +34,7 @@ fn hostile_state() app.AppState {
 	state.events = [
 		domain.Event{ id: hostile, title: hostile, location: hostile, start_time: state.month, end_time: state.month },
 	]
-	state.accounts = [domain.Account{ id: hostile, name: hostile, email_address: hostile }]
+	state.accounts = [domain.Account{ id: hostile, name: hostile, email_address: hostile, incoming: domain.ServerConfig{ host: 'imap.example.com' } }]
 	state.draft = domain.Draft{ account_id: 'x', to: hostile, cc: hostile, bcc: hostile, subject: hostile, body: '</textarea>${hostile}', attachments: [domain.Attachment{ filename: hostile }] }
 	state.contact_form = domain.new_contact_form(state.contacts[0])
 	state.event_form = domain.EventForm{ title: hostile, location: hostile, description: '</textarea>${hostile}' }
@@ -122,4 +122,23 @@ fn test_attachments_come_before_recipients() {
 	file := html.index('data-event="download_0"') or { -1 }
 	recipient := html.index('dest@example.com') or { -1 }
 	assert file > 0 && file < recipient
+}
+
+fn test_permanent_deletion_asks_for_confirmation() {
+	mut state := app.new_app_state()
+	state.accounts = [domain.Account{ id: 'a', incoming: domain.ServerConfig{ host: 'imap.x.fr' } }]
+	state.folders = [
+		domain.Folder{ id: 'a/in', account_id: 'a', folder_type: .inbox },
+		domain.Folder{ id: 'a/trash', account_id: 'a', folder_type: .trash },
+		domain.Folder{ id: 'b/perso', account_id: 'b', folder_type: .custom },
+	]
+	state.opened_email = domain.Email{ id: 'm', account_id: 'a', folder_id: 'a/in' }
+	mut out := render_shell(state)
+	assert out.contains('data-event="btn_delete_mail" aria-label')
+	assert out.contains('data-event="move_a/trash"')
+	assert !out.contains('data-event="move_a/in"')
+	assert !out.contains('data-event="move_b/perso"')
+	state.opened_email = domain.Email{ id: 'm', account_id: 'a', folder_id: 'a/trash' }
+	out = render_shell(state)
+	assert out.contains('data-event="btn_delete_mail" data-confirm="Supprimer définitivement')
 }

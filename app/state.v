@@ -46,6 +46,8 @@ pub mut:
 	synced_at          string
 	downloads          []domain.AttachmentRequest // le premier est en cours si download_running
 	download_running   bool
+	moves              []domain.MoveRequest // messages masqués en attendant le serveur
+	moving             int                  // nombre de demandes en cours, en tête de `moves`
 	// Calendrier
 	month            time.Time = time.now()
 	events           []domain.Event

@@ -41,7 +41,8 @@ pub fn render_shell(state app.AppState) string {
 	sync := if state.wants_sync() { ' data-sync' } else { '' }
 	mark := if state.wants_mark() { ' data-mark' } else { '' }
 	download := if state.downloads.len > 0 { ' data-download' } else { '' }
-	mut out := '<div class="shell" data-theme="${state.theme}"${sync}${mark}${download}><nav class="rail" aria-label="Navigation">'
+	move := if state.wants_move() { ' data-move' } else { '' }
+	mut out := '<div class="shell" data-theme="${state.theme}"${sync}${mark}${move}${download}><nav class="rail" aria-label="Navigation">'
 	pending := if state.is_busy || !state.draft.is_empty() { ' pending' } else { '' }
 	out += '<button class="nav write${pending}" id="btn_compose" data-event="btn_compose" title="${compose} (N)">${markup.icon('edit')}<span class="sr">${compose}</span></button>'
 	out += nav_button('mail', 'Courrier', 1, view in [.mail, .compose], inbox_unread(state))

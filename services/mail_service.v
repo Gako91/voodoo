@@ -69,6 +69,30 @@ pub fn mark_read(request domain.MarkRequest, credentials security.CredentialStor
 	return sent
 }
 
+// move_mail déplace ou efface des messages d'un même compte, et renvoie les
+// identifiants de ceux que le serveur a traités.
+pub fn move_mail(account domain.Account, requests []domain.MoveRequest, credentials security.CredentialStore, mut errors []string) ![]string {
+	password := credentials.get(security.account_key(account.id))!
+	mut client := imap.new_imap_client(account.incoming)
+	client.connect(password)!
+	defer {
+		client.disconnect()
+	}
+	mut done := []string{}
+	for request in requests {
+		client.move_message(request) or {
+			reason := describe(err)
+			// La même panne touche souvent tout le lot.
+			if reason !in errors {
+				errors << reason
+			}
+			continue
+		}
+		done << request.email_id
+	}
+	return done
+}
+
 // describe donne un texte à toute erreur : certaines erreurs réseau de V n'en ont pas.
 pub fn describe(err IError) string {
 	message := err.msg().trim_space()

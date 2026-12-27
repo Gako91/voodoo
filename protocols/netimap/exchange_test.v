@@ -21,3 +21,13 @@ fn test_standard_addresses_are_still_read() {
 	addresses := read_address_list(mut d)!
 	assert addresses.len == 3
 }
+
+// decoder_over builds a decoder that reads a fixed buffer, which is how the
+// grammar is tested without a server.
+fn decoder_over(s string) &Decoder {
+	bytes := s.bytes()
+	return &Decoder{
+		buf:    bytes
+		filled: bytes.len
+	}
+}

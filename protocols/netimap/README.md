@@ -10,5 +10,7 @@ refuse, ce qui bloque toute la réception. Changements, dans `response.v` :
 Dans `imap.v`, `uid_search_literals` cherche des mots accentués, que `uid_search`
 ne peut pas transmettre.
 
+`decoder_over`, qui ne sert qu'aux tests, est passée de `wire.v` à `exchange_test.v`.
+
 À supprimer si V offre tout cela un jour : il suffira de remplacer
 `import protocols.netimap` par `import net.imap as netimap`.

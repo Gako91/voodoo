@@ -31,16 +31,6 @@ mut:
 // The size of one read from the connection.
 const decoder_chunk = 8192
 
-// decoder_over builds a decoder that reads a fixed buffer, which is how the
-// grammar is tested without a server.
-fn decoder_over(s string) &Decoder {
-	bytes := s.bytes()
-	return &Decoder{
-		buf:    bytes
-		filled: bytes.len
-	}
-}
-
 fn decoder_on(reader &io.BufferedReader) &Decoder {
 	return &Decoder{
 		reader: reader

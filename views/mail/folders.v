@@ -39,11 +39,11 @@ fn render_account_menu(state app.AppState, shown_id string) string {
 		}
 		home := if inboxes.len > 0 { inboxes[0] } else { folders[0] }
 		count := state.unread[home.id]
-		is_shown := account.id == shown_id
-		if !is_shown {
+		is_current := account.id == shown_id
+		if !is_current {
 			elsewhere += count
 		}
-		current := if is_shown { ' aria-current="true"' } else { '' }
+		current := if is_current { ' aria-current="true"' } else { '' }
 		choices += '<button class="choice account" id="account_${markup.esc(account.id)}" data-event="folder_${markup.esc(home.id)}"${current}>${address}${render_count(count, 'non lus')}</button>'
 	}
 	if state.has_all_inboxes() {

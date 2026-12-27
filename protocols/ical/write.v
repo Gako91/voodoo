@@ -225,7 +225,7 @@ fn series_date(master Component, calendar Component, key i64) !Moment {
 fn single_date(master []string, event Component, calendar Component, key i64) ![]string {
 	start := event.get('DTSTART') or { return error('événement sans date') }
 	first := parse_moment(start.value) or { return error('date illisible') }
-	moment := series_date(event, calendar, key)!
+	date := series_date(event, calendar, key)!
 	mut block := master.clone()
 	for name in ['RRULE', 'RDATE', 'EXDATE', 'EXRULE'] {
 		block = set(block, name, '')
@@ -235,18 +235,18 @@ fn single_date(master []string, event Component, calendar Component, key i64) ![
 	mut end := ''
 	if is_all_day {
 		days := if length > day_seconds { int((length + day_seconds - 1) / day_seconds) } else { 1 }
-		end = written('DTEND', Moment{moment.days + days, 0}, start)
+		end = written('DTEND', Moment{date.days + days, 0}, start)
 	} else if length > 0 {
 		end = if zone := find_zone(start, calendar) {
-			at_instant('DTEND', zone.instant(moment) + length, start, zone)
+			at_instant('DTEND', zone.instant(date) + length, start, zone)
 		} else {
-			written('DTEND', moment_from_flat(moment.flat() + length), start)
+			written('DTEND', moment_from_flat(date.flat() + length), start)
 		}
 	}
 	block = set(block, 'DURATION', '')
-	block = set(block, 'DTSTART', written('DTSTART', moment, start))
+	block = set(block, 'DTSTART', written('DTSTART', date, start))
 	block = set(block, 'DTEND', end)
-	return set(block, 'RECURRENCE-ID', written('RECURRENCE-ID', moment, start))
+	return set(block, 'RECURRENCE-ID', written('RECURRENCE-ID', date, start))
 }
 
 // patch réécrit les seuls champs modifiés d'un VEVENT.
@@ -396,10 +396,10 @@ fn moment_of(t time.Time) Moment {
 
 // instant_here convertit une heure affichée par cet ordinateur.
 fn instant_here(t time.Time) i64 {
-	written := moment_of(t).flat()
+	flat := moment_of(t).flat()
 	// Deux passes suffisent, même près d'un changement d'heure.
-	offset := offset_here(written - offset_here(written))
-	return written - offset
+	offset := offset_here(flat - offset_here(flat))
+	return flat - offset
 }
 
 fn offset_here(instant i64) i64 {

@@ -8,11 +8,12 @@ import time
 const past_days = 366
 const future_days = 731
 
-// CalendarRequest décrit les agendas à lire pour un compte.
+// CalendarRequest décrit les agendas et les carnets à lire pour un compte.
 pub struct CalendarRequest {
 pub:
-	account domain.Account
-	known   []domain.Calendar
+	account     domain.Account
+	known       []domain.Calendar
+	known_books []domain.AddressBook
 }
 
 // fetch_calendars lit les agendas d'un compte sans toucher à la base. Un agenda

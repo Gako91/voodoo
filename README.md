@@ -30,11 +30,12 @@ Voodoo est un client de messagerie pour le bureau, avec agenda et contacts. Il e
 
 **Contacts**
 - contacts Outlook, en lecture et en écriture ;
+- contacts CardDAV, en lecture seule ;
 - contacts locaux.
 
 **Limites actuelles** : les messages sont envoyés en texte seul, un événement périodique
-se modifie une date à la fois, les réunions avec invités sont en lecture seule et les
-contacts CardDAV ne sont pas pris en charge. La suite prévue est dans
+se modifie une date à la fois, et les réunions avec invités comme les contacts CardDAV
+sont en lecture seule. La suite prévue est dans
 [ROADMAP.md](ROADMAP.md).
 
 ## Installer
@@ -72,8 +73,8 @@ v -o voodoo .
 Au premier lancement, une visite guidée montre l'essentiel sur des messages fictifs. Elle
 peut être relancée depuis les paramètres. Ajoutez ensuite un compte :
 
-- **Avec un mot de passe** : indiquez les serveurs SMTP et IMAP, et l'adresse CalDAV
-  si vous avez un agenda en ligne.
+- **Avec un mot de passe** : indiquez les serveurs SMTP et IMAP, et les adresses
+  CalDAV et CardDAV si vous avez un agenda ou des contacts en ligne.
 - **Gmail ou Outlook** : la connexion se fait dans le navigateur (OAuth2). Voodoo n'est
   pas encore déclaré auprès de Google et de Microsoft : vous devez y créer votre propre
   identifiant client. Les étapes sont affichées dans Voodoo.
@@ -115,7 +116,7 @@ v fmt -verify .   # mise en forme
 | --- | --- |
 | `domain/` | types et règles communes |
 | `storage/` | base SQLite ; aucun SQL ailleurs |
-| `protocols/` | IMAP, SMTP, MIME, CalDAV, iCalendar, OAuth2, Microsoft Graph |
+| `protocols/` | IMAP, SMTP, MIME, CalDAV, CardDAV, iCalendar, vCard, OAuth2, Microsoft Graph |
 | `sync_engine/` | lecture des comptes |
 | `services/` | opérations réseau, exécutées en arrière-plan |
 | `security/` | trousseau du système |

@@ -37,7 +37,11 @@ fn hostile_state() app.AppState {
 	]
 	state.accounts = [domain.Account{ id: hostile, name: hostile, email_address: hostile, incoming: domain.ServerConfig{ host: 'imap.example.com' } }]
 	state.accounts[0].caldav_url = hostile
-	state.account_form = domain.AccountForm{ caldav_url: hostile, signature: '</textarea>${hostile}' }
+	state.accounts[0].carddav_url = hostile
+	state.contacts[0].account_id = hostile
+	state.contacts[0].book_id = hostile
+	state.books = [domain.AddressBook{ id: hostile, name: hostile }]
+	state.account_form = domain.AccountForm{ caldav_url: hostile, carddav_url: hostile, signature: '</textarea>${hostile}' }
 	state.upcoming = state.events
 	state.calendars = [domain.Calendar{ id: 'c', name: hostile, color: hostile }]
 	state.calendar_error = hostile

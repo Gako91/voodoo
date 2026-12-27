@@ -56,6 +56,7 @@ pub mut:
 	incoming      ServerConfig
 	outgoing      ServerConfig
 	caldav_url    string // vide : pas d'agenda en ligne ; pour Microsoft, adresse de Graph
+	carddav_url   string // vide : pas de contacts CardDAV
 	signature     string // texte ajouté aux messages, vide : aucune
 	is_active     bool
 	created_at    time.Time
@@ -65,6 +66,11 @@ pub mut:
 // online_place nomme l'endroit où sont ses agendas, dans une phrase.
 pub fn (a Account) online_place() string {
 	return if a.uses_graph() { 'chez Outlook' } else { 'sur le serveur' }
+}
+
+// contacts_url est l'adresse où sont lus ses contacts, vide s'il n'en a pas.
+pub fn (a Account) contacts_url() string {
+	return if a.uses_graph() { a.caldav_url } else { a.carddav_url }
 }
 
 // uses_graph indique un compte dont les agendas et les contacts viennent d'Outlook.

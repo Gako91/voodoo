@@ -37,8 +37,8 @@ pub fn render_calendar_view(state app.AppState) string {
 		out += '<button class="btn quiet square${busy}" id="btn_sync" data-event="btn_sync" aria-label="Actualiser" title="Actualiser (F5)">${markup.icon('refresh')}</button>'
 	}
 	out += '<button class="btn primary" data-event="btn_add_event">${markup.icon('plus')}<span>Événement</span></button></header>'
-	if state.calendar_error != '' && !state.calendar_syncing {
-		out += '<p class="alert" role="status">Agenda non actualisé. ${markup.esc(state.calendar_error)}</p>'
+	if state.reads_calendars() && state.calendar_error != '' && !state.calendar_syncing {
+		out += '<p class="alert" role="status">Actualisation incomplète. ${markup.esc(state.calendar_error)}</p>'
 	}
 	out += '<div class="split"><div class="month">'
 	out += '<div class="weekdays" aria-hidden="true">'

@@ -84,6 +84,7 @@ pub fn (mut a App) reload_view() ! {
 		.contacts {
 			mut contacts := storage.new_contact_repository(&a.db)
 			a.state.contacts = contacts.list_all()!
+			a.state.books = contacts.list_books()!
 		}
 		else {}
 	}

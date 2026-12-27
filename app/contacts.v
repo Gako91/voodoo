@@ -27,6 +27,9 @@ fn (mut a App) new_contact() ! {
 
 fn (mut a App) edit_contact() {
 	contact := a.state.selected_contact() or { return }
+	if !a.state.can_edit_contact(contact) {
+		return
+	}
 	a.state.contact_form = domain.new_contact_form(contact)
 	a.state.contact_form_start = domain.new_contact_form(contact)
 	a.state.editing_contact = true
@@ -143,6 +146,11 @@ fn (mut a App) write_to_contact() {
 fn (s AppState) default_contacts() string {
 	accounts := s.graph_accounts()
 	return if accounts.len > 0 { accounts[0].id } else { local_id }
+}
+
+// can_edit_contact écarte les contacts CardDAV, pour l'instant en lecture seule.
+pub fn (s AppState) can_edit_contact(contact domain.Contact) bool {
+	return contact.book_id == ''
 }
 
 // contact_account trouve le compte où écrire cette fiche.

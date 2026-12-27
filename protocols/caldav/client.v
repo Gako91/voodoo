@@ -8,14 +8,37 @@ import time
 import domain
 
 const max_redirects = 5
-const namespaces = 'xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:S="http://calendarserver.org/ns/" xmlns:A="http://apple.com/ns/ical/"'
+const namespaces = 'xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:V="urn:ietf:params:xml:ns:carddav" xmlns:S="http://calendarserver.org/ns/" xmlns:A="http://apple.com/ns/ical/"'
 
-// CalDavClient lit et modifie des agendas.
+// Service distingue les agendas des carnets d'adresses, que les serveurs rangent
+// de la même façon.
+struct Service {
+	noun     string
+	path     string // adresse convenue sur chaque serveur (RFC 6764)
+	resource string // balise d'un élément
+	home     string // propriété qui donne l'adresse de tous les éléments
+}
+
+const calendar_service = Service{
+	noun:     'agenda'
+	path:     '/.well-known/caldav'
+	resource: 'calendar'
+	home:     'C:calendar-home-set'
+}
+const contact_service = Service{
+	noun:     'carnet d’adresses'
+	path:     '/.well-known/carddav'
+	resource: 'addressbook'
+	home:     'V:addressbook-home-set'
+}
+
+// CalDavClient lit et modifie des agendas, et lit des carnets d'adresses.
 pub struct CalDavClient {
 	url      string
 	username string
 	password string
 	token    string // jeton OAuth2, à la place du mot de passe
+	service  Service = calendar_service
 }
 
 pub fn new_caldav_client(url string, username string, password string) CalDavClient {
@@ -79,14 +102,13 @@ pub fn (c CalDavClient) fetch_calendars(account_id string) ![]domain.Calendar {
 		}
 		url := resolve(answer.url, resource.href)!
 		name := text_at(resource.props, 'displayname')
-		ctag := text_at(resource.props, 'getctag')
 		calendars << domain.Calendar{
 			id:         '${account_id}|${url}'
 			account_id: account_id
 			name:       if name == '' { url.trim_right('/').all_after_last('/') } else { name }
 			color:      clean_color(text_at(resource.props, 'calendar-color'))
 			caldav_url: url
-			version:    if ctag == '' { text_at(resource.props, 'sync-token') } else { ctag }
+			version:    version_of(resource)
 			can_edit:   can_write(resource)
 		}
 	}
@@ -118,6 +140,11 @@ pub fn (c CalDavClient) fetch_events(calendar domain.Calendar, from time.Time, t
 	return reading
 }
 
+fn version_of(resource Resource) string {
+	ctag := text_at(resource.props, 'getctag')
+	return if ctag == '' { text_at(resource.props, 'sync-token') } else { ctag }
+}
+
 // can_write lit les droits. Un serveur qui n'en parle pas refusera lui-même.
 fn can_write(resource Resource) bool {
 	set := descend(resource.props, 'current-user-privilege-set') or { return true }
@@ -145,13 +172,14 @@ fn clean_color(raw string) string {
 	return raw[..7].to_lower()
 }
 
-// find_home trouve l'adresse qui contient les agendas (RFC 4791 et 6764).
+// find_home trouve l'adresse qui contient les agendas ou les carnets
+// (RFC 4791, 6352 et 6764).
 fn (c CalDavClient) find_home() !string {
 	mut starts := [c.url]
 	if urllib.parse(c.url)!.path in ['', '/'] {
-		starts.prepend(resolve(c.url, '/.well-known/caldav')!)
+		starts.prepend(resolve(c.url, c.service.path)!)
 	}
-	mut failure := IError(error("aucun agenda trouvé à l'adresse ${c.url}"))
+	mut failure := IError(error("aucun ${c.service.noun} trouvé à l'adresse ${c.url}"))
 	for start in starts {
 		answer := c.find_properties(start) or {
 			if err is HttpError {
@@ -164,13 +192,13 @@ fn (c CalDavClient) find_home() !string {
 			}
 			return err
 		}
-		if home := home_of(answer) {
+		if home := c.home_of(answer) {
 			return home
 		}
 		principal := answer.resources[0] or { continue }
 		href := text_at(principal.props, 'current-user-principal', 'href')
 		if href != '' {
-			if home := home_of(c.find_properties(resolve(answer.url, href)!)!) {
+			if home := c.home_of(c.find_properties(resolve(answer.url, href)!)!) {
 				return home
 			}
 		}
@@ -179,15 +207,15 @@ fn (c CalDavClient) find_home() !string {
 }
 
 fn (c CalDavClient) find_properties(url string) !Answer {
-	return c.query(.propfind, url, 0, '<D:propfind ${namespaces}><D:prop><D:resourcetype/><D:current-user-principal/><C:calendar-home-set/></D:prop></D:propfind>')!
+	return c.query(.propfind, url, 0, '<D:propfind ${namespaces}><D:prop><D:resourcetype/><D:current-user-principal/><${c.service.home}/></D:prop></D:propfind>')!
 }
 
-fn home_of(answer Answer) ?string {
+fn (c CalDavClient) home_of(answer Answer) ?string {
 	resource := answer.resources[0] or { return none }
-	if descend(resource.props, 'resourcetype', 'calendar') != none {
+	if descend(resource.props, 'resourcetype', c.service.resource) != none {
 		return answer.url
 	}
-	href := text_at(resource.props, 'calendar-home-set', 'href')
+	href := text_at(resource.props, c.service.home.all_after(':'), 'href')
 	if href == '' {
 		return none
 	}
@@ -212,7 +240,7 @@ fn (c CalDavClient) query(method http.Method, address string, depth int, body st
 		404, 405, 501 {
 			return HttpError{
 				status: response.status_code
-				text:   'aucun agenda à cette adresse : ${url}'
+				text:   'aucun ${c.service.noun} à cette adresse : ${url}'
 			}
 		}
 		else {
@@ -227,7 +255,7 @@ fn (c CalDavClient) refusal(status int) IError {
 		text:   if c.token != '' {
 			"agenda refusé : activez l'API CalDAV dans votre projet Google, ou reconnectez le compte"
 		} else {
-			"agenda refusé, vérifiez l'identifiant et le mot de passe"
+			"${c.service.noun} refusé, vérifiez l'identifiant et le mot de passe"
 		}
 	}
 }
@@ -235,7 +263,7 @@ fn (c CalDavClient) refusal(status int) IError {
 fn unexpected(status int) IError {
 	return HttpError{
 		status: status
-		text:   'le serveur d’agenda a répondu ${status}'
+		text:   'le serveur a répondu ${status}'
 	}
 }
 
@@ -260,7 +288,7 @@ fn (c CalDavClient) request(method http.Method, address string, fields map[strin
 			max_retries:    1
 		}
 		response := request.do() or {
-			return error('serveur d’agenda injoignable (${urllib.parse(url)!.hostname()}) : ${err}')
+			return error('serveur injoignable (${urllib.parse(url)!.hostname()}) : ${err}')
 		}
 		if response.status_code !in [301, 302, 303, 307, 308] {
 			return url, response

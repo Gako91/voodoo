@@ -32,8 +32,11 @@ pub fn render_contact_view(state app.AppState, contact domain.Contact) string {
 	if contact.emails.len > 0 {
 		out += '<button class="btn primary" data-event="btn_write_contact">${markup.icon('mail')}<span>Écrire</span></button>'
 	}
-	out += '<button class="btn" data-event="btn_edit_contact">${markup.icon('edit')}<span>Modifier</span></button>'
-	out += '<button class="btn quiet danger" data-event="btn_delete_contact" data-confirm="Supprimer ce contact ?">Supprimer</button></div><dl>'
+	if state.can_edit_contact(contact) {
+		out += '<button class="btn" data-event="btn_edit_contact">${markup.icon('edit')}<span>Modifier</span></button>'
+		out += '<button class="btn quiet danger" data-event="btn_delete_contact" data-confirm="Supprimer ce contact ?">Supprimer</button>'
+	}
+	out += '</div><dl>'
 	for email in contact.emails {
 		out += row(if email.label == '' { 'E-mail' } else { email.label }, email.address)
 	}
@@ -45,7 +48,13 @@ pub fn render_contact_view(state app.AppState, contact domain.Contact) string {
 		out += row(if a.label == '' { 'Adresse' } else { a.label }, lines.filter(it != '').join('\n'))
 	}
 	if account := state.account(contact.account_id) {
-		out += row('Carnet', 'Outlook (${account.email_address})')
+		mut book := 'Outlook'
+		for b in state.books {
+			if b.id == contact.book_id {
+				book = b.name
+			}
+		}
+		out += row('Carnet', '${book} (${account.email_address})')
 	}
 	return out + row('Notes', contact.notes) + '</dl></article>'
 }

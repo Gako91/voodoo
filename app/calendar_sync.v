@@ -8,8 +8,18 @@ pub fn (s AppState) reads_calendars() bool {
 	return s.accounts.any(it.caldav_url != '')
 }
 
+// reads_contacts indique qu'un compte au moins a ses contacts en ligne.
+pub fn (s AppState) reads_contacts() bool {
+	return s.accounts.any(it.contacts_url() != '')
+}
+
+fn (s AppState) reads_online() bool {
+	return s.reads_calendars() || s.reads_contacts()
+}
+
+// request_calendar_sync demande la lecture des agendas et des contacts en ligne.
 fn (mut a App) request_calendar_sync() {
-	if a.state.reads_calendars() {
+	if a.state.reads_online() {
 		a.state.calendar_pending = true
 	}
 }
@@ -26,12 +36,15 @@ pub fn (mut a App) take_calendar_requests() ![]sync_engine.CalendarRequest {
 	a.state.calendar_pending = false
 	mut repo := storage.new_calendar_repository(&a.db)
 	known := repo.list_calendars()!
+	mut contacts := storage.new_contact_repository(&a.db)
+	books := contacts.list_books()!
 	mut requests := []sync_engine.CalendarRequest{}
 	for account in a.state.accounts {
-		if account.caldav_url != '' {
+		if account.caldav_url != '' || account.carddav_url != '' {
 			requests << sync_engine.CalendarRequest{
-				account: account
-				known:   known.filter(it.account_id == account.id)
+				account:     account
+				known:       known.filter(it.account_id == account.id)
+				known_books: books.filter(it.account_id == account.id)
 			}
 		}
 	}
@@ -41,7 +54,7 @@ pub fn (mut a App) take_calendar_requests() ![]sync_engine.CalendarRequest {
 }
 
 // finish_calendar_sync enregistre ce qui a été lu ; `errors` décrit les échecs.
-pub fn (mut a App) finish_calendar_sync(snapshots []domain.CalendarSnapshot, errors []string) {
+pub fn (mut a App) finish_calendar_sync(snapshots []domain.CalendarSnapshot, books []domain.BooksSnapshot, errors []string) {
 	a.state.calendar_syncing = false
 	if a.state.is_saving_online() || a.state.online_edits != a.state.edits_at_reading {
 		// Cette lecture effacerait ce qui vient d'être modifié : on recommence.
@@ -68,6 +81,13 @@ pub fn (mut a App) finish_calendar_sync(snapshots []domain.CalendarSnapshot, err
 		}
 		for update in snapshot.updates {
 			skipped << update.skipped
+		}
+	}
+	for snapshot in books {
+		account := a.state.account(snapshot.account_id) or { continue }
+		if account.carddav_url == snapshot.source_url
+			&& account.outgoing.username == snapshot.username {
+			contacts.apply_books(snapshot) or { failures << err.msg() }
 		}
 	}
 	a.state.calendar_error = failures.join(' · ')

@@ -3,7 +3,7 @@ module storage
 import domain
 import time
 
-const account_columns = 'id, name, email_address, account_type, incoming_host, incoming_port, incoming_security, incoming_username, outgoing_host, outgoing_port, outgoing_security, outgoing_username, is_active, created_at, updated_at, caldav_url, provider, signature'
+const account_columns = 'id, name, email_address, account_type, incoming_host, incoming_port, incoming_security, incoming_username, outgoing_host, outgoing_port, outgoing_security, outgoing_username, is_active, created_at, updated_at, caldav_url, provider, signature, carddav_url'
 
 // AccountRepository conserve les comptes, sans aucun mot de passe.
 pub struct AccountRepository {
@@ -41,6 +41,7 @@ pub fn (mut r AccountRepository) list_accounts() ![]domain.Account {
 			caldav_url:    v[15]
 			provider:      provider
 			signature:     v[17]
+			carddav_url:   v[18]
 		}
 	}
 	return accounts
@@ -63,7 +64,7 @@ pub fn (mut r AccountRepository) save_account(a domain.Account) ! {
 	if a.id == '' {
 		return error('Compte sans identifiant')
 	}
-	r.db.db.exec_param_many('INSERT OR REPLACE INTO accounts (${account_columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);', [
+	r.db.db.exec_param_many('INSERT OR REPLACE INTO accounts (${account_columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);', [
 		a.id,
 		a.name,
 		a.email_address,
@@ -82,6 +83,7 @@ pub fn (mut r AccountRepository) save_account(a domain.Account) ! {
 		a.caldav_url,
 		a.provider.str(),
 		a.signature,
+		a.carddav_url,
 	])!
 }
 

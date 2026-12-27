@@ -17,6 +17,12 @@ pub fn receive_calendars(request sync_engine.CalendarRequest, mut access Access,
 	return sync_engine.fetch_calendars(request, secret, mut errors)!
 }
 
+// receive_address_books lit les carnets CardDAV d'un compte. L'appel est bloquant.
+pub fn receive_address_books(request sync_engine.CalendarRequest, mut access Access, mut errors []string) !domain.BooksSnapshot {
+	secret := access.secret(request.account)!
+	return sync_engine.fetch_address_books(request, secret, mut errors)!
+}
+
 // save_online applique une modification sur le serveur du compte. L'appel est bloquant.
 pub fn save_online(edit domain.OnlineEdit, mut access Access) !domain.OnlineResult {
 	if !edit.account.uses_graph() {

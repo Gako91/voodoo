@@ -4,7 +4,7 @@ import db.sqlite
 import domain
 import time
 
-const contact_columns = 'id, account_id, first_name, last_name, middle_name, nickname, organization, job_title, notes, avatar_url, vcard_uid, created_at, updated_at'
+const contact_columns = 'id, account_id, first_name, last_name, middle_name, nickname, organization, job_title, notes, avatar_url, vcard_uid, created_at, updated_at, book_id'
 const contact_detail_tables = ['contact_emails', 'contact_phones', 'contact_addresses']
 
 pub struct ContactRepository {
@@ -71,23 +71,29 @@ pub fn (mut r ContactRepository) known_addresses() !map[string]bool {
 
 // replace_contacts enregistre les contacts lus sur un serveur, en tout ou rien.
 pub fn (mut r ContactRepository) replace_contacts(account_id string, contacts []domain.Contact) ! {
+	old := r.list_contacts(account_id)!
+	r.db_contact.transaction('replace_contacts', fn [mut r, old, contacts] () ! {
+		r.swap_contacts(old, contacts)!
+	})!
+}
+
+// swap_contacts n'écrit que les fiches qui diffèrent.
+fn (mut r ContactRepository) swap_contacts(old []domain.Contact, contacts []domain.Contact) ! {
 	mut known := map[string]domain.Contact{}
-	for contact in r.list_contacts(account_id)! {
+	for contact in old {
 		known[contact.id] = contact
 	}
-	r.db_contact.transaction('replace_contacts', fn [mut r, mut known, contacts] () ! {
-		for contact in contacts {
-			// Les dates ne disent que le moment de l'enregistrement local.
-			old := known[contact.id] or { domain.Contact{} }
-			if domain.Contact{ ...old, created_at: contact.created_at, updated_at: contact.updated_at } != contact {
-				r.write_contact(contact)!
-			}
-			known.delete(contact.id)
+	for contact in contacts {
+		// Les dates ne disent que le moment de l'enregistrement local.
+		same := known[contact.id] or { domain.Contact{} }
+		if domain.Contact{ ...same, created_at: contact.created_at, updated_at: contact.updated_at } != contact {
+			r.write_contact(contact)!
 		}
-		for id, _ in known {
-			r.remove_contact(id)!
-		}
-	})!
+		known.delete(contact.id)
+	}
+	for id, _ in known {
+		r.remove_contact(id)!
+	}
 }
 
 fn (mut r ContactRepository) contacts_from_rows(rows []sqlite.Row) ![]domain.Contact {
@@ -114,6 +120,7 @@ fn (mut r ContactRepository) contact_from_row(row sqlite.Row) !domain.Contact {
 		vcard_uid:    row.vals[10]
 		created_at:   time.parse_iso8601(row.vals[11]) or { time.now() }
 		updated_at:   time.parse_iso8601(row.vals[12]) or { time.now() }
+		book_id:      row.vals[13]
 	}
 	for e in r.db_contact.db.exec_param('SELECT label, address FROM contact_emails WHERE contact_id = ? ORDER BY position;',
 		id)! {
@@ -157,7 +164,7 @@ pub fn (mut r ContactRepository) save_contact(contact domain.Contact) ! {
 }
 
 fn (mut r ContactRepository) write_contact(contact domain.Contact) ! {
-	r.db_contact.db.exec_param_many('INSERT OR REPLACE INTO contacts (${contact_columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);', [
+	r.db_contact.db.exec_param_many('INSERT OR REPLACE INTO contacts (${contact_columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);', [
 		contact.id,
 		contact.account_id,
 		contact.first_name,
@@ -171,6 +178,7 @@ fn (mut r ContactRepository) write_contact(contact domain.Contact) ! {
 		contact.vcard_uid,
 		contact.created_at.format_ss(),
 		contact.updated_at.format_ss(),
+		contact.book_id,
 	])!
 	r.delete_details(contact.id)!
 	for i, e in contact.emails {

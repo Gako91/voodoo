@@ -48,7 +48,7 @@ fn sync_agenda(mut a App, s domain.CalendarSnapshot) ! {
 	a.handle('btn_sync')
 	assert a.take_calendar_requests()!.len == 1
 	assert a.take_calendar_requests()!.len == 0, 'une lecture à la fois'
-	a.finish_calendar_sync([s], [])
+	a.finish_calendar_sync([s], [], [])
 	a.handle('refresh')
 }
 
@@ -87,7 +87,7 @@ fn test_failed_reading_keeps_events() {
 	sync_agenda(mut a, agenda('1', ['Piano']))!
 	a.handle('btn_sync')
 	a.take_calendar_requests()!
-	a.finish_calendar_sync([], ['panne'])
+	a.finish_calendar_sync([], [], ['panne'])
 	a.handle('refresh')
 	assert a.state.calendar_error == 'panne'
 	assert a.state.events.len == 1
@@ -104,7 +104,7 @@ fn test_changed_or_removed_account_forgets_its_calendars() {
 	a.handle('refresh')
 	assert a.state.events.len == 0
 	// Réponse tardive de l'ancien serveur.
-	a.finish_calendar_sync([agenda('1', ['Piano'])], [])
+	a.finish_calendar_sync([agenda('1', ['Piano'])], [], [])
 	a.handle('refresh')
 	assert a.state.events.len == 0
 	assert a.state.wants_calendar_sync()
@@ -201,7 +201,7 @@ fn test_conflict_keeps_both_changes() {
 	a.finish_online_edit(domain.OnlineResult{}, 'changé ailleurs')
 	assert a.state.editing_event
 	assert a.take_calendar_requests()!.len == 1, 'relu aussitôt'
-	a.finish_calendar_sync([online_agenda('2', [dated('1', 'Titre changé ailleurs', 'v2')])], [])
+	a.finish_calendar_sync([online_agenda('2', [dated('1', 'Titre changé ailleurs', 'v2')])], [], [])
 	a.handle('btn_save_event')
 	edit := a.take_online_edit() or { panic('nouvel essai attendu') }
 	assert edit.event.title == 'Titre changé ailleurs' && edit.event.location == 'Salle 3'

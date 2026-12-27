@@ -89,7 +89,8 @@ pub mut:
 	event_form_start domain.EventForm // état à l'ouverture, pour repérer une saisie
 	// Contacts
 	contacts            []domain.Contact
-	known_addresses     map[string]bool // adresses des contacts, en minuscules
+	books               []domain.AddressBook // carnets CardDAV
+	known_addresses     map[string]bool      // adresses des contacts, en minuscules
 	selected_contact_id string
 	editing_contact     bool
 	contact_form        domain.ContactForm

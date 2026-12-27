@@ -427,7 +427,7 @@ fn (mut ui VoodooUI) restart_watch() {
 	}
 }
 
-// sync_calendars lit les agendas en ligne, sans bloquer l'interface.
+// sync_calendars lit les agendas et les contacts en ligne, sans bloquer l'interface.
 fn (mut ui VoodooUI) sync_calendars() ! {
 	ui.mu.lock()
 	requests := ui.app.take_calendar_requests() or {
@@ -440,16 +440,28 @@ fn (mut ui VoodooUI) sync_calendars() ! {
 	}
 
 	mut snapshots := []domain.CalendarSnapshot{}
+	mut books := []domain.BooksSnapshot{}
 	mut errors := []string{}
 	for request in requests {
-		snapshots << services.receive_calendars(request, mut ui.access, mut errors) or {
-			errors << '${request.account.email_address} : ${reason(err)}'
-			continue
+		email := request.account.email_address
+		if request.account.caldav_url != '' {
+			if found := services.receive_calendars(request, mut ui.access, mut errors) {
+				snapshots << found
+			} else {
+				errors << '${email} : ${reason(err)}'
+			}
+		}
+		if request.account.carddav_url != '' {
+			if found := services.receive_address_books(request, mut ui.access, mut errors) {
+				books << found
+			} else {
+				errors << '${email}, contacts : ${reason(err)}'
+			}
 		}
 	}
 
 	ui.mu.lock()
-	ui.app.finish_calendar_sync(snapshots, errors)
+	ui.app.finish_calendar_sync(snapshots, books, errors)
 	ui.mu.unlock()
 }
 

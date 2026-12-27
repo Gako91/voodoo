@@ -53,10 +53,10 @@ struct Resource {
 
 fn parse_multistatus(body string) ![]Resource {
 	doc := xml.XMLDocument.from_string(body) or {
-		return error('réponse illisible du serveur d’agenda')
+		return error('réponse illisible du serveur')
 	}
 	if local_name(doc.root) != 'multistatus' {
-		return error("cette adresse n'est pas celle d'un serveur CalDAV")
+		return error("cette adresse n'est pas celle d'un serveur CalDAV ou CardDAV")
 	}
 	mut resources := []Resource{}
 	for response in children(doc.root, 'response') {

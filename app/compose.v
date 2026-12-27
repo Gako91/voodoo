@@ -62,6 +62,7 @@ fn (mut a App) apply_account_field(name string, value string) {
 		'account_imap_port' { a.state.account_form.imap_port = value }
 		'account_imap_security' { a.state.account_form.imap_security = value }
 		'account_caldav_url' { a.state.account_form.caldav_url = value }
+		'account_carddav_url' { a.state.account_form.carddav_url = value }
 		'account_signature' { a.state.account_form.signature = value }
 		'account_username' { a.state.account_form.username = value }
 		else {}

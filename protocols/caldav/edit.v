@@ -80,13 +80,7 @@ fn (c CalDavClient) read_event(event domain.Event) !EventFile {
 	}
 	calendar := domain.remote_id(event.calendar_id)
 	url := resolve(calendar, event.href)!
-	// Certains serveurs n'acceptent ici qu'un chemin, sans leur nom.
-	path := if event.href.contains('://') {
-		'/' + event.href.all_after('://').all_after_first('/')
-	} else {
-		event.href
-	}
-	answer := c.query(.report, calendar, 1, '<C:calendar-multiget ${namespaces}><D:prop><D:getetag/><C:calendar-data/></D:prop><D:href>${escape(path)}</D:href></C:calendar-multiget>')!
+	answer := c.query(.report, calendar, 1, '<C:calendar-multiget ${namespaces}><D:prop><D:getetag/><C:calendar-data/></D:prop><D:href>${escape(path_of(event.href))}</D:href></C:calendar-multiget>')!
 	for resource in answer.resources {
 		data := descend(resource.props, 'calendar-data') or { continue }
 		etag := text_at(resource.props, 'getetag')
@@ -134,6 +128,16 @@ fn (c CalDavClient) edit_failure(status int) IError {
 	return HttpError{
 		status: status
 		text:   message
+	}
+}
+
+// path_of retire le nom du serveur : certains n'acceptent qu'un chemin dans une
+// demande de fichiers.
+fn path_of(href string) string {
+	return if href.contains('://') {
+		'/' + href.all_after('://').all_after_first('/')
+	} else {
+		href
 	}
 }
 

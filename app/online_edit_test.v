@@ -14,7 +14,7 @@ fn outlook_app() !App {
 		caldav_url:    graph
 	})!
 	a.take_calendar_requests()!
-	a.finish_calendar_sync([reading('1', [event('e1', 'Dentiste')], [person('p1', 'Zoé')])], [])
+	a.finish_calendar_sync([reading('1', [event('e1', 'Dentiste')], [person('p1', 'Zoé')])], [], [])
 	a.handle('nav_calendar')
 	return a
 }
@@ -104,7 +104,7 @@ fn test_older_reading_does_not_undo_an_edit() {
 	a.handle('btn_delete_event')
 	a.take_online_edit() or { panic('envoi attendu') }
 	a.finish_online_edit(domain.OnlineResult{}, '')
-	a.finish_calendar_sync([reading('2', [event('e1', 'Dentiste')], none)], [])
+	a.finish_calendar_sync([reading('2', [event('e1', 'Dentiste')], none)], [], [])
 	a.handle('refresh')
 	assert a.state.events.len == 0
 	assert a.state.wants_calendar_sync(), 'une nouvelle lecture est demandée'
@@ -121,7 +121,7 @@ fn test_meetings_and_foreign_calendars_are_read_only() {
 		...event('e1', 'Réunion')
 		is_meeting: true
 	}
-	a.finish_calendar_sync([reading('2', [meeting], none)], [])
+	a.finish_calendar_sync([reading('2', [meeting], none)], [], [])
 	a.handle('event_acc|e1')
 	assert !a.state.editing_event && a.state.viewed_event != none
 	a.state.event_form = domain.new_event_form(meeting)
@@ -160,12 +160,12 @@ fn test_contacts_of_an_account() {
 
 	// Une lecture sans contacts garde ceux qu'on a ; une liste vide les retire.
 	a.take_calendar_requests()!
-	a.finish_calendar_sync([reading('3', [], none)], ['Contacts : panne'])
+	a.finish_calendar_sync([reading('3', [], none)], [], ['Contacts : panne'])
 	a.handle('refresh')
 	assert a.state.contacts.len == 2
 	a.handle('btn_sync')
 	a.take_calendar_requests()!
-	a.finish_calendar_sync([reading('4', [], []domain.Contact{})], [])
+	a.finish_calendar_sync([reading('4', [], []domain.Contact{})], [], [])
 	a.handle('refresh')
 	assert a.state.contacts.map(it.first_name) == ['Ana']
 }

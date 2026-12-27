@@ -20,21 +20,23 @@ pub mut:
 	imap_port     string = '993'
 	imap_security string = 'ssl_tls'
 	caldav_url    string
+	carddav_url   string
 	signature     string
 }
 
 pub fn new_account_form(a Account) AccountForm {
 	mut form := AccountForm{
-		id:         a.id
-		provider:   a.provider
-		name:       a.name
-		email:      a.email_address
-		username:   if a.outgoing.username == a.email_address { '' } else { a.outgoing.username }
-		host:       a.outgoing.host
-		port:       a.outgoing.port.str()
-		security:   a.outgoing.security.str()
-		caldav_url: a.caldav_url
-		signature:  a.signature
+		id:          a.id
+		provider:    a.provider
+		name:        a.name
+		email:       a.email_address
+		username:    if a.outgoing.username == a.email_address { '' } else { a.outgoing.username }
+		host:        a.outgoing.host
+		port:        a.outgoing.port.str()
+		security:    a.outgoing.security.str()
+		caldav_url:  a.caldav_url
+		carddav_url: a.carddav_url
+		signature:   a.signature
 	}
 	if a.incoming.host != '' {
 		form.imap_host = a.incoming.host
@@ -72,38 +74,43 @@ pub fn (f AccountForm) apply(base Account) !Account {
 			server('IMAP', f.imap_host, f.imap_port, f.imap_security, username)!
 		}
 		outgoing:      server('SMTP', f.host, f.port, f.security, username)!
-		caldav_url:    caldav_address(f.caldav_url)!
+		caldav_url:    server_address(f.caldav_url, "de l'agenda")!
+		carddav_url:   server_address(f.carddav_url, 'des contacts')!
 		signature:     tidy_signature(f.signature)
 		is_active:     true
 		updated_at:    time.now()
 	}
 }
 
-fn caldav_address(raw string) !string {
+fn server_address(raw string, whose string) !string {
 	text := raw.trim_space()
 	if text == '' {
 		return ''
 	}
 	url := if text.contains('://') { text } else { 'https://${text}' }
-	check_caldav_url(url)!
+	check_server_url(url, whose)!
 	return url
 }
 
 // check_caldav_url n'accepte qu'une adresse chiffrée, sauf sur cet ordinateur :
 // le mot de passe accompagne chaque requête.
 pub fn check_caldav_url(raw string) ! {
-	url := urllib.parse(raw) or { return error("Adresse d'agenda invalide") }
+	check_server_url(raw, "de l'agenda")!
+}
+
+fn check_server_url(raw string, whose string) ! {
+	url := urllib.parse(raw) or { return error("L'adresse ${whose} est invalide") }
 	if url.hostname() == '' {
-		return error("Adresse d'agenda invalide")
+		return error("L'adresse ${whose} est invalide")
 	}
 	if user := url.user {
 		if user.username != '' || user.password != '' {
-			return error("Retirez l'identifiant et le mot de passe de l'adresse de l'agenda")
+			return error("Retirez l'identifiant et le mot de passe de l'adresse ${whose}")
 		}
 	}
 	if url.scheme != 'https'
 		&& !(url.scheme == 'http' && url.hostname() in ['localhost', '127.0.0.1', '::1']) {
-		return error("L'adresse de l'agenda doit commencer par https://")
+		return error("L'adresse ${whose} doit commencer par https://")
 	}
 }
 

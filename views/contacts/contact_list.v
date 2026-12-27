@@ -18,7 +18,7 @@ pub fn render_contacts(state app.AppState) string {
 }
 
 fn render_refresh(state app.AppState) string {
-	if state.graph_accounts().len == 0 {
+	if !state.reads_contacts() {
 		return ''
 	}
 	busy := if state.calendar_syncing || state.calendar_pending { ' busy' } else { '' }
@@ -26,7 +26,7 @@ fn render_refresh(state app.AppState) string {
 }
 
 fn render_alert(state app.AppState) string {
-	if state.graph_accounts().len == 0 || state.calendar_error == '' || state.calendar_syncing {
+	if !state.reads_contacts() || state.calendar_error == '' || state.calendar_syncing {
 		return ''
 	}
 	return '<p class="alert" role="status">Actualisation incomplète. ${markup.esc(state.calendar_error)}</p>'

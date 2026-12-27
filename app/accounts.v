@@ -35,8 +35,11 @@ pub fn (mut a App) save_account(account domain.Account) ! {
 			|| old.outgoing.username != account.outgoing.username {
 			mut calendars := storage.new_calendar_repository(&a.db)
 			calendars.delete_account_calendars(account.id)!
+		}
+		if old.contacts_url() != account.contacts_url()
+			|| old.outgoing.username != account.outgoing.username {
 			mut contacts := storage.new_contact_repository(&a.db)
-			contacts.replace_contacts(account.id, [])!
+			contacts.delete_account_contacts(account.id)!
 		}
 	}
 	mut repo := storage.new_account_repository(&a.db)
@@ -55,7 +58,7 @@ pub fn (mut a App) remove_account(id string) ! {
 	mut calendars := storage.new_calendar_repository(&a.db)
 	calendars.delete_account_calendars(id)!
 	mut contacts := storage.new_contact_repository(&a.db)
-	contacts.replace_contacts(id, [])!
+	contacts.delete_account_contacts(id)!
 	mut repo := storage.new_account_repository(&a.db)
 	repo.delete_account(id)!
 	a.reload_accounts()!
@@ -67,7 +70,7 @@ pub fn (mut a App) remove_account(id string) ! {
 	if !a.state.receives_mail() {
 		a.state.sync_error = ''
 	}
-	if !a.state.reads_calendars() {
+	if !a.state.reads_online() {
 		a.state.calendar_error = ''
 	}
 	a.state.set_success('Compte supprimé')

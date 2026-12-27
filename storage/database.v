@@ -34,6 +34,15 @@ pub fn open_database(path string) !Database {
 	add_column(db, 'accounts', 'provider', "TEXT NOT NULL DEFAULT 'none'")!
 	add_column(db, 'accounts', 'signature', "TEXT NOT NULL DEFAULT ''")!
 
+	add_column(db, 'accounts', 'carddav_url', "TEXT NOT NULL DEFAULT ''")!
+
+	db.exec('CREATE TABLE IF NOT EXISTS address_books (
+		id TEXT PRIMARY KEY,
+		account_id TEXT NOT NULL,
+		name TEXT NOT NULL,
+		version TEXT NOT NULL
+	);')!
+
 	db.exec('CREATE TABLE IF NOT EXISTS calendars (
 		id TEXT PRIMARY KEY,
 		account_id TEXT NOT NULL,
@@ -92,6 +101,8 @@ pub fn open_database(path string) !Database {
 
 	// Bases créées avant l'ajout du surnom.
 	add_column(db, 'contacts', 'nickname', "TEXT NOT NULL DEFAULT ''")!
+	// Bases antérieures aux carnets CardDAV.
+	add_column(db, 'contacts', 'book_id', "TEXT NOT NULL DEFAULT ''")!
 	// Bases antérieures à la réception IMAP.
 	add_column(db, 'folders', 'uid_validity', 'INTEGER NOT NULL DEFAULT 0')!
 	add_column(db, 'folders', 'is_synced', 'INTEGER NOT NULL DEFAULT 0')!

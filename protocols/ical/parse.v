@@ -63,7 +63,10 @@ fn parse_line(line string) ?Property {
 	mut params := map[string]string{}
 	for i in 1 .. cuts.len {
 		field := line[cuts[i - 1] + 1..cuts[i]]
-		params[field.all_before('=').to_upper()] = field.all_after('=').trim('"')
+		key := field.all_before('=').to_upper()
+		value := field.all_after('=').trim('"')
+		// « TYPE=work;TYPE=cell » équivaut à « TYPE=work,cell ».
+		params[key] = if key in params { params[key] + ',' + value } else { value }
 	}
 	return Property{
 		name:   line[..cuts[0]].to_upper()

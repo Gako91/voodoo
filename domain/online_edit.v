@@ -7,7 +7,7 @@ pub enum OnlineAction {
 	delete_contact
 }
 
-// OnlineEdit est une modification à faire chez Outlook. Seul ce qui diffère
+// OnlineEdit est une modification à faire sur le serveur du compte. Seul ce qui diffère
 // entre `event` et `event_before` (ou les contacts) est envoyé.
 pub struct OnlineEdit {
 pub:

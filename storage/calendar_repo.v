@@ -4,7 +4,7 @@ import db.sqlite
 import domain
 import time
 
-const event_columns = 'id, calendar_id, uid, title, description, location, start_time, end_time, is_all_day, status, recurrence, created_at, updated_at, is_meeting'
+const event_columns = 'id, calendar_id, uid, title, description, location, start_time, end_time, is_all_day, status, recurrence, created_at, updated_at, is_meeting, href, etag'
 const calendar_columns = 'id, account_id, name, color, caldav_url, version, read_on, can_edit, is_default'
 
 pub struct CalendarRepository {
@@ -60,6 +60,8 @@ fn event_from_row(row sqlite.Row) domain.Event {
 		created_at:  time.parse_iso8601(v[11]) or { time.now() }
 		updated_at:  time.parse_iso8601(v[12]) or { time.now() }
 		is_meeting:  v[13] == '1'
+		href:        v[14]
+		etag:        v[15]
 	}
 }
 
@@ -136,13 +138,24 @@ pub fn (mut r CalendarRepository) forget_version(calendar_id string) ! {
 	r.db.db.exec_param("UPDATE calendars SET version = '' WHERE id = ?;", calendar_id)!
 }
 
+// keep_etag vaut pour toutes les dates d'un même fichier.
+pub fn (mut r CalendarRepository) keep_etag(event domain.Event) ! {
+	if event.href != '' {
+		r.db.db.exec_param_many('UPDATE events SET etag = ? WHERE calendar_id = ? AND href = ?;', [
+			event.etag,
+			event.calendar_id,
+			event.href,
+		])!
+	}
+}
+
 pub fn (mut r CalendarRepository) save_event(event domain.Event) ! {
 	start_str := event.start_time.format_ss()
 	end_str := event.end_time.format_ss()
 	created_str := event.created_at.format_ss()
 	updated_str := event.updated_at.format_ss()
 
-	r.db.db.exec_param_many('INSERT OR REPLACE INTO events (${event_columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);', [
+	r.db.db.exec_param_many('INSERT OR REPLACE INTO events (${event_columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);', [
 		event.id,
 		event.calendar_id,
 		event.uid,
@@ -157,6 +170,8 @@ pub fn (mut r CalendarRepository) save_event(event domain.Event) ! {
 		created_str,
 		updated_str,
 		flag(event.is_meeting),
+		event.href,
+		event.etag,
 	])!
 }
 

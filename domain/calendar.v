@@ -68,7 +68,9 @@ pub mut:
 	is_all_day  bool
 	is_meeting  bool // réunion avec d'autres personnes, en lecture seule
 	status      EventStatus
-	recurrence  string
+	recurrence  string // vide : date unique
+	href        string // fichier de l'événement sur un serveur CalDAV
+	etag        string // change avec ce fichier
 	attendees   []Attendee
 	reminders   []int
 	created_at  time.Time

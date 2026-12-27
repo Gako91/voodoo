@@ -17,8 +17,11 @@ pub fn receive_calendars(request sync_engine.CalendarRequest, mut access Access,
 	return sync_engine.fetch_calendars(request, secret, mut errors)!
 }
 
-// save_online applique une modification chez Outlook. L'appel est bloquant.
+// save_online applique une modification sur le serveur du compte. L'appel est bloquant.
 pub fn save_online(edit domain.OnlineEdit, mut access Access) !domain.OnlineResult {
+	if !edit.account.uses_graph() {
+		return sync_engine.save_caldav(edit, access.secret(edit.account)!)!
+	}
 	token := access.graph_token(edit.account)!
 	return sync_engine.save_outlook(edit, token) or {
 		access.check(edit.account, err)

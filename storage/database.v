@@ -163,6 +163,7 @@ pub fn open_database(path string) !Database {
 	add_column(db, 'events', 'is_meeting', 'INTEGER NOT NULL DEFAULT 0')!
 	add_column(db, 'calendars', 'can_edit', 'INTEGER NOT NULL DEFAULT 0')!
 	add_column(db, 'calendars', 'is_default', 'INTEGER NOT NULL DEFAULT 0')!
+	migrate_event_files(db)!
 
 	db.exec('CREATE INDEX IF NOT EXISTS events_by_start ON events (start_time);')!
 	db.exec('CREATE INDEX IF NOT EXISTS events_by_calendar ON events (calendar_id);')!
@@ -178,6 +179,16 @@ fn migrate_older_mail(db sqlite.DB) ! {
 		add_column(db, 'folders', 'has_older', 'INTEGER NOT NULL DEFAULT 0')!
 		// Seule une nouvelle lecture dira s'il reste des messages plus anciens.
 		db.exec('UPDATE folders SET is_synced = 0;')!
+	}
+}
+
+// migrate_event_files fait relire les agendas des bases antérieures à l'écriture
+// CalDAV : il y manque l'adresse de chaque événement.
+fn migrate_event_files(db sqlite.DB) ! {
+	if 'href' !in db.columns('events')! {
+		add_column(db, 'events', 'etag', "TEXT NOT NULL DEFAULT ''")!
+		db.exec("UPDATE calendars SET version = '';")!
+		add_column(db, 'events', 'href', "TEXT NOT NULL DEFAULT ''")!
 	}
 }
 

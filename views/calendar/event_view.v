@@ -42,7 +42,7 @@ fn detail(label string, value string) string {
 // render_event montre un événement en ligne, que Voodoo ne modifie pas.
 fn render_event(state app.AppState, event domain.Event) string {
 	reason := if event.is_meeting {
-		'Réunion, à modifier dans Outlook'
+		'Réunion avec des invités, en lecture seule'
 	} else {
 		'Lecture seule'
 	}

@@ -80,7 +80,7 @@ pub mut:
 	calendar_pending bool
 	calendar_syncing bool
 	calendar_error   string
-	online_edit      ?domain.OnlineEdit // modification à faire chez Outlook
+	online_edit      ?domain.OnlineEdit // modification à faire sur un serveur
 	online_edit_sent bool
 	online_edits     int // modifications terminées, pour écarter une lecture dépassée
 	edits_at_reading int

@@ -444,7 +444,7 @@ fn (mut ui VoodooUI) sync_calendars() ! {
 	ui.mu.unlock()
 }
 
-// save_online envoie une modification à Outlook, sans bloquer l'interface.
+// save_online envoie une modification au serveur, sans bloquer l'interface.
 fn (mut ui VoodooUI) save_online() {
 	ui.mu.lock()
 	edit := ui.app.take_online_edit() or {

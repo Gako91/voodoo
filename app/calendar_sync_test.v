@@ -124,3 +124,86 @@ fn test_calendar_address_must_be_encrypted() {
 		}
 	}
 }
+
+fn online_agenda(version string, events []domain.Event) domain.CalendarSnapshot {
+	base := agenda(version, [])
+	calendar := domain.Calendar{
+		...base.calendars[0]
+		can_edit: true
+	}
+	return domain.CalendarSnapshot{
+		...base
+		calendars: [calendar]
+		updates:   [
+			domain.CalendarUpdate{
+				calendar: calendar
+				events:   events
+			},
+		]
+	}
+}
+
+fn dated(key string, title string, etag string) domain.Event {
+	now := time.now()
+	noon := time.new(year: now.year, month: now.month, day: 10, hour: 12)
+	return domain.Event{
+		id:          'acc|perso|u#${key}'
+		calendar_id: 'acc|perso'
+		uid:         'u'
+		title:       title
+		start_time:  noon
+		end_time:    noon.add(time.hour)
+		recurrence:  'FREQ=DAILY'
+		href:        '/u.ics'
+		etag:        etag
+	}
+}
+
+fn test_caldav_edits_follow_the_file_version() {
+	mut a := app_with_calendar()!
+	defer {
+		a.close()
+	}
+	sync_agenda(mut a, online_agenda('1', [dated('1', 'Un', 'v1'), dated('2', 'Deux', 'v1')]))!
+	a.handle('btn_add_event')
+	assert a.state.event_form.calendar_id == 'acc|perso', 'le seul agenda en ligne est proposé'
+	a.handle('btn_cancel_event')
+
+	a.handle('event_acc|perso|u#1')
+	a.apply_fields({
+		'event_title': 'Un bis'
+	})
+	a.handle('btn_save_event')
+	edit := a.take_online_edit() or { panic('envoi attendu') }
+	assert edit.event_before.title == 'Un' && edit.event_before.etag == 'v1'
+	a.finish_online_edit(domain.OnlineResult{ event: domain.Event{ ...edit.event, etag: 'v2' } },
+		'')
+	assert a.state.status_message == 'Événement enregistré sur le serveur'
+	// L'autre date est dans le même fichier : elle suit sa version.
+	a.handle('event_acc|perso|u#2')
+	a.handle('btn_delete_event')
+	again := a.take_online_edit() or { panic('suppression attendue') }
+	assert again.event.etag == 'v2'
+}
+
+fn test_conflict_keeps_both_changes() {
+	mut a := app_with_calendar()!
+	defer {
+		a.close()
+	}
+	sync_agenda(mut a, online_agenda('1', [dated('1', 'Un', 'v1')]))!
+	a.handle('event_acc|perso|u#1')
+	a.apply_fields({
+		'event_location': 'Salle 3'
+	})
+	a.handle('btn_save_event')
+	a.take_online_edit() or { panic('envoi attendu') }
+	a.finish_online_edit(domain.OnlineResult{}, 'changé ailleurs')
+	assert a.state.editing_event
+	assert a.take_calendar_requests()!.len == 1, 'relu aussitôt'
+	a.finish_calendar_sync([online_agenda('2', [dated('1', 'Titre changé ailleurs', 'v2')])], [])
+	a.handle('btn_save_event')
+	edit := a.take_online_edit() or { panic('nouvel essai attendu') }
+	assert edit.event.title == 'Titre changé ailleurs' && edit.event.location == 'Salle 3'
+	assert edit.event_before.etag == 'v2'
+}

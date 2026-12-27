@@ -57,7 +57,7 @@ pub fn render_event_editor(state app.AppState) string {
 	out += markup.field(name: 'event_location', label: 'Lieu', value: form.location)
 	out += markup.textarea('event_description', 'Notes', form.description)
 	if state.is_saving_online() {
-		return out + '<footer><span role="status">Enregistrement chez Outlook…</span></footer></div>'
+		return out + '<footer><span role="status">Enregistrement en ligne…</span></footer></div>'
 	}
 	out += '<footer><button class="btn primary" data-event="btn_save_event" data-submit>Enregistrer</button>'
 	out += '<button class="btn quiet" data-event="btn_cancel_event" data-cancel>Annuler</button>'

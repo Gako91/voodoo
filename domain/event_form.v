@@ -37,6 +37,25 @@ pub fn new_event_form(e Event) EventForm {
 	}
 }
 
+// rebase applique à la version actuelle `now` ce que l'utilisateur a changé depuis
+// `start`, sans annuler ce qui a changé ailleurs pendant la saisie.
+pub fn (f EventForm) rebase(start EventForm, now EventForm) EventForm {
+	is_moved := f.start_date != start.start_date || f.start_time != start.start_time
+		|| f.end_date != start.end_date || f.end_time != start.end_time
+		|| f.is_all_day != start.is_all_day
+	dates := if is_moved { f } else { now }
+	return EventForm{
+		...dates
+		title:       if f.title != start.title { f.title } else { now.title }
+		location:    if f.location != start.location { f.location } else { now.location }
+		description: if f.description != start.description {
+			f.description
+		} else {
+			now.description
+		}
+	}
+}
+
 // apply met à jour l'événement `base` avec la saisie.
 pub fn (f EventForm) apply(base Event) !Event {
 	if f.title.trim_space() == '' {

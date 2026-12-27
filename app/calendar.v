@@ -60,7 +60,7 @@ fn (mut a App) open_event(id string) ! {
 }
 
 fn (mut a App) save_event() ! {
-	form := a.state.event_form
+	mut form := a.state.event_form
 	mut repo := storage.new_calendar_repository(&a.db)
 	base := if form.id == '' {
 		calendar_id := if form.calendar_id == '' { local_id } else { form.calendar_id }
@@ -73,6 +73,9 @@ fn (mut a App) save_event() ! {
 		}
 	} else {
 		repo.get_event(form.id)!
+	}
+	if form.id != '' && base.calendar_id != local_id {
+		form = form.rebase(a.state.event_form_start, domain.new_event_form(base))
 	}
 	event := form.apply(base)!
 	if event.calendar_id != local_id {
@@ -110,14 +113,16 @@ pub fn (s AppState) editable_calendars() []domain.Calendar {
 	return s.calendars.filter(it.can_edit)
 }
 
-// default_calendar reçoit les nouveaux événements : celui d'Outlook s'il existe.
+// default_calendar reçoit les nouveaux événements : celui que le
+// serveur désigne, ou le seul agenda en ligne.
 fn (s AppState) default_calendar() string {
-	for calendar in s.editable_calendars() {
+	calendars := s.editable_calendars()
+	for calendar in calendars {
 		if calendar.is_default {
 			return calendar.id
 		}
 	}
-	return local_id
+	return if calendars.len == 1 { calendars[0].id } else { local_id }
 }
 
 fn (s AppState) can_edit(event domain.Event) bool {

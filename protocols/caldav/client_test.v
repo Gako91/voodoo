@@ -51,7 +51,7 @@ fn serve(mut listener net.TcpListener, seen chan string, location string) {
 		} else if what == 'PROPFIND /agendas/' {
 			'207 Multi-Status', '', multistatus(found('/agendas/', '<x:resourcetype><x:collection/></x:resourcetype>') +
 				found('/agendas/taches/', '<x:resourcetype><cal:calendar/></x:resourcetype><cal:supported-calendar-component-set><cal:comp name="VTODO"/></cal:supported-calendar-component-set>') +
-				found('perso%20bis/', '<x:resourcetype><x:collection/><cal:calendar/></x:resourcetype><x:displayname>Perso</x:displayname><calendar-color>#E67C73FF</calendar-color><getctag>v1</getctag>') +
+				found('perso%20bis/', '<x:resourcetype><x:collection/><cal:calendar/></x:resourcetype><x:displayname>Perso</x:displayname><calendar-color>#E67C73FF</calendar-color><getctag>v1</getctag><x:current-user-privilege-set><x:privilege><x:read/></x:privilege></x:current-user-privilege-set>') +
 				found('/agendas/piege/', '<x:resourcetype><cal:calendar/></x:resourcetype><calendar-color>#fff;}&lt;b&gt;</calendar-color>'))
 		} else if what.starts_with('REPORT') {
 			'207 Multi-Status', '', multistatus(found('/agendas/e1.ics',
@@ -91,6 +91,7 @@ fn test_discovery_and_reading() {
 	assert calendars.map(it.name) == ['Perso', 'piege'], 'les listes de tâches sont ignorées'
 	assert calendars[0].color == '#e67c73'
 	assert calendars[0].version == 'v1'
+	assert !calendars[0].can_edit && calendars[1].can_edit, 'droits annoncés, ou supposés'
 	assert calendars[0].caldav_url == 'http://127.0.0.1:${port}/agendas/perso%20bis/'
 	assert calendars[1].color == '', 'une couleur douteuse est écartée'
 
@@ -101,6 +102,7 @@ fn test_discovery_and_reading() {
 	))!
 	assert reading.events.map(it.title) == ['Café & thé']
 	assert reading.events[0].calendar_id == calendars[0].id
+	assert reading.events[0].href == '/agendas/e1.ics'
 	assert drain(seen).all(it.starts_with('REPORT'))
 
 	// Un mot de passe refusé n'est essayé qu'une fois.

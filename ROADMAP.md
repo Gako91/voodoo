@@ -20,8 +20,9 @@ Phase 3 : Protocoles Réseau & Sécurité (protocols & security)
 - Fait : connexion OAuth2 de Google et Microsoft dans le navigateur (PKCE, retour sur cet ordinateur), jetons renouvelés avant leur fin, XOAUTH2 pour IMAP, IDLE et SMTP. L'identifiant client est saisi dans Voodoo.
 - Reste : essai avec un vrai compte Google (Microsoft : fait) ; identifiants client fournis avec Voodoo (vérification par Google nécessaire).
 3.2 Protocole CalDAV (caldav) :
-- Fait : lecture seule des agendas (découverte, REPORT, iCalendar avec fuseaux, répétitions et exceptions), d'un an avant à deux ans après aujourd'hui ; comparée à dateutil et essayée avec Radicale.
-- Reste : création, modification et suppression sur le serveur, choix des agendas affichés, essai de l'agenda Google (jeton OAuth2).
+- Fait : lecture des agendas (découverte, REPORT, iCalendar avec fuseaux, répétitions et exceptions), d'un an avant à deux ans après aujourd'hui ; comparée à dateutil et essayée avec Radicale.
+- Fait : création, modification et suppression ; seules les lignes concernées du fichier changent, et rien n'est écrit si l'événement a changé ailleurs entre-temps (ETag). Pour un événement périodique, une seule date à la fois ; les réunions avec invités restent en lecture seule. Essayé avec Radicale.
+- Reste : modifier une série entière, créer une répétition, choix des agendas affichés, essai de l'agenda Google (jeton OAuth2).
 3.3 Protocole CardDAV (carddav) :
 - Reste : authentification, PROPFIND réel, génération et parsing .vcf (vCard / RFC 6350).
 3.4 Agendas et contacts Outlook (graph) :
@@ -43,5 +44,5 @@ Phase 5 : Recherche, Polissage UI & Tests
 - Fait : sélecteur de compte, dossiers usuels en icônes, réceptions de tous les comptes réunies, layout compact HTML/CSS, thème clair / sombre / système, raccourcis clavier.
 - Fait : visite guidée au premier lancement, puis à la demande, sur une application fictive en mémoire.
 5.3 Tests unitaires :
-- Fait : 38 fichiers *_test.v (signature, tour, reply, unread, all_inboxes, graph, online_edit, search, exchange, oauth, access, sign_in, html, html_safe, watcher, mail_watch, mail_search, thread, wire, mime, ical, caldav, calendar_sync, imap, smtp, mail_service, contact_repo, mail_repo, download, location, views, attachments, compose, draft, events, mail_sync, moves, main).
+- Fait : 40 fichiers *_test.v (ical/write, caldav/edit, signature, tour, reply, unread, all_inboxes, graph, online_edit, search, exchange, oauth, access, sign_in, html, html_safe, watcher, mail_watch, mail_search, thread, wire, mime, ical, caldav, calendar_sync, imap, smtp, mail_service, contact_repo, mail_repo, download, location, views, attachments, compose, draft, events, mail_sync, moves, main).
 - Reste : tests dédiés pour storage/account_repo.v, storage/folder_repo.v et storage/calendar_repo.v.

@@ -10,7 +10,7 @@ import domain
 const max_redirects = 5
 const namespaces = 'xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:S="http://calendarserver.org/ns/" xmlns:A="http://apple.com/ns/ical/"'
 
-// CalDavClient lit des agendas ; aucune de ses requêtes ne modifie le serveur.
+// CalDavClient lit et modifie des agendas.
 pub struct CalDavClient {
 	url      string
 	username string
@@ -70,7 +70,7 @@ fn (e HttpError) msg() string {
 pub fn (c CalDavClient) fetch_calendars(account_id string) ![]domain.Calendar {
 	home := c.find_home()!
 	answer := c.query(.propfind, home, 1,
-		'<D:propfind ${namespaces}><D:prop><D:resourcetype/><D:displayname/><A:calendar-color/><S:getctag/><D:sync-token/><C:supported-calendar-component-set/></D:prop></D:propfind>')!
+		'<D:propfind ${namespaces}><D:prop><D:resourcetype/><D:displayname/><A:calendar-color/><S:getctag/><D:sync-token/><C:supported-calendar-component-set/><D:current-user-privilege-set/></D:prop></D:propfind>')!
 	mut calendars := []domain.Calendar{}
 	for resource in answer.resources {
 		if descend(resource.props, 'resourcetype', 'calendar') == none
@@ -87,6 +87,7 @@ pub fn (c CalDavClient) fetch_calendars(account_id string) ![]domain.Calendar {
 			color:      clean_color(text_at(resource.props, 'calendar-color'))
 			caldav_url: url
 			version:    if ctag == '' { text_at(resource.props, 'sync-token') } else { ctag }
+			can_edit:   can_write(resource)
 		}
 	}
 	return calendars
@@ -108,11 +109,26 @@ pub fn (c CalDavClient) fetch_events(calendar domain.Calendar, from time.Time, t
 				...event
 				id:          '${calendar.id}|${event.id}'
 				calendar_id: calendar.id
+				href:        resource.href
+				etag:        text_at(resource.props, 'getetag')
 			}
 		}
 		reading.skipped << part.skipped
 	}
 	return reading
+}
+
+// can_write lit les droits. Un serveur qui n'en parle pas refusera lui-même.
+fn can_write(resource Resource) bool {
+	set := descend(resource.props, 'current-user-privilege-set') or { return true }
+	for privilege in children(set, 'privilege') {
+		for name in ['all', 'write', 'write-content'] {
+			if descend(privilege, name) != none {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 fn holds_events(resource Resource) bool {
@@ -178,21 +194,67 @@ fn home_of(answer Answer) ?string {
 	return resolve(answer.url, href) or { return none }
 }
 
-// query suit elle-même les redirections : le mot de passe ne doit jamais partir
-// vers une adresse non chiffrée.
 fn (c CalDavClient) query(method http.Method, address string, depth int, body string) !Answer {
+	url, response := c.request(method, address, {
+		'Content-Type': 'application/xml; charset=utf-8'
+		'Depth':        depth.str()
+	}, '<?xml version="1.0" encoding="utf-8"?>${body}')!
+	match response.status_code {
+		207 {
+			return Answer{
+				url:       url
+				resources: parse_multistatus(response.body)!
+			}
+		}
+		401, 403 {
+			return c.refusal(response.status_code)
+		}
+		404, 405, 501 {
+			return HttpError{
+				status: response.status_code
+				text:   'aucun agenda à cette adresse : ${url}'
+			}
+		}
+		else {
+			return unexpected(response.status_code)
+		}
+	}
+}
+
+fn (c CalDavClient) refusal(status int) IError {
+	return HttpError{
+		status: status
+		text:   if c.token != '' {
+			"agenda refusé : activez l'API CalDAV dans votre projet Google, ou reconnectez le compte"
+		} else {
+			"agenda refusé, vérifiez l'identifiant et le mot de passe"
+		}
+	}
+}
+
+fn unexpected(status int) IError {
+	return HttpError{
+		status: status
+		text:   'le serveur d’agenda a répondu ${status}'
+	}
+}
+
+// request suit elle-même les redirections : le mot de passe ne doit jamais partir
+// vers une adresse non chiffrée. Elle renvoie aussi l'adresse finale.
+fn (c CalDavClient) request(method http.Method, address string, fields map[string]string, body string) !(string, http.Response) {
 	mut url := address
 	for _ in 0 .. max_redirects {
 		c.check_destination(url)!
 		mut header := http.new_header()
 		header.add(.authorization, c.authorization())
-		header.add(.content_type, 'application/xml; charset=utf-8')
-		header.add_custom('Depth', depth.str())!
+		for name, value in fields {
+			header.add_custom(name, value)!
+		}
 		request := http.Request{
 			method:         method
 			url:            url
 			header:         header
-			data:           '<?xml version="1.0" encoding="utf-8"?>${body}'
+			data:           body
 			user_agent:     'Voodoo'
 			allow_redirect: false
 			max_retries:    1
@@ -200,39 +262,10 @@ fn (c CalDavClient) query(method http.Method, address string, depth int, body st
 		response := request.do() or {
 			return error('serveur d’agenda injoignable (${urllib.parse(url)!.hostname()}) : ${err}')
 		}
-		match response.status_code {
-			207 {
-				return Answer{
-					url:       url
-					resources: parse_multistatus(response.body)!
-				}
-			}
-			301, 302, 303, 307, 308 {
-				url = resolve(url, response.header.get(.location) or { '' })!
-			}
-			401, 403 {
-				return HttpError{
-					status: response.status_code
-					text:   if c.token != '' {
-						"agenda refusé : activez l'API CalDAV dans votre projet Google, ou reconnectez le compte"
-					} else {
-						"agenda refusé, vérifiez l'identifiant et le mot de passe"
-					}
-				}
-			}
-			404, 405, 501 {
-				return HttpError{
-					status: response.status_code
-					text:   'aucun agenda à cette adresse : ${url}'
-				}
-			}
-			else {
-				return HttpError{
-					status: response.status_code
-					text:   'le serveur d’agenda a répondu ${response.status_code}'
-				}
-			}
+		if response.status_code !in [301, 302, 303, 307, 308] {
+			return url, response
 		}
+		url = resolve(url, response.header.get(.location) or { '' })!
 	}
 	return error('trop de redirections depuis ${address}')
 }

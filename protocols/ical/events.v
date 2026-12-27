@@ -35,14 +35,16 @@ pub fn read_events(source string, from time.Time, to time.Time) Reading {
 				}
 			}
 		}
+		// Un seul invité suffit : le fichier est envoyé d'un bloc.
+		meetings := events.filter(it.get('ATTENDEE') != none).map(it.text('UID'))
 		for event in events {
-			read_event(event, calendar, replaced, from, to, mut reading)
+			read_event(event, calendar, replaced, meetings, from, to, mut reading)
 		}
 	}
 	return reading
 }
 
-fn read_event(event Component, calendar Component, replaced map[string]bool, from time.Time, to time.Time, mut reading Reading) {
+fn read_event(event Component, calendar Component, replaced map[string]bool, meetings []string, from time.Time, to time.Time, mut reading Reading) {
 	uid := event.text('UID')
 	status := domain.EventStatus.from_string(event.text('STATUS').to_lower()) or {
 		domain.EventStatus.confirmed
@@ -81,9 +83,20 @@ fn read_event(event Component, calendar Component, replaced map[string]bool, fro
 			end_time:    occurrence.end
 			is_all_day:  is_all_day
 			status:      status
-			recurrence:  if p := event.get('RRULE') { p.value } else { '' }
+			is_meeting:  uid in meetings
+			recurrence:  repetition(event)
 		}
 	}
+}
+
+// repetition n'est vide que pour une date unique.
+fn repetition(event Component) string {
+	for name in ['RRULE', 'RDATE', 'RECURRENCE-ID'] {
+		if p := event.get(name) {
+			return p.value
+		}
+	}
+	return ''
 }
 
 // all_starts applique la règle de répétition, les ajouts et les exceptions.

@@ -62,6 +62,11 @@ pub mut:
 	updated_at    time.Time
 }
 
+// online_place nomme l'endroit où sont ses agendas, dans une phrase.
+pub fn (a Account) online_place() string {
+	return if a.uses_graph() { 'chez Outlook' } else { 'sur le serveur' }
+}
+
 // uses_graph indique un compte dont les agendas et les contacts viennent d'Outlook.
 pub fn (a Account) uses_graph() bool {
 	return a.provider == .microsoft && a.caldav_url != ''

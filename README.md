@@ -123,5 +123,5 @@ v fmt -verify .   # mise en forme
 
 ## Licence
 
-MIT. `protocols/netimap` est une copie modifiée de `net.imap`, de la bibliothèque
+[MIT](LICENSE). `protocols/netimap` est une copie modifiée de `net.imap`, de la bibliothèque
 standard de V : voir sa [licence](protocols/netimap/LICENSE).

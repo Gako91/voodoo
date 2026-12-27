@@ -39,6 +39,16 @@ pub fn (mut r ContactRepository) list_all() ![]domain.Contact {
 	return r.contacts_from_rows(rows)!
 }
 
+// known_addresses renvoie les adresses e-mail de tous les contacts, en minuscules.
+pub fn (mut r ContactRepository) known_addresses() !map[string]bool {
+	rows := r.db_contact.db.exec('SELECT DISTINCT lower(address) FROM contact_emails;')!
+	mut known := map[string]bool{}
+	for row in rows {
+		known[row.vals[0]] = true
+	}
+	return known
+}
+
 // replace_contacts enregistre les contacts lus sur un serveur, en tout ou rien.
 pub fn (mut r ContactRepository) replace_contacts(account_id string, contacts []domain.Contact) ! {
 	mut known := map[string]domain.Contact{}

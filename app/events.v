@@ -100,6 +100,8 @@ fn (mut a App) dispatch_item(event string) ! {
 		a.show_mail(event.all_after('show_mail_'))!
 	} else if event.starts_with('folder_') {
 		a.open_folder(event.all_after('folder_'))
+	} else if event.starts_with('add_sender_') {
+		a.add_sender(event.all_after('add_sender_'))!
 	} else if event.starts_with('email_') {
 		a.open_email(event.all_after('email_'))!
 	} else if event.starts_with('edit_account_') {

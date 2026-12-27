@@ -79,6 +79,51 @@ fn (mut a App) delete_contact() ! {
 	a.state.set_success('Contact supprimé')
 }
 
+// can_be_contact écarte les adresses de l'utilisateur et les expéditeurs sans adresse.
+pub fn (s AppState) can_be_contact(person domain.EmailAddress) bool {
+	return person.address.contains('@')
+		&& !s.accounts.any(it.email_address.to_lower() == person.address.to_lower())
+}
+
+// add_sender crée la fiche de l'expéditeur d'un message : dans le carnet Outlook
+// du compte qui l'a reçu, sinon sur cet ordinateur.
+fn (mut a App) add_sender(email_id string) ! {
+	mut mails := storage.new_mail_repository(&a.db)
+	email := mails.get_email_by_id(email_id)!
+	if !a.state.can_be_contact(email.from) {
+		return
+	}
+	mut repo := storage.new_contact_repository(&a.db)
+	if email.from.address.to_lower() in repo.known_addresses()! {
+		a.state.set_status('Cette adresse est déjà dans vos contacts')
+		return
+	}
+	contact := domain.new_sender_contact(email.from)
+	if account := a.state.account(email.account_id) {
+		if account.uses_graph() {
+			// L'enregistrement en ligne ferme la fiche en cours.
+			a.check_contact_form()!
+			a.request_online_edit(
+				account: account
+				action:  .save_contact
+				contact: domain.Contact{
+					...contact
+					account_id: account.id
+				}
+			)!
+			return
+		}
+	}
+	id := rand.uuid_v4()
+	repo.save_contact(domain.Contact{
+		...contact
+		id:         id
+		vcard_uid:  id
+		account_id: local_id
+	})!
+	a.state.set_success('Contact ajouté : ${contact.full_name()}')
+}
+
 fn (mut a App) write_to_contact() {
 	contact := a.state.selected_contact() or { return }
 	if contact.emails.len > 0 {

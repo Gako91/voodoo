@@ -274,6 +274,11 @@ legend { padding: 0 5px; font-weight: 700; }
 /* Messages et confirmation */
 #toast { position: fixed; z-index: 10; left: 50%; bottom: 38px; translate: -50% 0; max-width: min(620px, 80vw); padding: 9px 14px; border-radius: 6px; background: var(--rail); border-left: 4px solid var(--accent); color: #FFFFFF; box-shadow: var(--shadow); font-weight: 500; overflow-wrap: anywhere; cursor: pointer; animation: rise .14s ease-out; }
 #toast[data-kind=error] { background: var(--danger); border-color: transparent; color: var(--on-danger); }
+#sender { position: fixed; z-index: 6; display: grid; justify-items: start; gap: 2px; max-width: 340px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); box-shadow: var(--shadow); }
+#sender[hidden], #sender [hidden] { display: none; }
+#sender > :is(strong, span) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#sender_address { user-select: text; }
+#sender_add, #sender_known { margin-top: 6px; }
 #confirm { width: 330px; padding: 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--text); box-shadow: var(--shadow); }
 #confirm::backdrop { background: rgb(0 0 0 / .45); }
 #confirm p { font-size: 14px; font-weight: 600; }

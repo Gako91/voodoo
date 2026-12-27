@@ -49,6 +49,31 @@ pub mut:
 	updated_at    time.Time
 }
 
+// new_sender_contact prépare la fiche d'un expéditeur. Le nom affiché s'écrit
+// « Prénom Nom » ou « Nom, Prénom ».
+pub fn new_sender_contact(person EmailAddress) Contact {
+	name := person.name.fields().join(' ').trim(' "\'')
+	mut first, mut last := '', ''
+	if name.contains('@') {
+		// L'adresse répétée n'est pas un nom.
+	} else if name.count(',') == 1 {
+		last, first = name.all_before(',').trim_space(), name.all_after(',').trim_space()
+	} else if name.contains(' ') {
+		first, last = name.all_before(' '), name.all_after_first(' ')
+	} else {
+		first = name
+	}
+	return Contact{
+		first_name: first
+		last_name:  last
+		emails:     [ContactEmail{
+			address: person.address
+		}]
+		created_at: time.now()
+		updated_at: time.now()
+	}
+}
+
 pub fn (c Contact) full_name() string {
 	if c.first_name == '' && c.last_name == '' {
 		if c.organization != '' {

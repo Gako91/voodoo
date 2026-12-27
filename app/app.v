@@ -58,6 +58,8 @@ pub fn (mut a App) reload_view() ! {
 			if a.state.more_local {
 				emails.trim(a.state.list_limit)
 			}
+			mut contacts := storage.new_contact_repository(&a.db)
+			a.state.known_addresses = contacts.known_addresses()!
 			a.state.emails = emails.filter(!a.state.is_moved(it.id))
 			// Le message ouvert a pu disparaître du serveur.
 			a.state.opened_email = none

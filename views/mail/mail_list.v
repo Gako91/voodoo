@@ -222,6 +222,15 @@ fn render_place(state app.AppState, email domain.Email) string {
 	return ''
 }
 
+// sender_attributes décrit l'expéditeur à la bulle qui l'ajoute aux contacts.
+fn sender_attributes(state app.AppState, email domain.Email) string {
+	if !state.can_be_contact(email.from) {
+		return ''
+	}
+	known := if email.from.address.to_lower() in state.known_addresses { ' data-known' } else { '' }
+	return ' data-sender="${markup.esc(email.from.address)}"${known}'
+}
+
 fn render_row(state app.AppState, email domain.Email) string {
 	id := markup.esc(email.id)
 	class := if email.is_read { 'item mail-item' } else { 'item mail-item unread' }
@@ -233,7 +242,7 @@ fn render_row(state app.AppState, email domain.Email) string {
 		''
 	}
 	return '<button class="${class}" id="email_${id}" data-event="email_${id}"${current}>' +
-		'<span class="dot">${unread}</span><strong>${markup.esc(sender_name(email))}</strong>' +
+		'<span class="dot">${unread}</span><strong${sender_attributes(state, email)}>${markup.esc(sender_name(email))}</strong>' +
 		'<span class="text">${render_place(state, email)}<span class="subject">${markup.esc(subject(email))}</span> <span class="preview">${markup.esc(preview(email.body_text))}</span></span>' +
 		'<span class="clip">${clip}</span><time>${markup.short_date(email.date)}</time></button>'
 }

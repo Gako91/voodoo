@@ -8,6 +8,12 @@
 <body>
 <div id="root"></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
+<div id="sender" role="group" aria-label="Expéditeur" hidden>
+<strong id="sender_name"></strong>
+<span id="sender_address" class="muted"></span>
+<button class="btn" id="sender_add">Ajouter aux contacts</button>
+<span id="sender_known" class="muted">Déjà dans vos contacts</span>
+</div>
 <dialog id="confirm" aria-labelledby="confirm_text">
 <p id="confirm_text"></p>
 <form method="dialog"><button class="btn" value="no">Annuler</button><button class="btn primary destructive" value="yes">Supprimer</button></form>

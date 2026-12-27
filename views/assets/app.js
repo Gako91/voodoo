@@ -101,6 +101,7 @@ function display(html, isLatest, quiet) {
   const openMenus = quiet ? [...root.querySelectorAll('.menu[open]')].map((el) => el.id) : [];
   const wasReading = root.querySelector('.reader');
 
+  if (!quiet) hideSender();
   replacePage(next);
   showLayout();
 
@@ -324,6 +325,46 @@ root.addEventListener('toggle', (e) => {
   const popup = e.target.open && e.target.querySelector('.popup');
   if (popup) popup.style.maxHeight = `min(60vh, ${window.innerHeight - popup.getBoundingClientRect().top - 8}px)`;
 }, true);
+
+// Survoler un expéditeur ouvre une bulle qui l'ajoute aux contacts. Elle se met à
+// côté du nom : dessous, elle gênerait la souris qui descend dans la liste.
+const senderBubble = byId('sender');
+let senderTimer = 0;
+
+function hideSender() {
+  clearTimeout(senderTimer);
+  senderBubble.hidden = true;
+}
+
+function showSender(name) {
+  if (!name.isConnected || confirmBox.open) return;
+  const known = 'known' in name.dataset;
+  byId('sender_name').textContent = name.textContent;
+  byId('sender_name').hidden = name.textContent === name.dataset.sender;
+  byId('sender_address').textContent = name.dataset.sender;
+  byId('sender_add').hidden = known;
+  byId('sender_known').hidden = !known;
+  byId('sender_add').dataset.event = `add_sender_${name.closest('.item').id.slice('email_'.length)}`;
+  senderBubble.hidden = false;
+  const box = name.getBoundingClientRect();
+  const { offsetWidth: w, offsetHeight: h } = senderBubble;
+  senderBubble.style.left = `${Math.min(box.right, window.innerWidth - w - 8)}px`;
+  senderBubble.style.top = `${Math.max(8, Math.min((box.top + box.bottom - h) / 2, window.innerHeight - h - 8))}px`;
+}
+
+document.addEventListener('mouseover', (e) => {
+  clearTimeout(senderTimer);
+  if (senderBubble.contains(e.target)) return;
+  const name = e.target instanceof Element ? e.target.closest('[data-sender]') : null;
+  // Le délai évite qu'elle clignote quand la souris traverse la liste.
+  senderTimer = name ? setTimeout(showSender, 350, name) : setTimeout(hideSender, 200);
+});
+document.documentElement.addEventListener('mouseleave', hideSender);
+byId('sender_add').addEventListener('click', (e) => {
+  hideSender();
+  trigger(e.currentTarget);
+});
+for (const type of ['scroll', 'keydown', 'resize']) window.addEventListener(type, hideSender, true);
 
 // Un champ de recherche vide ramène au dossier.
 async function search(text) {

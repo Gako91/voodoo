@@ -344,3 +344,24 @@ fn test_tour_covers_the_page() {
 	state.tour_has_account = true
 	assert !render_shell(state).contains('tour_add_account')
 }
+
+fn test_sender_bubble_escapes_the_address() {
+	mut state := hostile_state()
+	state.set_view(.mail)
+	state.emails = [
+		domain.Email{
+			id:   'm'
+			from: domain.EmailAddress{hostile, '${hostile}@x.fr'}
+		},
+		domain.Email{
+			id:   'n'
+			from: domain.EmailAddress{'Zoé', 'Zoe@x.fr'}
+		},
+	]
+	state.known_addresses = {
+		'zoe@x.fr': true
+	}
+	out := render_shell(state)
+	assert !out.contains('<img') && out.contains('data-sender="&')
+	assert out.contains('data-sender="Zoe@x.fr" data-known>')
+}

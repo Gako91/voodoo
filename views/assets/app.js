@@ -40,10 +40,12 @@ function showError(err) {
   notify('error', String(err && err.message ? err.message : err));
 }
 
+// fold ignore les accents et les majuscules.
+const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
 function applyFilter(input) {
   const list = byId(input.dataset.filter);
   if (!list) return;
-  const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const words = fold(input.value).split(/\s+/).filter(Boolean);
   let visible = 0;
   for (const item of list.querySelectorAll('.item')) {
@@ -101,7 +103,10 @@ function display(html, isLatest, quiet) {
   const openMenus = quiet ? [...root.querySelectorAll('.menu[open]')].map((el) => el.id) : [];
   const wasReading = root.querySelector('.reader');
 
-  if (!quiet) hideSender();
+  if (!quiet) {
+    hideSender();
+    hideSuggestions();
+  }
   replacePage(next);
   showLayout();
 
@@ -365,6 +370,140 @@ byId('sender_add').addEventListener('click', (e) => {
   trigger(e.currentTarget);
 });
 for (const type of ['scroll', 'keydown', 'resize']) window.addEventListener(type, hideSender, true);
+
+// Saisir un destinataire propose les contacts qui correspondent.
+const recipientFields = ['compose_to', 'compose_cc', 'compose_bcc'];
+const suggestions = byId('suggestions');
+let people = [];
+let matches = [];
+let chosen = -1;
+
+const isRecipient = (el) => el instanceof Element && recipientFields.includes(el.id);
+
+function hideSuggestions() {
+  suggestions.hidden = true;
+  matches = [];
+  const input = document.activeElement;
+  if (isRecipient(input)) {
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+  }
+}
+
+// currentPart délimite l'adresse où se trouve le curseur ; une virgule entre
+// guillemets fait partie du nom.
+function currentPart({ value, selectionStart }) {
+  let start = 0;
+  let end = value.length;
+  let quoted = false;
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] === '\\' && quoted) i++;
+    else if (value[i] === '"') quoted = !quoted;
+    else if (value[i] === ',' && !quoted) {
+      if (i >= selectionStart) {
+        end = i;
+        break;
+      }
+      start = i + 1;
+    }
+  }
+  return { start, end };
+}
+
+function choose(index) {
+  chosen = index;
+  [...suggestions.children].forEach((el, i) => el.setAttribute('aria-selected', i === index));
+  const input = document.activeElement;
+  if (index >= 0) input.setAttribute('aria-activedescendant', `suggestion_${index}`);
+  else input.removeAttribute('aria-activedescendant');
+}
+
+function suggest(input) {
+  const { start, end } = currentPart(input);
+  const typed = fold(input.value.slice(start, input.selectionStart).trim());
+  const others = fold(`${input.value.slice(0, start)} ${input.value.slice(end)}`).split(/[\s,<>]+/);
+  const words = typed.split(/\s+/);
+  matches = !typed ? [] : people.filter(({ name, address }) => {
+    const parts = fold(`${name} ${address}`).split(/[\s@._'’-]+/);
+    return !others.includes(fold(address))
+      && (fold(address).startsWith(typed) || fold(name).startsWith(typed) || words.every((w) => parts.some((p) => p.startsWith(w))));
+  }).slice(0, 6);
+  if (!matches.length) {
+    hideSuggestions();
+    return;
+  }
+  suggestions.replaceChildren(...matches.map(({ name, address }, i) => {
+    const row = document.createElement('div');
+    row.id = `suggestion_${i}`;
+    row.setAttribute('role', 'option');
+    for (const [tag, text] of [['strong', name], ['span', address]]) {
+      if (!text) continue;
+      const el = document.createElement(tag);
+      el.textContent = text;
+      row.append(el);
+    }
+    return row;
+  }));
+  const box = input.getBoundingClientRect();
+  suggestions.style.left = `${box.left}px`;
+  suggestions.style.top = `${box.bottom + 3}px`;
+  suggestions.hidden = false;
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-controls', 'suggestions');
+  input.setAttribute('aria-expanded', 'true');
+  // Une adresse déjà complète ne doit pas être remplacée par Tab ou Entrée.
+  choose(/@[^@\s]+\.[^@\s]+$/.test(typed) ? -1 : 0);
+}
+
+function accept({ name, address }) {
+  const input = document.activeElement;
+  if (!isRecipient(input)) return;
+  const { start, end } = currentPart(input);
+  const plain = /^[\p{L}\p{M}\p{N} '’-]+$/u.test(name);
+  const label = plain ? name : `"${name.replace(/["\\]/g, '\\$&')}"`;
+  const before = input.value.slice(0, start).trimEnd();
+  const after = input.value.slice(end).replace(/^[\s,]+/, '');
+  const head = `${before}${before ? ' ' : ''}${name ? `${label} <${address}>` : address}, `;
+  input.value = head + after;
+  input.setSelectionRange(head.length, head.length);
+  hideSuggestions();
+  // Le brouillon s'enregistre comme après une frappe.
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+root.addEventListener('focusin', async (e) => {
+  if (!isRecipient(e.target)) return;
+  try {
+    people = JSON.parse(await window.__vulpi__.invoke('contacts.addresses', ''));
+  } catch (err) {
+    console.error(err); // la saisie reste possible sans propositions
+  }
+});
+root.addEventListener('focusout', hideSuggestions);
+root.addEventListener('input', (e) => { if (isRecipient(e.target)) suggest(e.target); });
+// Avant les raccourcis de la page : Échap ne ferme que la liste.
+root.addEventListener('keydown', (e) => {
+  if (suggestions.hidden || !isRecipient(e.target) || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (step) choose(chosen < 0 ? (step > 0 ? 0 : matches.length - 1) : (chosen + step + matches.length) % matches.length);
+  else if (e.key === 'Escape') hideSuggestions();
+  else if ((e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) && chosen >= 0) accept(matches[chosen]);
+  else return;
+  e.preventDefault();
+  e.stopPropagation();
+});
+// Le champ garde le focus pendant le clic.
+suggestions.addEventListener('mousedown', (e) => e.preventDefault());
+suggestions.addEventListener('click', (e) => {
+  const index = [...suggestions.children].indexOf(e.target.closest('[role=option]'));
+  if (index >= 0) accept(matches[index]);
+});
+suggestions.addEventListener('mouseover', (e) => {
+  const index = [...suggestions.children].indexOf(e.target.closest('[role=option]'));
+  if (index >= 0) choose(index);
+});
+window.addEventListener('resize', hideSuggestions);
+root.addEventListener('scroll', hideSuggestions, true);
 
 // Un champ de recherche vide ramène au dossier.
 async function search(text) {

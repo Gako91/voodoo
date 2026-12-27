@@ -39,6 +39,26 @@ pub fn (mut r ContactRepository) list_all() ![]domain.Contact {
 	return r.contacts_from_rows(rows)!
 }
 
+// list_addresses renvoie chaque adresse e-mail une seule fois, avec le nom ou la
+// société de son contact.
+pub fn (mut r ContactRepository) list_addresses() ![]domain.EmailAddress {
+	rows := r.db_contact.db.exec("SELECT trim(coalesce(c.first_name, '') || ' ' || coalesce(c.last_name, '')), coalesce(c.organization, ''), e.address FROM contact_emails e JOIN contacts c ON c.id = e.contact_id WHERE e.address <> '' ORDER BY c.last_name, c.first_name, e.position;")!
+	mut taken := map[string]bool{}
+	mut list := []domain.EmailAddress{}
+	for row in rows {
+		key := row.vals[2].to_lower()
+		if key in taken {
+			continue
+		}
+		taken[key] = true
+		list << domain.EmailAddress{
+			name:    if row.vals[0] == '' { row.vals[1] } else { row.vals[0] }
+			address: row.vals[2]
+		}
+	}
+	return list
+}
+
 // known_addresses renvoie les adresses e-mail de tous les contacts, en minuscules.
 pub fn (mut r ContactRepository) known_addresses() !map[string]bool {
 	rows := r.db_contact.db.exec('SELECT DISTINCT lower(address) FROM contact_emails;')!

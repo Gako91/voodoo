@@ -40,6 +40,7 @@ Phase 5 : Recherche, Polissage UI & Tests
 - Fait : à la demande, recherche sur le serveur (IMAP SEARCH) dans tous les dossiers ; les messages trouvés sont gardés à part, sans trou dans la liste de leur dossier.
 - Fait : tous les messages non lus d'un compte, y compris ceux que Voodoo n'a pas encore reçus (IMAP SEARCH UNSEEN).
 5.2 Amélioration visuelle :
+- Fait : contacts proposés pendant la saisie des destinataires (À, Cc, Cci).
 - Fait : bulle au survol d'un expéditeur, pour l'ajouter aux contacts (Outlook ou locaux).
 - Fait : signature en texte par compte, visible dans la rédaction et changée avec l'expéditeur.
 - Fait : sélecteur de compte, dossiers usuels en icônes, réceptions de tous les comptes réunies, layout compact HTML/CSS, thème clair / sombre / système, raccourcis clavier.

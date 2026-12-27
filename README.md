@@ -17,6 +17,7 @@ Voodoo est un client de messagerie pour le bureau, avec agenda et contacts. Il e
 - signature propre à chaque compte ;
 - recherche dans les messages reçus, puis sur le serveur à la demande ;
 - liste de tous les messages non lus d'un compte ;
+- contacts proposés pendant la saisie d'un destinataire ;
 - ajout d'un expéditeur aux contacts, au survol de son nom ;
 - déplacement et suppression sur le serveur ;
 - notification dès l'arrivée d'un message ;

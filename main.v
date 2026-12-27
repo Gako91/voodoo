@@ -127,6 +127,15 @@ fn (mut ui VoodooUI) save_draft(payload string) ! {
 	ui.app.save_draft()!
 }
 
+// recipients donne à la page les adresses des contacts, en JSON.
+fn (mut ui VoodooUI) recipients() !string {
+	ui.mu.lock()
+	defer {
+		ui.mu.unlock()
+	}
+	return json2.encode(ui.app.recipients()!)
+}
+
 fn (mut ui VoodooUI) set_error(message string) {
 	ui.mu.lock()
 	ui.app.state.set_error(message)
@@ -708,6 +717,9 @@ fn run_window(mut ui VoodooUI) ! {
 		ui.save_draft(msg.payload)!
 		return ''
 	})
+	router.register('contacts.addresses', fn [mut ui] (_ ipc.Message) !string {
+		return ui.recipients()!
+	})
 	router.register('mail.send', fn [mut ui] (_ ipc.Message) !string {
 		ui.send_pending_mail()
 		return ''
@@ -771,7 +783,7 @@ fn run_window(mut ui VoodooUI) ! {
 	mut perms := capabilities.new_permission_set()
 	for command in ['ui.event', 'draft.save', 'mail.send', 'mail.sync', 'calendar.sync',
 		'mail.mark_read', 'mail.move', 'mail.download', 'mail.attach', 'mail.html', 'mail.layout',
-		'account.sign_in', 'mail.search', 'calendar.save'] {
+		'account.sign_in', 'mail.search', 'calendar.save', 'contacts.addresses'] {
 		perms.grant(capabilities.Capability{
 			window:  window_name
 			command: command

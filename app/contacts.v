@@ -79,6 +79,12 @@ fn (mut a App) delete_contact() ! {
 	a.state.set_success('Contact supprimé')
 }
 
+// recipients renvoie les adresses proposées pendant la saisie d'un destinataire.
+pub fn (mut a App) recipients() ![]domain.EmailAddress {
+	mut repo := storage.new_contact_repository(&a.db)
+	return repo.list_addresses()!
+}
+
 // can_be_contact écarte les adresses de l'utilisateur et les expéditeurs sans adresse.
 pub fn (s AppState) can_be_contact(person domain.EmailAddress) bool {
 	return person.address.contains('@')

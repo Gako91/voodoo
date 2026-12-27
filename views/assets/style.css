@@ -279,6 +279,12 @@ legend { padding: 0 5px; font-weight: 700; }
 #sender > :is(strong, span) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #sender_address { user-select: text; }
 #sender_add, #sender_known { margin-top: 6px; }
+#suggestions { position: fixed; z-index: 6; max-width: 460px; min-width: 260px; padding: 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); box-shadow: var(--shadow); }
+#suggestions div { display: flex; gap: 10px; padding: 6px 8px; border-radius: 4px; white-space: nowrap; }
+#suggestions :is(strong, span) { overflow: hidden; text-overflow: ellipsis; }
+#suggestions strong { flex: none; max-width: 60%; }
+#suggestions div[aria-selected=true] { background: var(--selected); color: var(--on-selected); }
+#suggestions div[aria-selected=true] span { color: var(--on-selected-muted); }
 #confirm { width: 330px; padding: 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--text); box-shadow: var(--shadow); }
 #confirm::backdrop { background: rgb(0 0 0 / .45); }
 #confirm p { font-size: 14px; font-weight: 600; }

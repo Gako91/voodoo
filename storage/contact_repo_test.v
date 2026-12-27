@@ -79,3 +79,27 @@ fn test_old_database_is_migrated() {
 	repo.save_contact(sample_contact())!
 	assert repo.list_contacts('acc')!.len == 2
 }
+
+fn test_addresses_are_listed_once_with_a_name() {
+	mut db := open_database(':memory:')!
+	defer {
+		db.close()
+	}
+	mut repo := new_contact_repository(&db)
+	for i, c in [['Zoé', 'Été', 'Nord', 'zoe@x.fr'], ['', '', 'Atelier', 'info@x.fr'],
+		['Autre', 'Zoé', '', 'ZOE@x.fr'], ['', '', '', 'seul@x.fr'], ['Sans', 'Adresse', '', '']] {
+		repo.save_contact(domain.Contact{
+			id:           '${i}'
+			first_name:   c[0]
+			last_name:    c[1]
+			organization: c[2]
+			emails:       [domain.ContactEmail{
+				address: c[3]
+			}]
+		})!
+	}
+	mut found := repo.list_addresses()!.filter(it.address.to_lower() != 'zoe@x.fr')
+	found.sort(a.address < b.address)
+	assert found == [domain.EmailAddress{'Atelier', 'info@x.fr'}, domain.EmailAddress{'', 'seul@x.fr'}]
+	assert repo.list_addresses()!.len == 3
+}

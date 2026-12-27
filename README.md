@@ -37,9 +37,9 @@ contacts CardDAV ne sont pas pris en charge. La suite prévue est dans
 
 ## Installer
 
-Il faut [V](https://github.com/vlang/v) 0.5.3 ou plus récent, GTK 3, WebKitGTK 4.1 et
-SQLite. Les mots de passe sont gardés par libsecret, qui a besoin d'un trousseau
-(GNOME Keyring, par exemple).
+Il faut [V](https://github.com/vlang/v) du 26 décembre 2026 ou plus récent (commit
+`d339825` ; le numéro 0.5.3 ne suffit pas), GTK 3, WebKitGTK 4.1 et SQLite. Les mots de
+passe sont gardés par libsecret, qui a besoin d'un trousseau (GNOME Keyring, par exemple).
 
 Sous Debian ou Ubuntu :
 
@@ -52,13 +52,13 @@ Puis :
 ```sh
 git clone https://github.com/Gako91/voodoo.git
 git clone https://github.com/vulpi-apps/vulpi ~/.vmodules/vulpi
-git -C ~/.vmodules/vulpi apply "$PWD/voodoo/docs/vulpi.patch"
+git -C ~/.vmodules/vulpi checkout 56e2814
 cd voodoo
 v -o voodoo .
 ```
 
-Le correctif est nécessaire tant que Vulpi (0.25.0) ne compile pas avec V 0.5.3 : sans
-lui, la compilation s'arrête sur `ipc/binary_stream.v`.
+`56e2814` est la version de Vulpi avec laquelle Voodoo est essayé. La version publiée
+0.25.0 est trop ancienne : elle ne compile pas avec ce V.
 
 ## Lancer
 

@@ -81,6 +81,30 @@ fn test_outlook_sender_goes_to_its_account() {
 	assert a.state.current_view == .mail && 'marie@x.fr' in a.state.known_addresses
 }
 
+fn test_sender_goes_to_the_address_book_of_its_account() {
+	mut a := mail_app([domain.EmailAddress{'Marie Lambert', 'marie@x.fr'}])!
+	defer {
+		a.close()
+	}
+	mut repo := storage.new_contact_repository(&a.db)
+	repo.apply_books(domain.BooksSnapshot{
+		account_id: 'l'
+		books:      [
+			domain.AddressBook{ id: 'l|a', account_id: 'l', name: 'A' },
+			domain.AddressBook{ id: 'l|b', account_id: 'l', name: 'B', can_edit: true },
+		]
+	})!
+	mut account := a.state.account('l') or { panic('compte absent') }
+	account.carddav_url = 'https://cloud.example.com'
+	mut accounts := storage.new_account_repository(&a.db)
+	accounts.save_account(account)!
+	a.reload_accounts()!
+	a.handle('add_sender_l0')
+	edit := a.take_online_edit() or { panic('envoi attendu') }
+	assert edit.contact.book_id == 'l|b' && edit.contact.account_id == 'l'
+	assert edit.contact.vcard_uid != ''
+}
+
 fn test_names_are_split() {
 	for name, expected in {
 		'Marie Lambert':       'Marie|Lambert'

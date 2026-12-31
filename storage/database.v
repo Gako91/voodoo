@@ -40,7 +40,8 @@ pub fn open_database(path string) !Database {
 		id TEXT PRIMARY KEY,
 		account_id TEXT NOT NULL,
 		name TEXT NOT NULL,
-		version TEXT NOT NULL
+		version TEXT NOT NULL,
+		can_edit INTEGER NOT NULL DEFAULT 0
 	);')!
 
 	db.exec('CREATE TABLE IF NOT EXISTS calendars (
@@ -103,6 +104,7 @@ pub fn open_database(path string) !Database {
 	add_column(db, 'contacts', 'nickname', "TEXT NOT NULL DEFAULT ''")!
 	// Bases antérieures aux carnets CardDAV.
 	add_column(db, 'contacts', 'book_id', "TEXT NOT NULL DEFAULT ''")!
+	migrate_contact_files(db)!
 	// Bases antérieures à la réception IMAP.
 	add_column(db, 'folders', 'uid_validity', 'INTEGER NOT NULL DEFAULT 0')!
 	add_column(db, 'folders', 'is_synced', 'INTEGER NOT NULL DEFAULT 0')!
@@ -200,6 +202,16 @@ fn migrate_event_files(db sqlite.DB) ! {
 		add_column(db, 'events', 'etag', "TEXT NOT NULL DEFAULT ''")!
 		db.exec("UPDATE calendars SET version = '';")!
 		add_column(db, 'events', 'href', "TEXT NOT NULL DEFAULT ''")!
+	}
+}
+
+// migrate_contact_files fait relire les carnets des bases antérieures à l'écriture
+// CardDAV : il y manque la version de chaque fiche.
+fn migrate_contact_files(db sqlite.DB) ! {
+	add_column(db, 'address_books', 'can_edit', 'INTEGER NOT NULL DEFAULT 0')!
+	if 'etag' !in db.columns('contacts')! {
+		db.exec("UPDATE address_books SET version = '';")!
+		add_column(db, 'contacts', 'etag', "TEXT NOT NULL DEFAULT ''")!
 	}
 }
 

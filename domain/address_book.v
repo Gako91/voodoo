@@ -7,11 +7,12 @@ pub mut:
 	account_id string
 	name       string
 	version    string // change dès que le serveur modifie le carnet
+	can_edit   bool   // Voodoo peut y écrire
 }
 
 // BookUpdate est le nouveau contenu d'un carnet.
 pub struct BookUpdate {
-pub:
+pub mut:
 	book     AddressBook
 	contacts []Contact
 }

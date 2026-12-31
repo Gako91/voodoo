@@ -34,6 +34,7 @@ pub mut:
 	id            string
 	account_id    string
 	book_id       string // carnet CardDAV, vide pour les autres contacts
+	etag          string // change avec la fiche CardDAV
 	first_name    string
 	last_name     string
 	middle_name   string

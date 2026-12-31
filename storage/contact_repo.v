@@ -4,7 +4,7 @@ import db.sqlite
 import domain
 import time
 
-const contact_columns = 'id, account_id, first_name, last_name, middle_name, nickname, organization, job_title, notes, avatar_url, vcard_uid, created_at, updated_at, book_id'
+const contact_columns = 'id, account_id, first_name, last_name, middle_name, nickname, organization, job_title, notes, avatar_url, vcard_uid, created_at, updated_at, book_id, etag'
 const contact_detail_tables = ['contact_emails', 'contact_phones', 'contact_addresses']
 
 pub struct ContactRepository {
@@ -121,6 +121,7 @@ fn (mut r ContactRepository) contact_from_row(row sqlite.Row) !domain.Contact {
 		created_at:   time.parse_iso8601(row.vals[11]) or { time.now() }
 		updated_at:   time.parse_iso8601(row.vals[12]) or { time.now() }
 		book_id:      row.vals[13]
+		etag:         row.vals[14]
 	}
 	for e in r.db_contact.db.exec_param('SELECT label, address FROM contact_emails WHERE contact_id = ? ORDER BY position;',
 		id)! {
@@ -164,7 +165,7 @@ pub fn (mut r ContactRepository) save_contact(contact domain.Contact) ! {
 }
 
 fn (mut r ContactRepository) write_contact(contact domain.Contact) ! {
-	r.db_contact.db.exec_param_many('INSERT OR REPLACE INTO contacts (${contact_columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);', [
+	r.db_contact.db.exec_param_many('INSERT OR REPLACE INTO contacts (${contact_columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);', [
 		contact.id,
 		contact.account_id,
 		contact.first_name,
@@ -179,6 +180,7 @@ fn (mut r ContactRepository) write_contact(contact domain.Contact) ! {
 		contact.created_at.format_ss(),
 		contact.updated_at.format_ss(),
 		contact.book_id,
+		contact.etag,
 	])!
 	r.delete_details(contact.id)!
 	for i, e in contact.emails {

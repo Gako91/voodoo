@@ -3,7 +3,8 @@ module caldav
 import domain
 import protocols.ical
 
-struct EventFile {
+// RemoteFile est un événement ou une fiche tels que le serveur les garde.
+struct RemoteFile {
 	url  string
 	etag string
 	text string
@@ -30,22 +31,22 @@ fn (c CalDavClient) create_event(event domain.Event) !domain.Event {
 		id:   '${event.calendar_id}|${event.uid}#'
 		href: resolve(collection, '${event.uid}.ics')!
 	}
-	etag := c.put(created.href, ical.new_file(event), {
+	return domain.Event{
+		...created
+		etag: c.create_file(collection, created.href, ical.new_file(event))!
+	}
+}
+
+// create_file dépose un nouveau fichier et renvoie sa version.
+fn (c CalDavClient) create_file(collection string, url string, content string) !string {
+	return c.put(url, content, {
 		'If-None-Match': '*'
 	}) or {
 		if err is HttpError && err.status == 412 {
 			// Déjà créé par un essai dont la réponse s'est perdue.
-			file := c.read_event(created)!
-			return domain.Event{
-				...created
-				etag: c.put(file.url, ical.new_file(event), file.condition())!
-			}
+			return c.put(url, content, c.read_file(collection, url, '')!.condition())!
 		}
 		return err
-	}
-	return domain.Event{
-		...created
-		etag: etag
 	}
 }
 
@@ -60,10 +61,7 @@ pub fn (c CalDavClient) delete_event(event domain.Event) !domain.Event {
 	rest := ical.remove_date(file.text, event)!
 	mut etag := ''
 	if rest == '' {
-		_, response := c.request(.delete, file.url, file.condition(), '')!
-		if response.status_code !in [200, 202, 204, 404, 410] {
-			return c.edit_failure(response.status_code)
-		}
+		c.delete_file(file)!
 	} else {
 		etag = c.put(file.url, rest, file.condition())!
 	}
@@ -73,21 +71,34 @@ pub fn (c CalDavClient) delete_event(event domain.Event) !domain.Event {
 	}
 }
 
+fn (c CalDavClient) delete_file(file RemoteFile) ! {
+	_, response := c.request(.delete, file.url, file.condition(), '')!
+	if response.status_code !in [200, 202, 204, 404, 410] {
+		return c.edit_failure(response.status_code)
+	}
+}
+
 // read_event relit le fichier d'un événement avant de le modifier.
-fn (c CalDavClient) read_event(event domain.Event) !EventFile {
+fn (c CalDavClient) read_event(event domain.Event) !RemoteFile {
 	if event.href == '' {
 		return error('l’agenda doit d’abord être relu, réessayez dans un instant')
 	}
-	calendar := domain.remote_id(event.calendar_id)
-	url := resolve(calendar, event.href)!
-	answer := c.query(.report, calendar, 1, '<C:calendar-multiget ${namespaces}><D:prop><D:getetag/><C:calendar-data/></D:prop><D:href>${escape(path_of(event.href))}</D:href></C:calendar-multiget>')!
+	return c.read_file(domain.remote_id(event.calendar_id), event.href, event.etag)!
+}
+
+// read_file relit un fichier avant de le modifier, et refuse une autre version
+// que `known`.
+fn (c CalDavClient) read_file(collection string, href string, known string) !RemoteFile {
+	service := c.service
+	url := resolve(collection, href)!
+	answer := c.query(.report, collection, service.depth, '<${service.multiget} ${namespaces}><D:prop><D:getetag/><${service.data}/></D:prop><D:href>${escape(path_of(href))}</D:href></${service.multiget}>')!
 	for resource in answer.resources {
-		data := descend(resource.props, 'calendar-data') or { continue }
+		data := descend(resource.props, service.data.all_after(':')) or { continue }
 		etag := text_at(resource.props, 'getetag')
-		if event.etag != '' && etag != '' && event.etag.trim_string_left('W/') != etag.trim_string_left('W/') {
+		if known != '' && etag != '' && known.trim_string_left('W/') != etag.trim_string_left('W/') {
 			return c.edit_failure(412)
 		}
-		return EventFile{
+		return RemoteFile{
 			url:  url
 			etag: etag
 			text: text(data)
@@ -97,7 +108,7 @@ fn (c CalDavClient) read_event(event domain.Event) !EventFile {
 }
 
 // condition protège une modification faite ailleurs depuis cette lecture.
-fn (f EventFile) condition() map[string]string {
+fn (f RemoteFile) condition() map[string]string {
 	return {
 		'If-Match': if f.etag == '' { '*' } else { f.etag.trim_string_left('W/') }
 	}
@@ -106,7 +117,7 @@ fn (f EventFile) condition() map[string]string {
 // put renvoie la nouvelle version, vide si le serveur ne l'annonce pas.
 fn (c CalDavClient) put(url string, content string, condition map[string]string) !string {
 	mut fields := condition.clone()
-	fields['Content-Type'] = 'text/calendar; charset=utf-8'
+	fields['Content-Type'] = '${c.service.mime}; charset=utf-8'
 	_, response := c.request(.put, url, fields, content)!
 	if response.status_code !in [200, 201, 204] {
 		return c.edit_failure(response.status_code)
@@ -117,11 +128,9 @@ fn (c CalDavClient) put(url string, content string, condition map[string]string)
 fn (c CalDavClient) edit_failure(status int) IError {
 	message := match status {
 		401 { return c.refusal(status) }
-		403 { 'cet agenda n’accepte pas cette modification' }
-		404, 410 { 'cet événement n’existe plus sur le serveur' }
-		412 {
-			'cet événement vient de changer ailleurs. Il est relu : réessayez, seuls vos changements y seront ajoutés'
-		}
+		403 { c.service.forbidden }
+		404, 410 { c.service.gone }
+		412 { c.service.changed }
 		else { return unexpected(status) }
 	}
 

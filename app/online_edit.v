@@ -13,13 +13,19 @@ pub fn (s AppState) wants_online_edit() bool {
 	return s.online_edit != none && !s.online_edit_sent
 }
 
+// online_place nomme l'endroit où la modification en cours est envoyée.
+pub fn (s AppState) online_place() string {
+	edit := s.online_edit or { return '' }
+	return edit.account.online_place()
+}
+
 fn (s AppState) check_online_edit() ! {
 	if s.is_saving_online() {
 		return error('Enregistrement en cours, patientez un instant')
 	}
 }
 
-// graph_accounts sont les comptes où de nouveaux contacts peuvent être créés.
+// graph_accounts sont les comptes dont les contacts sont chez Outlook.
 pub fn (s AppState) graph_accounts() []domain.Account {
 	return s.accounts.filter(it.uses_graph())
 }
@@ -51,9 +57,10 @@ pub fn (mut a App) finish_online_edit(result domain.OnlineResult, failure string
 		a.request_calendar_sync()
 		return
 	}
-	// Le compte a pu être supprimé, ou changer d'agenda, entre-temps.
+	// Le compte a pu être supprimé, ou changer de serveur, entre-temps.
 	account := a.state.account(edit.account.id) or { return }
-	if account.caldav_url != edit.account.caldav_url {
+	if account.caldav_url != edit.account.caldav_url
+		|| account.carddav_url != edit.account.carddav_url {
 		return
 	}
 	a.store_online_edit(edit, result) or {

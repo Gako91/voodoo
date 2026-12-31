@@ -77,10 +77,66 @@ fn test_books_follow_the_server() {
 	sync_books(mut a, reading([club], []), [])!
 	assert names(a) == ['Luc'] && a.state.books.len == 1
 
-	// Lecture seule.
+	// Le serveur n'accorde pas l'écriture.
 	a.handle('contact_acc|club/Luc')
 	a.handle('btn_edit_contact')
 	assert !a.state.editing_contact
+	a.handle('btn_add_contact')
+	assert a.state.contact_form.account_id == local_id
+}
+
+fn test_cards_are_edited_on_the_server() {
+	mut a := app_with_books()!
+	amis := domain.AddressBook{
+		...book('amis', '1')
+		can_edit: true
+	}
+	sync_books(mut a, reading([amis], [update(amis, ['Zoé'])]), [])!
+	a.handle('btn_add_contact')
+	form := a.state.contact_form
+	assert form.account_id == 'acc' && form.book_id == amis.id && form.uid != ''
+	a.handle('contacts_in_local')
+	assert a.state.contact_form.book_id == ''
+	a.handle('contacts_in_${amis.id}')
+	a.apply_fields({
+		'contact_first_name': 'Ana'
+	})
+	for _ in 0 .. 2 {
+		a.handle('btn_save_contact')
+		edit := a.take_online_edit() or { panic('envoi attendu') }
+		assert edit.contact_before.id == '' && edit.contact.book_id == amis.id
+		assert edit.contact.vcard_uid == form.uid, 'le même à chaque essai'
+		a.finish_online_edit(domain.OnlineResult{}, 'panne')
+	}
+	a.handle('btn_cancel_contact')
+
+	// La fiche change ailleurs pendant la saisie : les deux changements restent.
+	a.handle('contact_acc|amis/Zoé')
+	a.handle('btn_edit_contact')
+	a.apply_fields({
+		'contact_first_name': 'Eve'
+		'contact_email_0':    'nouvelle@example.com'
+	})
+	mut other := update(domain.AddressBook{ ...amis, version: '2' }, ['Zoé'])
+	other.contacts[0].job_title = 'Gérante'
+	other.contacts[0].etag = 'e2'
+	other.contacts[0].emails << domain.ContactEmail{'', 'ajout@example.com'}
+	sync_books(mut a, reading([other.book], [other]), [])!
+	a.handle('btn_save_contact')
+	edit := a.take_online_edit() or { panic('envoi attendu') }
+	assert edit.contact_before.etag == 'e2'
+	assert edit.contact.first_name == 'Eve' && edit.contact.job_title == 'Gérante'
+	assert edit.contact.emails.map(it.address) == ['ajout@example.com', 'nouvelle@example.com']
+	a.finish_online_edit(domain.OnlineResult{ contact: edit.contact }, '')
+	a.handle('refresh')
+	assert !a.state.editing_contact && a.state.selected_contact()?.first_name == 'Eve'
+
+	a.handle('btn_delete_contact')
+	removal := a.take_online_edit() or { panic('envoi attendu') }
+	assert removal.action == .delete_contact && removal.contact.etag == 'e2'
+	a.finish_online_edit(domain.OnlineResult{}, '')
+	a.handle('refresh')
+	assert names(a) == []
 }
 
 fn test_other_address_forgets_the_contacts() {

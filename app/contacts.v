@@ -16,11 +16,12 @@ fn (a &App) check_contact_form() ! {
 fn (mut a App) new_contact() ! {
 	a.check_contact_form()!
 	a.state.contact_form = domain.ContactForm{
-		account_id: a.state.default_contacts()
-		phones:     [domain.PhoneNumber{
+		uid:    rand.uuid_v4()
+		phones: [domain.PhoneNumber{
 			label: domain.phone_mobile
 		}]
 	}
+	a.choose_contacts(a.state.default_contacts())
 	a.state.contact_form_start = a.state.contact_form
 	a.state.editing_contact = true
 }
@@ -36,18 +37,21 @@ fn (mut a App) edit_contact() {
 }
 
 fn (mut a App) save_contact() ! {
-	form := a.state.contact_form
+	mut form := a.state.contact_form
 	mut repo := storage.new_contact_repository(&a.db)
 	base := if form.id == '' {
-		id := if form.account_id == local_id { rand.uuid_v4() } else { '' }
 		domain.Contact{
-			id:         id
-			vcard_uid:  id
+			id:         if form.account_id == local_id { form.uid } else { '' }
+			vcard_uid:  form.uid
+			book_id:    form.book_id
 			account_id: form.account_id
 			created_at: time.now()
 		}
 	} else {
 		repo.get_contact(form.id)!
+	}
+	if form.id != '' && base.account_id != local_id {
+		form = form.rebase(a.state.contact_form_start, domain.new_contact_form(base))
 	}
 	contact := form.apply(base)!
 	if contact.account_id != local_id {
@@ -94,8 +98,8 @@ pub fn (s AppState) can_be_contact(person domain.EmailAddress) bool {
 		&& !s.accounts.any(it.email_address.to_lower() == person.address.to_lower())
 }
 
-// add_sender crée la fiche de l'expéditeur d'un message : dans le carnet Outlook
-// du compte qui l'a reçu, sinon sur cet ordinateur.
+// add_sender crée la fiche de l'expéditeur d'un message : dans le carnet en
+// ligne du compte qui l'a reçu, sinon sur cet ordinateur.
 fn (mut a App) add_sender(email_id string) ! {
 	mut mails := storage.new_mail_repository(&a.db)
 	email := mails.get_email_by_id(email_id)!
@@ -109,7 +113,8 @@ fn (mut a App) add_sender(email_id string) ! {
 	}
 	contact := domain.new_sender_contact(email.from)
 	if account := a.state.account(email.account_id) {
-		if account.uses_graph() {
+		books := repo.list_books()!.filter(it.account_id == account.id && it.can_edit)
+		if account.uses_graph() || books.len > 0 {
 			// L'enregistrement en ligne ferme la fiche en cours.
 			a.check_contact_form()!
 			a.request_online_edit(
@@ -118,6 +123,8 @@ fn (mut a App) add_sender(email_id string) ! {
 				contact: domain.Contact{
 					...contact
 					account_id: account.id
+					book_id:    if books.len > 0 { books[0].id } else { '' }
+					vcard_uid:  rand.uuid_v4()
 				}
 			)!
 			return
@@ -142,30 +149,49 @@ fn (mut a App) write_to_contact() {
 	}
 }
 
+// editable_books sont les carnets CardDAV qui acceptent de nouvelles fiches.
+pub fn (s AppState) editable_books() []domain.AddressBook {
+	return s.books.filter(it.can_edit)
+}
+
 // default_contacts est le carnet proposé pour une nouvelle fiche.
 fn (s AppState) default_contacts() string {
 	accounts := s.graph_accounts()
-	return if accounts.len > 0 { accounts[0].id } else { local_id }
+	if accounts.len > 0 {
+		return accounts[0].id
+	}
+	books := s.editable_books()
+	return if books.len > 0 { books[0].id } else { local_id }
 }
 
-// can_edit_contact écarte les contacts CardDAV, pour l'instant en lecture seule.
+// can_edit_contact écarte les fiches d'un carnet en lecture seule.
 pub fn (s AppState) can_edit_contact(contact domain.Contact) bool {
-	return contact.book_id == ''
+	return contact.book_id == '' || s.editable_books().any(it.id == contact.book_id)
 }
 
 // contact_account trouve le compte où écrire cette fiche.
 fn (s AppState) contact_account(contact domain.Contact) !domain.Account {
 	account := s.account(contact.account_id) or { return error('Ce compte n’existe plus') }
-	if !account.uses_graph() {
+	if account.contacts_url() == '' {
 		return error('Ce compte ne donne pas accès à ses contacts')
 	}
 	return account
 }
 
-// choose_contacts change le carnet d'une fiche en cours de création.
-fn (mut a App) choose_contacts(account_id string) {
-	if a.state.contact_form.id == ''
-		&& (account_id == local_id || a.state.graph_accounts().any(it.id == account_id)) {
+// choose_contacts change le carnet d'une fiche en cours de création. `id` désigne
+// un compte Outlook, un carnet CardDAV ou cet ordinateur.
+fn (mut a App) choose_contacts(id string) {
+	if a.state.contact_form.id != '' {
+		return
+	}
+	mut account_id, mut book_id := id, ''
+	for book in a.state.editable_books() {
+		if book.id == id {
+			account_id, book_id = book.account_id, book.id
+		}
+	}
+	if book_id != '' || id == local_id || a.state.graph_accounts().any(it.id == id) {
 		a.state.contact_form.account_id = account_id
+		a.state.contact_form.book_id = book_id
 	}
 }

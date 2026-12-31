@@ -87,12 +87,20 @@ pub fn remove_date(source string, event domain.Event) !string {
 
 fn open_file(source string) File {
 	mut lines := []string{}
+	// Une photo tient sur des milliers de lignes repliées, assemblées en une fois.
+	mut parts := []string{}
 	for line in source.replace('\r\n', '\n').split('\n') {
-		if line.len > 0 && line[0] in [` `, `\t`] && lines.len > 0 {
-			lines[lines.len - 1] += '\n' + line
-		} else if line != '' {
-			lines << line
+		if line == '' {
+			continue
 		}
+		if line[0] !in [` `, `\t`] && parts.len > 0 {
+			lines << parts.join('\n')
+			parts = []string{}
+		}
+		parts << line
+	}
+	if parts.len > 0 {
+		lines << parts.join('\n')
 	}
 	return File{lines}
 }

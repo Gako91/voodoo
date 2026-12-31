@@ -61,9 +61,11 @@ fn caldav_client(account domain.Account, secret string) caldav.CalDavClient {
 	}
 }
 
-// save_caldav applique une modification d'événement sur un serveur CalDAV.
+// save_caldav applique une modification sur un serveur CalDAV ou CardDAV.
 pub fn save_caldav(edit domain.OnlineEdit, secret string) !domain.OnlineResult {
-	client := caldav_client(edit.account, secret)
+	account := edit.account
+	client := caldav_client(account, secret)
+	books := caldav.new_carddav_client(account.carddav_url, account.outgoing.username, secret)
 	match edit.action {
 		.save_event {
 			return domain.OnlineResult{
@@ -75,8 +77,14 @@ pub fn save_caldav(edit domain.OnlineEdit, secret string) !domain.OnlineResult {
 				event: client.delete_event(edit.event)!
 			}
 		}
-		.save_contact, .delete_contact {
-			return error('ce compte ne contient pas de contacts')
+		.save_contact {
+			return domain.OnlineResult{
+				contact: books.save_contact(edit.contact_before, edit.contact)!
+			}
+		}
+		.delete_contact {
+			books.delete_contact(edit.contact)!
+			return domain.OnlineResult{}
 		}
 	}
 }

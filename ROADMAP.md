@@ -25,7 +25,8 @@ Phase 3 : Protocoles Réseau & Sécurité (protocols & security)
 - Reste : modifier une série entière, créer une répétition, choix des agendas affichés, essai de l'agenda Google (jeton OAuth2).
 3.3 Protocole CardDAV (carddav) :
 - Fait : lecture des carnets (découverte, fiches demandées par lots, vCard 3.0 et 4.0) ; un carnet n'est relu que s'il a changé. Les groupes et les photos sont ignorés. Essayé avec Radicale.
-- Reste : création, modification et suppression ; essai avec Nextcloud et iCloud ; contacts Google (jeton OAuth2).
+- Fait : création, modification et suppression ; seules les lignes concernées de la fiche changent, et rien n'est écrit si elle a changé ailleurs entre-temps (ETag). Essayé avec Radicale.
+- Reste : modifier les adresses postales ; essai avec Nextcloud et iCloud ; contacts Google (jeton OAuth2).
 3.4 Agendas et contacts Outlook (graph) :
 - Fait : lecture, création, modification et suppression par Microsoft Graph, avec un jeton distinct de celui du courrier ; seuls les champs modifiés sont envoyés. Les réunions avec invités restent en lecture seule (les modifier écrirait aux invités) ; pour un événement périodique, une seule date à la fois.
 - Reste : agendas partagés par d'autres personnes, réponses aux invitations.
@@ -47,5 +48,5 @@ Phase 5 : Recherche, Polissage UI & Tests
 - Fait : sélecteur de compte, dossiers usuels en icônes, réceptions de tous les comptes réunies, layout compact HTML/CSS, thème clair / sombre / système, raccourcis clavier.
 - Fait : visite guidée au premier lancement, puis à la demande, sur une application fictive en mémoire.
 5.3 Tests unitaires :
-- Fait : 44 fichiers *_test.v (ical/vcard, caldav/contacts, address_book, add_sender, ical/write, caldav/edit, signature, tour, reply, unread, all_inboxes, graph, online_edit, search, exchange, oauth, access, sign_in, html, html_safe, watcher, mail_watch, mail_search, thread, wire, mime, ical, caldav, calendar_sync, imap, smtp, mail_service, contact_repo, mail_repo, download, location, views, attachments, compose, draft, events, mail_sync, moves, main).
+- Fait : 46 fichiers *_test.v (ical/vcard_write, caldav/contacts_edit, ical/vcard, caldav/contacts, address_book, add_sender, ical/write, caldav/edit, signature, tour, reply, unread, all_inboxes, graph, online_edit, search, exchange, oauth, access, sign_in, html, html_safe, watcher, mail_watch, mail_search, thread, wire, mime, ical, caldav, calendar_sync, imap, smtp, mail_service, contact_repo, mail_repo, download, location, views, attachments, compose, draft, events, mail_sync, moves, main).
 - Reste : tests dédiés pour storage/account_repo.v, storage/folder_repo.v et storage/calendar_repo.v.

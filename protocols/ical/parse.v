@@ -42,7 +42,8 @@ fn parse(source string) Component {
 	return stack[0]
 }
 
-fn parse_line(line string) ?Property {
+// split_line sépare le nom et les paramètres, encore bruts, de la valeur.
+fn split_line(line string) ?([]string, string) {
 	mut quoted := false
 	mut cuts := []int{}
 	mut end := -1
@@ -60,18 +61,28 @@ fn parse_line(line string) ?Property {
 		return none
 	}
 	cuts << end
+	mut head := []string{cap: cuts.len}
+	mut start := 0
+	for cut in cuts {
+		head << line[start..cut]
+		start = cut + 1
+	}
+	return head, line[end + 1..]
+}
+
+fn parse_line(line string) ?Property {
+	head, value := split_line(line)?
 	mut params := map[string]string{}
-	for i in 1 .. cuts.len {
-		field := line[cuts[i - 1] + 1..cuts[i]]
+	for field in head[1..] {
 		key := field.all_before('=').to_upper()
-		value := field.all_after('=').trim('"')
+		text := field.all_after('=').trim('"')
 		// « TYPE=work;TYPE=cell » équivaut à « TYPE=work,cell ».
-		params[key] = if key in params { params[key] + ',' + value } else { value }
+		params[key] = if key in params { params[key] + ',' + text } else { text }
 	}
 	return Property{
-		name:   line[..cuts[0]].to_upper()
+		name:   head[0].to_upper()
 		params: params
-		value:  line[end + 1..]
+		value:  value
 	}
 }
 

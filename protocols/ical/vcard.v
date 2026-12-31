@@ -11,7 +11,7 @@ pub fn read_contact(source string) ?domain.Contact {
 	mut notes := []string{}
 	for p in card.properties {
 		// « item1.EMAIL » : le préfixe relie la propriété à son libellé.
-		group := if p.name.contains('.') { p.name.all_before_last('.') } else { '' }
+		group := group_of(p)
 		value := unescape(p.value).trim_space()
 		if value == '' {
 			continue
@@ -41,13 +41,13 @@ pub fn read_contact(source string) ?domain.Contact {
 			'EMAIL' {
 				contact.emails << domain.ContactEmail{
 					label:   card.label(p, group)
-					address: value.trim_string_left('mailto:')
+					address: detail_value(p)
 				}
 			}
 			'TEL' {
 				contact.phone_numbers << domain.PhoneNumber{
 					label:  card.label(p, group)
-					number: value.trim_string_left('tel:')
+					number: detail_value(p)
 				}
 			}
 			'ADR' {
@@ -69,31 +69,43 @@ pub fn read_contact(source string) ?domain.Contact {
 		}
 	}
 	contact.notes = notes.join('\n\n')
-	if contact.first_name == '' && contact.last_name == '' && full_name != contact.organization {
+	if contact.first_name == '' && contact.last_name == '' && full_name != ''
+		&& full_name != contact.full_name() {
 		contact.last_name = full_name
 	}
 	return contact
 }
 
-// split_value sépare les champs d'une valeur, puis retire les protections.
+// detail_value lit une adresse ou un numéro, parfois écrit comme un lien.
+fn detail_value(p Property) string {
+	return unescape(p.value).trim_space().trim_string_left('mailto:').trim_string_left('tel:')
+}
+
+// split_value sépare les champs d'une valeur et retire les protections.
 fn split_value(value string) []string {
+	return raw_fields(value).map(unescape(it))
+}
+
+fn raw_fields(value string) []string {
 	mut fields := []string{}
 	mut start := 0
 	for i := 0; i < value.len; i++ {
 		if value[i] == `\\` {
 			i++
 		} else if value[i] == `;` {
-			fields << unescape(value[start..i])
+			fields << value[start..i]
 			start = i + 1
 		}
 	}
-	fields << unescape(value[start..])
+	fields << value[start..]
 	return fields
 }
 
 fn part(fields []string, index int) string {
 	return (fields[index] or { '' }).trim_space()
 }
+
+const label_kinds = ['fax', 'cell', 'mobile', 'iphone', 'work', 'home', 'other']
 
 // label traduit la catégorie d'une coordonnée ; un libellé libre est gardé.
 fn (card Component) label(p Property, group string) string {

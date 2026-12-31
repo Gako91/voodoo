@@ -26,7 +26,7 @@ pub fn render_contact_view(state app.AppState, contact domain.Contact) string {
 	role := [contact.job_title, contact.organization].filter(it != '' && it != name).join(' · ')
 	mut out := '<article class="side card" id="card_${markup.esc(contact.id)}" data-scroll><header class="identity">${markup.avatar(name)}<div><h1>${markup.esc(name)}</h1><p class="muted">${markup.esc(role)}</p></div></header>'
 	if state.is_saving_online() {
-		return out + '<p role="status">Suppression chez Outlook…</p></article>'
+		return out + '<p role="status">Suppression ${state.online_place()}…</p></article>'
 	}
 	out += '<div class="tools">'
 	if contact.emails.len > 0 {

@@ -30,12 +30,11 @@ Voodoo est un client de messagerie pour le bureau, avec agenda et contacts. Il e
 
 **Contacts**
 - contacts Outlook, en lecture et en écriture ;
-- contacts CardDAV, en lecture seule ;
+- contacts CardDAV, en lecture et en écriture ;
 - contacts locaux.
 
 **Limites actuelles** : les messages sont envoyés en texte seul, un événement périodique
-se modifie une date à la fois, et les réunions avec invités comme les contacts CardDAV
-sont en lecture seule. La suite prévue est dans
+se modifie une date à la fois et les réunions avec invités sont en lecture seule. La suite prévue est dans
 [ROADMAP.md](ROADMAP.md).
 
 ## Installer

@@ -3,12 +3,13 @@ module storage
 import domain
 
 pub fn (mut r ContactRepository) list_books() ![]domain.AddressBook {
-	rows := r.db_contact.db.exec('SELECT id, account_id, name, version FROM address_books ORDER BY name;')!
+	rows := r.db_contact.db.exec('SELECT id, account_id, name, version, can_edit FROM address_books ORDER BY name;')!
 	return rows.map(domain.AddressBook{
 		id:         it.vals[0]
 		account_id: it.vals[1]
 		name:       it.vals[2]
 		version:    it.vals[3]
+		can_edit:   it.vals[4] == '1'
 	})
 }
 
@@ -32,11 +33,12 @@ pub fn (mut r ContactRepository) apply_books(snapshot domain.BooksSnapshot) ! {
 		}
 		for book in snapshot.books {
 			// Un carnet non relu garde sa version : il le sera la prochaine fois.
-			r.db_contact.db.exec_param_many('INSERT OR REPLACE INTO address_books (id, account_id, name, version) VALUES (?, ?, ?, ?);', [
+			r.db_contact.db.exec_param_many('INSERT OR REPLACE INTO address_books (id, account_id, name, version, can_edit) VALUES (?, ?, ?, ?, ?);', [
 				book.id,
 				book.account_id,
 				book.name,
 				versions[book.id],
+				flag(book.can_edit),
 			])!
 		}
 	})!

@@ -17,22 +17,44 @@ struct Service {
 	path     string // adresse convenue sur chaque serveur (RFC 6764)
 	resource string // balise d'un élément
 	home     string // propriété qui donne l'adresse de tous les éléments
+	// Fichiers : demande groupée et sa portée, contenu, format.
+	multiget string
+	depth    int
+	data     string
+	mime     string
+	// Refus du serveur.
+	forbidden string
+	gone      string
+	changed   string
 }
 
 const calendar_service = Service{
-	noun:     'agenda'
-	path:     '/.well-known/caldav'
-	resource: 'calendar'
-	home:     'C:calendar-home-set'
+	noun:      'agenda'
+	path:      '/.well-known/caldav'
+	resource:  'calendar'
+	home:      'C:calendar-home-set'
+	multiget:  'C:calendar-multiget'
+	depth:     1
+	data:      'C:calendar-data'
+	mime:      'text/calendar'
+	forbidden: 'cet agenda n’accepte pas cette modification'
+	gone:      'cet événement n’existe plus sur le serveur'
+	changed:   'cet événement vient de changer ailleurs. Il est relu : réessayez, seuls vos changements y seront ajoutés'
 }
 const contact_service = Service{
-	noun:     'carnet d’adresses'
-	path:     '/.well-known/carddav'
-	resource: 'addressbook'
-	home:     'V:addressbook-home-set'
+	noun:      'carnet d’adresses'
+	path:      '/.well-known/carddav'
+	resource:  'addressbook'
+	home:      'V:addressbook-home-set'
+	multiget:  'V:addressbook-multiget'
+	data:      'V:address-data'
+	mime:      'text/vcard'
+	forbidden: 'ce carnet n’accepte pas cette modification'
+	gone:      'cette fiche n’existe plus sur le serveur'
+	changed:   'cette fiche vient de changer ailleurs. Elle est relue : réessayez, seuls vos changements y seront ajoutés'
 }
 
-// CalDavClient lit et modifie des agendas, et lit des carnets d'adresses.
+// CalDavClient lit et modifie des agendas ou des carnets d'adresses.
 pub struct CalDavClient {
 	url      string
 	username string

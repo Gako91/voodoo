@@ -2,11 +2,12 @@ module caldav
 
 import domain
 import protocols.ical
+import time
 
 // Nombre de fiches demandées à la fois : elles contiennent souvent une photo.
 const cards_per_request = 50
 
-// new_carddav_client lit des carnets d'adresses (RFC 6352).
+// new_carddav_client lit et modifie des carnets d'adresses (RFC 6352).
 pub fn new_carddav_client(url string, username string, password string) CalDavClient {
 	return CalDavClient{
 		...new_caldav_client(url, username, password)
@@ -17,7 +18,7 @@ pub fn new_carddav_client(url string, username string, password string) CalDavCl
 // fetch_address_books liste les carnets de l'utilisateur.
 pub fn (c CalDavClient) fetch_address_books(account_id string) ![]domain.AddressBook {
 	answer := c.query(.propfind, c.find_home()!, 1,
-		'<D:propfind ${namespaces}><D:prop><D:resourcetype/><D:displayname/><S:getctag/><D:sync-token/></D:prop></D:propfind>')!
+		'<D:propfind ${namespaces}><D:prop><D:resourcetype/><D:displayname/><S:getctag/><D:sync-token/><D:current-user-privilege-set/></D:prop></D:propfind>')!
 	mut books := []domain.AddressBook{}
 	for resource in answer.resources {
 		if descend(resource.props, 'resourcetype', 'addressbook') == none {
@@ -30,6 +31,7 @@ pub fn (c CalDavClient) fetch_address_books(account_id string) ![]domain.Address
 			account_id: account_id
 			name:       if name == '' { url.trim_right('/').all_after_last('/') } else { name }
 			version:    version_of(resource)
+			can_edit:   can_write(resource)
 		}
 	}
 	return books
@@ -52,7 +54,7 @@ pub fn (c CalDavClient) fetch_contacts(book domain.AddressBook) ![]domain.Contac
 			paths.len
 		}
 		wanted := paths[start..end].map('<D:href>${escape(it)}</D:href>').join('')
-		answer := c.query(.report, url, 0, '<V:addressbook-multiget ${namespaces}><D:prop><D:getetag/><V:address-data/></D:prop>${wanted}</V:addressbook-multiget>')!
+		answer := c.query(.report, url, c.service.depth, '<${c.service.multiget} ${namespaces}><D:prop><D:getetag/><${c.service.data}/></D:prop>${wanted}</${c.service.multiget}>')!
 		for resource in answer.resources {
 			data := descend(resource.props, 'address-data') or { continue }
 			received++
@@ -62,6 +64,7 @@ pub fn (c CalDavClient) fetch_contacts(book domain.AddressBook) ![]domain.Contac
 				id:         '${book.account_id}|${resolve(answer.url, resource.href)!}'
 				account_id: book.account_id
 				book_id:    book.id
+				etag:       text_at(resource.props, 'getetag')
 			}
 		}
 	}
@@ -70,4 +73,49 @@ pub fn (c CalDavClient) fetch_contacts(book domain.AddressBook) ![]domain.Contac
 		return error('le serveur n’a renvoyé aucune fiche')
 	}
 	return contacts
+}
+
+// save_contact crée la fiche, ou n'y écrit que les changements. Rien n'est envoyé
+// si elle a changé depuis la dernière lecture.
+pub fn (c CalDavClient) save_contact(before domain.Contact, contact domain.Contact) !domain.Contact {
+	book := domain.remote_id(contact.book_id)
+	if before.id == '' {
+		url := resolve(book.trim_right('/') + '/', '${contact.vcard_uid}.vcf')!
+		card := ical.new_card(contact)
+		etag := c.create_file(book, url, card)!
+		return saved_contact(card, etag, domain.Contact{
+			...contact
+			id: '${contact.account_id}|${url}'
+		})
+	}
+	file := c.read_file(book, domain.remote_id(before.id), before.etag)!
+	card := ical.edit_card(file.text, before, contact)!
+	if card == file.text {
+		return saved_contact(card, file.etag, contact)
+	}
+	return saved_contact(card, c.put(file.url, card, file.condition())!, contact)
+}
+
+// saved_contact relit la fiche envoyée : elle sera lue ainsi la prochaine fois.
+fn saved_contact(card string, etag string, contact domain.Contact) domain.Contact {
+	read := ical.read_contact(card) or { contact }
+	return domain.Contact{
+		...read
+		id:         contact.id
+		account_id: contact.account_id
+		book_id:    contact.book_id
+		etag:       etag
+		created_at: contact.created_at
+		updated_at: time.now()
+	}
+}
+
+pub fn (c CalDavClient) delete_contact(contact domain.Contact) ! {
+	file := c.read_file(domain.remote_id(contact.book_id), domain.remote_id(contact.id), contact.etag) or {
+		if err is HttpError && err.status == 404 {
+			return // déjà supprimée ailleurs
+		}
+		return err
+	}
+	c.delete_file(file)!
 }

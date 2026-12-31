@@ -95,7 +95,7 @@ pub fn render_account_form(form domain.AccountForm) string {
 		value:       form.caldav_url
 		placeholder: 'https://cloud.exemple.fr'
 	)
-	out += '</fieldset><fieldset><legend>Contacts (CardDAV)</legend><p class="muted">Facultatif, en lecture seule. Souvent la même adresse que l\'agenda.</p>'
+	out += '</fieldset><fieldset><legend>Contacts (CardDAV)</legend><p class="muted">Facultatif. Souvent la même adresse que l\'agenda.</p>'
 	out += markup.field(
 		name:        'account_carddav_url'
 		label:       'Adresse'

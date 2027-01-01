@@ -1,5 +1,7 @@
 # Voodoo
 
+[![Tests](https://github.com/Gako91/voodoo/actions/workflows/tests.yml/badge.svg)](https://github.com/Gako91/voodoo/actions/workflows/tests.yml)
+
 Voodoo is a desktop mail client with a calendar and contacts. It is written in
 [V](https://vlang.io), and its interface runs in a
 [Vulpi](https://github.com/vulpi-apps/vulpi) window.
@@ -57,12 +59,12 @@ Then:
 ```sh
 git clone https://github.com/Gako91/voodoo.git
 git clone https://github.com/vulpi-apps/vulpi ~/.vmodules/vulpi
-git -C ~/.vmodules/vulpi checkout 56e2814
+git -C ~/.vmodules/vulpi checkout 25e3129
 cd voodoo
 v -o voodoo .
 ```
 
-`56e2814` is the version of Vulpi that Voodoo is tested with. The published version
+`25e3129` is the version of Vulpi that Voodoo is tested with. The published version
 0.25.0 is too old: it does not compile with this V.
 
 ## Run

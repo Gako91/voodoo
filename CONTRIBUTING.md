@@ -65,5 +65,6 @@ a line to `languages` in `i18n/i18n.v`. It then appears in the settings.
 ## Pull requests
 
 - One subject per pull request, with a short description of what changes for the user.
-- Run the tests and the formatting check first.
+- Run the tests and the formatting check first. GitHub runs both again on each pull request,
+  on Ubuntu 24.04; they must pass before it is merged.
 - Say what you tried by hand, and with which server or provider if the change touches one.

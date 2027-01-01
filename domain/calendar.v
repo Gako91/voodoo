@@ -15,37 +15,37 @@ pub enum AttendeeStatus {
 	tentative
 }
 
-// Calendar est un agenda lu sur un serveur.
+// Calendar is a calendar read from a server.
 pub struct Calendar {
 pub mut:
 	id         string
 	account_id string
 	name       string
-	color      string // #rrvvbb, ou vide
+	color      string // #rrggbb, or empty
 	caldav_url string
-	version    string // change dès que le serveur modifie l'agenda
-	read_on    string // jour de la dernière lecture
-	can_edit   bool   // Voodoo peut y écrire
-	is_default bool   // reçoit les nouveaux événements
+	version    string // changes whenever the server modifies the calendar
+	read_on    string // day it was last read
+	can_edit   bool   // Voodoo can write to it
+	is_default bool   // receives new events
 }
 
-// CalendarUpdate est le nouveau contenu d'un agenda.
+// CalendarUpdate is the new content of a calendar.
 pub struct CalendarUpdate {
 pub:
 	calendar Calendar
 	events   []Event
-	skipped  []string // événements à la répétition non prise en charge
+	skipped  []string // events whose recurrence is not supported
 }
 
-// CalendarSnapshot réunit les agendas d'un compte et ceux qui ont été relus.
+// CalendarSnapshot gathers an account's calendars and those that were read again.
 pub struct CalendarSnapshot {
 pub:
 	account_id string
-	source_url string // adresse et identifiant réellement utilisés
+	source_url string // address and username actually used
 	username   string
 	calendars  []Calendar
 	updates    []CalendarUpdate
-	contacts   ?[]Contact // none : pas lus, la copie locale est gardée
+	contacts   ?[]Contact // none: not read, the local copy is kept
 }
 
 pub struct Attendee {
@@ -66,11 +66,11 @@ pub mut:
 	start_time  time.Time
 	end_time    time.Time
 	is_all_day  bool
-	is_meeting  bool // réunion avec d'autres personnes, en lecture seule
+	is_meeting  bool // meeting with other people, read-only
 	status      EventStatus
-	recurrence  string // vide : date unique
-	href        string // fichier de l'événement sur un serveur CalDAV
-	etag        string // change avec ce fichier
+	recurrence  string // empty: single date
+	href        string // the event's file on a CalDAV server
+	etag        string // changes with that file
 	attendees   []Attendee
 	reminders   []int
 	created_at  time.Time

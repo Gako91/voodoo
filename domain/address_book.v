@@ -1,27 +1,27 @@
 module domain
 
-// AddressBook est un carnet d'adresses lu sur un serveur CardDAV.
+// AddressBook is an address book read from a CardDAV server.
 pub struct AddressBook {
 pub mut:
-	id         string // compte|adresse du carnet
+	id         string // account|address of the book
 	account_id string
 	name       string
-	version    string // change dès que le serveur modifie le carnet
-	can_edit   bool   // Voodoo peut y écrire
+	version    string // changes whenever the server modifies the book
+	can_edit   bool   // Voodoo can write to it
 }
 
-// BookUpdate est le nouveau contenu d'un carnet.
+// BookUpdate is the new content of an address book.
 pub struct BookUpdate {
 pub mut:
 	book     AddressBook
 	contacts []Contact
 }
 
-// BooksSnapshot réunit les carnets d'un compte et ceux qui ont été relus.
+// BooksSnapshot gathers an account's address books and those that were read again.
 pub struct BooksSnapshot {
 pub:
 	account_id string
-	source_url string // adresse et identifiant réellement utilisés
+	source_url string // address and username actually used
 	username   string
 	books      []AddressBook
 	updates    []BookUpdate

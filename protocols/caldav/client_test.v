@@ -3,17 +3,17 @@ module caldav
 import net
 import time
 
-const event_file = 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:e1\nSUMMARY:Café &amp; thé\nDTSTART:20261224T100000\nEND:VEVENT\nEND:VCALENDAR'
+const event_file = 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:e1\nSUMMARY:Café &amp; tea\nDTSTART:20261224T100000\nEND:VEVENT\nEND:VCALENDAR'
 
 fn multistatus(responses string) string {
 	return '<?xml version="1.0"?><x:multistatus xmlns:x="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">${responses}</x:multistatus>'
 }
 
 fn found(href string, props string) string {
-	return '<x:response><x:href>${href}</x:href><x:propstat><x:prop>${props}</x:prop><x:status>HTTP/1.1 200 OK</x:status></x:propstat><x:propstat><x:prop><x:displayname>refusé</x:displayname></x:prop><x:status>HTTP/1.1 404 Not Found</x:status></x:propstat></x:response>'
+	return '<x:response><x:href>${href}</x:href><x:propstat><x:prop>${props}</x:prop><x:status>HTTP/1.1 200 OK</x:status></x:propstat><x:propstat><x:prop><x:displayname>denied</x:displayname></x:prop><x:status>HTTP/1.1 404 Not Found</x:status></x:propstat></x:response>'
 }
 
-// serve joue un serveur qui répond selon la méthode et le chemin.
+// serve plays a server that answers according to the method and the path.
 fn serve(mut listener net.TcpListener, seen chan string, location string) {
 	for {
 		mut conn := listener.accept() or { return }
@@ -29,7 +29,7 @@ fn serve(mut listener net.TcpListener, seen chan string, location string) {
 			if line.to_lower().starts_with('content-length:') {
 				length = line.all_after(':').trim_space().int()
 			}
-			authorized = authorized || line.contains('Basic bW9pOnNlY3JldA==')
+			authorized = authorized || line.contains('Basic bWU6c2VjcmV0')
 		}
 		mut body := []u8{len: length}
 		mut got := 0
@@ -44,17 +44,17 @@ fn serve(mut listener net.TcpListener, seen chan string, location string) {
 			'301 Moved Permanently', 'Location: ${location}\r\n', ''
 		} else if what == 'PROPFIND /dav/' {
 			'207 Multi-Status', '', multistatus(found('/dav/',
-				'<x:current-user-principal><x:href>/moi/</x:href></x:current-user-principal>'))
-		} else if what == 'PROPFIND /moi/' {
-			'207 Multi-Status', '', multistatus(found('/moi/',
-				'<cal:calendar-home-set><x:href>/agendas/</x:href></cal:calendar-home-set>'))
-		} else if what == 'PROPFIND /agendas/' {
-			'207 Multi-Status', '', multistatus(found('/agendas/', '<x:resourcetype><x:collection/></x:resourcetype>') +
-				found('/agendas/taches/', '<x:resourcetype><cal:calendar/></x:resourcetype><cal:supported-calendar-component-set><cal:comp name="VTODO"/></cal:supported-calendar-component-set>') +
-				found('perso%20bis/', '<x:resourcetype><x:collection/><cal:calendar/></x:resourcetype><x:displayname>Perso</x:displayname><calendar-color>#E67C73FF</calendar-color><getctag>v1</getctag><x:current-user-privilege-set><x:privilege><x:read/></x:privilege></x:current-user-privilege-set>') +
-				found('/agendas/piege/', '<x:resourcetype><cal:calendar/></x:resourcetype><calendar-color>#fff;}&lt;b&gt;</calendar-color>'))
+				'<x:current-user-principal><x:href>/me/</x:href></x:current-user-principal>'))
+		} else if what == 'PROPFIND /me/' {
+			'207 Multi-Status', '', multistatus(found('/me/',
+				'<cal:calendar-home-set><x:href>/calendars/</x:href></cal:calendar-home-set>'))
+		} else if what == 'PROPFIND /calendars/' {
+			'207 Multi-Status', '', multistatus(found('/calendars/', '<x:resourcetype><x:collection/></x:resourcetype>') +
+				found('/calendars/tasks/', '<x:resourcetype><cal:calendar/></x:resourcetype><cal:supported-calendar-component-set><cal:comp name="VTODO"/></cal:supported-calendar-component-set>') +
+				found('personal%20two/', '<x:resourcetype><x:collection/><cal:calendar/></x:resourcetype><x:displayname>Personal</x:displayname><calendar-color>#E67C73FF</calendar-color><getctag>v1</getctag><x:current-user-privilege-set><x:privilege><x:read/></x:privilege></x:current-user-privilege-set>') +
+				found('/calendars/trap/', '<x:resourcetype><cal:calendar/></x:resourcetype><calendar-color>#fff;}&lt;b&gt;</calendar-color>'))
 		} else if what.starts_with('REPORT') {
-			'207 Multi-Status', '', multistatus(found('/agendas/e1.ics',
+			'207 Multi-Status', '', multistatus(found('/calendars/e1.ics',
 				'<cal:calendar-data>${event_file}</cal:calendar-data>'))
 		} else {
 			'404 Not Found', '', ''
@@ -84,37 +84,37 @@ fn test_discovery_and_reading() {
 	port := listener.addr()!.port()!
 	seen := chan string{cap: 50}
 	spawn serve(mut listener, seen, '/dav/')
-	client := new_caldav_client('http://127.0.0.1:${port}', 'moi', 'secret')
+	client := new_caldav_client('http://127.0.0.1:${port}', 'me', 'secret')
 	calendars := client.fetch_calendars('acc')!
-	assert drain(seen) == ['PROPFIND /.well-known/caldav', 'PROPFIND /dav/', 'PROPFIND /moi/',
-		'PROPFIND /agendas/']
-	assert calendars.map(it.name) == ['Perso', 'piege'], 'les listes de tâches sont ignorées'
+	assert drain(seen) == ['PROPFIND /.well-known/caldav', 'PROPFIND /dav/', 'PROPFIND /me/',
+		'PROPFIND /calendars/']
+	assert calendars.map(it.name) == ['Personal', 'trap'], 'task lists are ignored'
 	assert calendars[0].color == '#e67c73'
 	assert calendars[0].version == 'v1'
-	assert !calendars[0].can_edit && calendars[1].can_edit, 'droits annoncés, ou supposés'
-	assert calendars[0].caldav_url == 'http://127.0.0.1:${port}/agendas/perso%20bis/'
-	assert calendars[1].color == '', 'une couleur douteuse est écartée'
+	assert !calendars[0].can_edit && calendars[1].can_edit, 'privileges announced, or assumed'
+	assert calendars[0].caldav_url == 'http://127.0.0.1:${port}/calendars/personal%20two/'
+	assert calendars[1].color == '', 'a dubious color is dropped'
 
 	reading := client.fetch_events(calendars[0], time.new(year: 2026, month: 1, day: 1), time.new(
 		year:  2027
 		month: 1
 		day:   1
 	))!
-	assert reading.events.map(it.title) == ['Café & thé']
+	assert reading.events.map(it.title) == ['Café & tea']
 	assert reading.events[0].calendar_id == calendars[0].id
-	assert reading.events[0].href == '/agendas/e1.ics'
+	assert reading.events[0].href == '/calendars/e1.ics'
 	assert drain(seen).all(it.starts_with('REPORT'))
 
-	// Un mot de passe refusé n'est essayé qu'une fois.
-	refused := new_caldav_client('http://127.0.0.1:${port}', 'moi', 'faux')
+	// A refused password is only tried once.
+	refused := new_caldav_client('http://127.0.0.1:${port}', 'me', 'wrong')
 	if _ := refused.fetch_calendars('acc') {
 		assert false
 	} else {
-		assert err.msg().contains('mot de passe')
+		assert err.msg().contains('password')
 	}
 	assert drain(seen).len == 1
-	// L'écoute reste ouverte : fermée, son numéro irait au serveur du test suivant
-	// et celui-ci répondrait à sa place.
+	// The listener stays open: once closed, its port would go to the next test's
+	// server and this one would answer in its place.
 }
 
 fn test_password_never_leaves_an_encrypted_connection() {
@@ -123,7 +123,7 @@ fn test_password_never_leaves_an_encrypted_connection() {
 	seen := chan string{cap: 50}
 	spawn serve(mut listener, seen, 'http://example.com/dav/')
 	for url in ['http://127.0.0.1:${port}', 'http://example.com/', 'ftp://127.0.0.1/'] {
-		if _ := new_caldav_client(url, 'moi', 'secret').fetch_calendars('acc') {
+		if _ := new_caldav_client(url, 'me', 'secret').fetch_calendars('acc') {
 			assert false
 		} else {
 			assert err.msg().contains('https://'), err.msg()
@@ -133,10 +133,10 @@ fn test_password_never_leaves_an_encrypted_connection() {
 }
 
 fn test_token_stays_with_its_server() {
-	client := new_token_client('https://agenda.example.com/caldav/', 'jeton')
-	assert client.authorization() == 'Bearer jeton'
-	client.check_destination('https://agenda.example.com/ailleurs/')!
-	for url in ['https://example.com/', 'http://agenda.example.com/'] {
+	client := new_token_client('https://calendar.example.com/caldav/', 'token')
+	assert client.authorization() == 'Bearer token'
+	client.check_destination('https://calendar.example.com/elsewhere/')!
+	for url in ['https://example.com/', 'http://calendar.example.com/'] {
 		client.check_destination(url) or { continue }
 		assert false, url
 	}

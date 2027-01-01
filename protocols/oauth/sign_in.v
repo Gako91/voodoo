@@ -1,5 +1,6 @@
 module oauth
 
+import i18n
 import net
 import net.urllib
 import time
@@ -8,18 +9,18 @@ import vulpi.plugins.oauth as pkce
 const answer_delay = 10 * time.minute
 const max_request = 64 * 1024
 
-// SignIn décrit une connexion à faire dans le navigateur.
+// SignIn describes a sign-in to be done in the browser.
 pub struct SignIn {
 pub:
 	client_id     string
 	client_secret string
-	login_hint    string // adresse proposée, pour reconnecter un compte
+	login_hint    string // suggested address, to reconnect an account
 	open          fn (url string) ! @[required]
 	stopped       fn () bool        @[required]
 }
 
-// sign_in ouvre le navigateur et attend le retour de l'utilisateur sur une
-// adresse de cet ordinateur. L'appel dure tant que rien n'est décidé.
+// sign_in opens the browser and waits for the user to come back to an address on
+// this computer. The call lasts until something is decided.
 pub fn (p Provider) sign_in(request SignIn) !Session {
 	mut listener := net.listen_tcp(.ip, '127.0.0.1:0')!
 	defer {
@@ -41,9 +42,11 @@ pub fn (p Provider) sign_in(request SignIn) !Session {
 	answer := wait_for_answer(mut listener, flow.expected_state, request.stopped)!
 	if reason := answer['error'] {
 		if reason == 'access_denied' {
-			return error('connexion refusée dans le navigateur')
+			return error(i18n.tr('sign-in refused in the browser'))
 		}
-		return error('refusé par ${p.kind.label()} : ${answer['error_description'] or { reason }}')
+		return error(i18n.tr('refused by {0}: {1}', p.kind.label(), answer['error_description'] or {
+			reason
+		}))
 	}
 	flow.handle_callback(answer)!
 	session := p.session(p.request_token({
@@ -58,14 +61,14 @@ pub fn (p Provider) sign_in(request SignIn) !Session {
 	return p.open_graph(session)
 }
 
-// wait_for_answer ignore toute visite qui ne porte pas l'état attendu : un autre
-// programme ou une autre page peut frapper à ce port.
+// wait_for_answer ignores any visit that does not carry the expected state:
+// another program or another page may knock on this port.
 fn wait_for_answer(mut listener net.TcpListener, state string, stopped fn () bool) !map[string]string {
 	listener.set_accept_timeout(200 * time.millisecond)
 	deadline := time.now().add(answer_delay)
 	for time.now() < deadline {
 		if stopped() {
-			return error('connexion annulée')
+			return error(i18n.tr('sign-in canceled'))
 		}
 		mut visitor := listener.accept() or { continue }
 		answer := read_answer(mut visitor)
@@ -76,11 +79,11 @@ fn wait_for_answer(mut listener net.TcpListener, state string, stopped fn () boo
 			return answer
 		}
 	}
-	return error('aucune réponse du navigateur, recommencez')
+	return error(i18n.tr('no answer from the browser, try again'))
 }
 
-// read_answer lit les paramètres de l'adresse demandée. Un navigateur ouvre
-// parfois une connexion d'avance sans rien envoyer : l'attente est brève.
+// read_answer reads the parameters of the requested address. A browser sometimes
+// opens a connection in advance without sending anything: the wait is short.
 fn read_answer(mut visitor net.TcpConn) map[string]string {
 	visitor.set_read_timeout(time.second)
 	visitor.set_write_timeout(time.second)
@@ -108,12 +111,12 @@ fn read_answer(mut visitor net.TcpConn) map[string]string {
 
 fn reply(mut visitor net.TcpConn, is_expected bool, is_refused bool) {
 	status, text := if !is_expected {
-		'404 Not Found', 'Page inconnue.'
+		'404 Not Found', i18n.tr('Unknown page.')
 	} else if is_refused {
-		'200 OK', 'La connexion n’a pas été autorisée. Vous pouvez fermer cette page et revenir à Voodoo.'
+		'200 OK', i18n.tr('The sign-in was not authorized. You can close this page and return to Voodoo.')
 	} else {
-		'200 OK', 'C’est noté. Vous pouvez fermer cette page et revenir à Voodoo.'
+		'200 OK', i18n.tr('All set. You can close this page and return to Voodoo.')
 	}
-	body := '<!doctype html><html lang="fr"><meta charset="utf-8"><title>Voodoo</title><body style="font:16px system-ui;margin:4em auto;max-width:32em"><p>${text}</p></body></html>'
+	body := '<!doctype html><html lang="${i18n.code()}"><meta charset="utf-8"><title>Voodoo</title><body style="font:16px system-ui;margin:4em auto;max-width:32em"><p>${text}</p></body></html>'
 	visitor.write_string('HTTP/1.1 ${status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${body.len}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n${body}') or {}
 }

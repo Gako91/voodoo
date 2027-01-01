@@ -2,8 +2,8 @@ module markup
 
 import encoding.html
 
-// esc échappe un texte pour l'insérer dans du HTML, y compris entre guillemets
-// dans un attribut. Toute donnée externe (sujet, nom, corps...) doit y passer.
+// esc escapes a text to insert it into HTML, including between quotes in an
+// attribute. All external data (subject, name, body...) must go through it.
 pub fn esc(text string) string {
 	return html.escape(text, quote: true)
 }
@@ -20,7 +20,7 @@ pub:
 	autofocus   bool
 }
 
-// field produit un champ et son libellé visible.
+// field produces a field and its visible label.
 pub fn field(c FieldConfig) string {
 	disabled := if c.disabled { ' disabled' } else { '' }
 	focus := if c.autofocus { ' data-autofocus' } else { '' }
@@ -28,16 +28,16 @@ pub fn field(c FieldConfig) string {
 }
 
 pub fn textarea(name string, label string, value string) string {
-	// Le premier saut de ligne est ignoré par HTML : il protège celui du texte.
+	// HTML ignores the first line break: it protects the one in the text.
 	return '<div class="field"><label for="${name}">${label}</label><textarea id="${name}" name="${name}" rows="4">\n${esc(value)}</textarea></div>'
 }
 
-// filter produit un champ qui filtre, dans la page, les éléments de `list_id`.
+// filter produces a field that filters, within the page, the items of `list_id`.
 pub fn filter(id string, list_id string, label string) string {
 	return '<div class="filter">${icon('search')}<input id="${id}" type="search" data-filter="${list_id}" data-keep aria-label="${label}" placeholder="${label}"></div>'
 }
 
-// search_box est le champ d'une recherche déjà faite, à modifier ou à relancer.
+// search_box is the field of a search already made, to edit or run again.
 pub fn search_box(id string, value string, label string) string {
 	return '<div class="filter">${icon('search')}<input id="${id}" type="search" data-search data-keep aria-label="${label}" placeholder="${label}" value="${esc(value)}"></div>'
 }
@@ -46,7 +46,7 @@ pub fn empty_state(icon_name string, title string, text string) string {
 	return '<div class="empty">${icon(icon_name)}<h2>${title}</h2><p>${text}</p></div>'
 }
 
-// avatar affiche les initiales, avec une teinte stable pour un même nom.
+// avatar shows the initials, with a stable hue for a given name.
 pub fn avatar(name string) string {
 	mut initials := ''
 	mut hue := 0

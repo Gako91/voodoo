@@ -1,4 +1,4 @@
-/* Encre, papier, et un seul jaune réservé à l'action et au non-lu. */
+/* Ink, paper, and a single yellow reserved for actions and unread mail. */
 :root {
   color-scheme: light dark;
   --rail: light-dark(#15181E, #0B0D10);
@@ -44,7 +44,7 @@ button { border: 0; background: none; padding: 0; text-align: left; cursor: poin
 .spacer { flex: 1; }
 kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); color: var(--text); font: inherit; font-size: 11px; }
 
-/* Boutons */
+/* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-height: 28px; padding: 0 11px; border-radius: 4px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); font-weight: 600; white-space: nowrap; }
 .btn:hover { background: var(--hover); }
 .btn.primary { background: var(--accent); color: var(--on-accent); box-shadow: none; }
@@ -58,8 +58,8 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 3px; backg
 .btn:disabled { opacity: .55; cursor: default; }
 .tools { display: flex; align-items: center; gap: 6px; }
 
-/* Structure : rail, barre, contenu, état */
-/* La ligne est bornée à la fenêtre : sans cela, un long contenu l'étire et rien ne défile. */
+/* Structure: rail, bar, content, status */
+/* The row is bounded by the window: otherwise long content stretches it and nothing scrolls. */
 .shell { display: grid; grid-template: minmax(0, 1fr) / 52px minmax(0, 1fr); height: 100%; }
 .rail { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; background: var(--rail); --focus: #FFC530; }
 .nav { position: relative; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 6px; color: #A0A8B6; }
@@ -80,7 +80,7 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 3px; backg
 .hints { display: flex; gap: 14px; margin-left: auto; }
 .alert { flex: none; padding: 7px 12px; background: var(--danger); color: var(--on-danger); font-weight: 500; user-select: text; overflow-wrap: anywhere; }
 
-/* Onglets de dossiers */
+/* Folder tabs */
 .tabs { display: flex; flex: none; height: 100%; margin-left: -4px; }
 .tab { position: relative; display: flex; align-items: center; gap: 6px; height: 100%; padding: 0 11px; color: var(--muted); font-weight: 550; white-space: nowrap; cursor: pointer; list-style: none; }
 .tab:hover { color: var(--text); }
@@ -117,7 +117,7 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 3px; backg
 .filter .icon { position: absolute; left: 8px; top: 6px; color: var(--muted); }
 .filter input[type=search] { padding-left: 29px; }
 
-/* Listes : une ligne par élément */
+/* Lists: one row per item */
 .list { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; }
 .item { width: 100%; }
 .item:hover { background: var(--hover); }
@@ -147,7 +147,7 @@ kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 3px; backg
 .empty h2 { font-size: 15px; color: var(--text); }
 .empty p { max-width: 38ch; }
 
-/* Lecture, sous la liste */
+/* Reader, below the list */
 .search-all { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .next .search-all { width: auto; border: 1px solid var(--line); border-radius: 4px; }
 .search-all:hover:enabled { background: var(--hover); }
@@ -179,7 +179,7 @@ dt { color: var(--muted); }
 .attachments .btn { width: 100%; height: auto; padding: 5px 10px; justify-content: flex-start; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .attachments .muted { margin-left: auto; font-weight: 450; white-space: nowrap; }
 
-/* Volet latéral : fiche, agenda, formulaires */
+/* Side pane: contact, agenda, forms */
 .side { display: flex; flex-direction: column; flex: none; width: 290px; min-height: 0; border-left: 1px solid var(--line); overflow-y: auto; }
 .side.card, .side.wide { display: block; width: 400px; padding: 18px; }
 .side.wide { display: grid; }
@@ -195,7 +195,7 @@ dt { color: var(--muted); }
 .place { display: flex; align-items: center; gap: 4px; }
 .place .icon { width: 13px; height: 13px; }
 
-/* Formulaires */
+/* Forms */
 input:where(:not([type=checkbox])), select, textarea { width: 100%; min-height: 28px; padding: 0 8px; border: 1px solid var(--control); border-radius: 4px; background: var(--surface); }
 select { appearance: none; padding-right: 28px; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(-45deg, transparent 50%, var(--muted) 50%); background-position: right 14px center, right 9px center; background-size: 5px 5px; background-repeat: no-repeat; }
 textarea { padding: 6px 8px; line-height: 1.5; resize: vertical; }
@@ -213,7 +213,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 fieldset { display: grid; align-content: start; gap: 10px; min-width: 0; margin: 0; padding: 12px 14px 14px; border: 1px solid var(--line); border-radius: 6px; }
 legend { padding: 0 5px; font-weight: 700; }
 
-/* Rédaction */
+/* Writing */
 .sheet { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 4px 24px 0; overflow-y: auto; }
 .sheet .field { flex: none; grid-template-columns: 52px minmax(0, 1fr); align-items: center; border-bottom: 1px solid var(--line); }
 .sheet .field input, .sheet .field select { min-height: 34px; border: 0; background-color: transparent; }
@@ -221,7 +221,7 @@ legend { padding: 0 5px; font-weight: 700; }
 .sheet .letter { flex: 1; min-height: 160px; max-width: calc(78ch + 60px); padding: 14px 0 14px 60px; border: 0; background: none; font-size: 14px; line-height: 1.55; resize: none; }
 .sheet .letter:focus-visible { outline: 0; }
 
-/* Fichiers joints au brouillon */
+/* Files attached to the draft */
 .joined { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: start; flex: none; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .joined .label { padding-top: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .joined ul { display: flex; flex-wrap: wrap; gap: 6px; max-height: 96px; padding-left: 8px; overflow-y: auto; }
@@ -231,7 +231,7 @@ legend { padding: 0 5px; font-weight: 700; }
 .joined button:hover { background: var(--hover); color: var(--text); }
 .joined button .icon { width: 13px; height: 13px; }
 
-/* Calendrier */
+/* Calendar */
 .month { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .weekdays, .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .weekdays { padding: 5px 0; font-size: 12px; font-weight: 600; color: var(--muted); }
@@ -249,7 +249,7 @@ legend { padding: 0 5px; font-weight: 700; }
 .chip:focus-visible, .number:focus-visible { outline-offset: -2px; }
 .more { padding: 0 6px; font-size: 11px; color: var(--muted); }
 
-/* Paramètres : intitulé à gauche, réglage à droite */
+/* Settings: title on the left, control on the right */
 .settings { flex: 1; min-height: 0; padding: 8px 24px 24px; overflow-y: auto; }
 .settings > section { display: grid; grid-template-columns: 170px minmax(0, 720px); gap: 24px; padding: 18px 0; border-bottom: 1px solid var(--line); }
 .settings > section:last-child { border: 0; }
@@ -271,7 +271,7 @@ legend { padding: 0 5px; font-weight: 700; }
 .keys { columns: 2; column-gap: 32px; }
 .keys div { display: grid; grid-template-columns: 90px 1fr; align-items: baseline; padding: 4px 0; break-inside: avoid; }
 
-/* Messages et confirmation */
+/* Notices and confirmation */
 #toast { position: fixed; z-index: 10; left: 50%; bottom: 38px; translate: -50% 0; max-width: min(620px, 80vw); padding: 9px 14px; border-radius: 6px; background: var(--rail); border-left: 4px solid var(--accent); color: #FFFFFF; box-shadow: var(--shadow); font-weight: 500; overflow-wrap: anywhere; cursor: pointer; animation: rise .14s ease-out; }
 #toast[data-kind=error] { background: var(--danger); border-color: transparent; color: var(--on-danger); }
 #sender { position: fixed; z-index: 6; display: grid; justify-items: start; gap: 2px; max-width: 340px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); box-shadow: var(--shadow); }
@@ -294,7 +294,7 @@ legend { padding: 0 5px; font-weight: 700; }
 @keyframes turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { #toast, .busy .icon { animation: none; } }
 
-/* Visite guidée */
+/* Guided tour */
 .tour { position: fixed; inset: 0; z-index: 20; overflow: hidden; }
 .tour.dim { background: rgb(11 13 16 / .6); }
 .spot { position: absolute; border-radius: 6px; box-shadow: 0 0 0 2px var(--accent), 0 0 0 200vmax rgb(11 13 16 / .6); }
@@ -303,7 +303,7 @@ legend { padding: 0 5px; font-weight: 700; }
 .bubble p { margin: 6px 0 14px; line-height: 1.5; }
 .bubble footer { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 
-/* Petites fenêtres */
+/* Small windows */
 @media (max-width: 1120px) {
   .mail-item { grid-template-columns: 14px 150px minmax(0, 1fr) 14px 74px; }
   .columns { grid-template-columns: minmax(0, 1fr) 230px; gap: 20px; }

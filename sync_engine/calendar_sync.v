@@ -1,14 +1,15 @@
 module sync_engine
 
 import domain
+import i18n
 import protocols.caldav
 import time
 
-// Période lue autour d'aujourd'hui.
+// Period read around today.
 const past_days = 366
 const future_days = 731
 
-// CalendarRequest décrit les agendas et les carnets à lire pour un compte.
+// CalendarRequest describes the calendars and address books to read for an account.
 pub struct CalendarRequest {
 pub:
 	account     domain.Account
@@ -16,8 +17,8 @@ pub:
 	known_books []domain.AddressBook
 }
 
-// fetch_calendars lit les agendas d'un compte sans toucher à la base. Un agenda
-// en échec n'empêche pas les autres : sa copie locale est gardée.
+// fetch_calendars reads an account's calendars without touching the database. A
+// calendar that fails does not stop the others: its local copy is kept.
 pub fn fetch_calendars(request CalendarRequest, secret string, mut errors []string) !domain.CalendarSnapshot {
 	account := request.account
 	client := caldav_client(account, secret)
@@ -26,13 +27,13 @@ pub fn fetch_calendars(request CalendarRequest, secret string, mut errors []stri
 	calendars := client.fetch_calendars(account.id)!
 	mut updates := []domain.CalendarUpdate{}
 	for calendar in calendars {
-		// La période avance : même inchangé, un agenda est relu chaque jour.
+		// The period moves on: even unchanged, a calendar is read again every day.
 		if calendar.version != ''
 			&& request.known.any(it.id == calendar.id && it.version == calendar.version && it.read_on == today) {
 			continue
 		}
 		reading := client.fetch_events(calendar, now.add_days(-past_days), now.add_days(future_days)) or {
-			errors << '${calendar.name} : ${err}'
+			errors << i18n.tr('{0}: {1}', calendar.name, err.str())
 			continue
 		}
 		updates << domain.CalendarUpdate{
@@ -61,7 +62,7 @@ fn caldav_client(account domain.Account, secret string) caldav.CalDavClient {
 	}
 }
 
-// save_caldav applique une modification sur un serveur CalDAV ou CardDAV.
+// save_caldav applies a change on a CalDAV or CardDAV server.
 pub fn save_caldav(edit domain.OnlineEdit, secret string) !domain.OnlineResult {
 	account := edit.account
 	client := caldav_client(account, secret)

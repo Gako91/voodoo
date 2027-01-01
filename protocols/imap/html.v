@@ -2,20 +2,21 @@ module imap
 
 import domain
 import encoding.base64
+import i18n
 import protocols.netimap
 import protocols.mime
 
-// Au-delà, la mise en page est tronquée, et les images incluses sont omises.
+// Beyond these, the layout is truncated and the embedded images are left out.
 const max_html_bytes = 1024 * 1024
 const max_inline_bytes = 8 * 1024 * 1024
 const inline_kinds = ['image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/webp', 'image/bmp']
 
-// fetch_html lit la mise en page d'un message, images jointes comprises, ou
-// renvoie un texte vide s'il n'en a pas.
+// fetch_html reads a message's layout, attached images included, or returns an
+// empty text if it has none.
 pub fn (mut c ImapClient) fetch_html(folder domain.Folder, uid u32) !string {
 	box := c.session.examine_mailbox(folder.remote_path)!
 	if box.uid_validity != folder.uid_validity {
-		return error('le dossier a changé sur le serveur, actualisez-le')
+		return error(i18n.tr('the folder has changed on the server, refresh it'))
 	}
 	for m in c.session.uid_fetch(netimap.seq_set([uid]), '(UID BODYSTRUCTURE)')! {
 		if m.uid == uid {
@@ -23,10 +24,10 @@ pub fn (mut c ImapClient) fetch_html(folder domain.Folder, uid u32) !string {
 			return c.read_html(structure, uid)!
 		}
 	}
-	return error("ce message n'est plus sur le serveur")
+	return error(i18n.tr('this message is no longer on the server'))
 }
 
-// read_html lit la partie HTML décrite par `structure`, le dossier étant ouvert.
+// read_html reads the HTML part described by `structure`, with the folder open.
 fn (mut c ImapClient) read_html(structure netimap.BodyStructure, uid u32) !string {
 	part := inspect(structure).html or { return '' }
 	set := netimap.seq_set([uid])
@@ -40,7 +41,7 @@ struct InlineImage {
 	part    netimap.BodyStructure
 }
 
-// embed_images remplace les renvois « cid: » par les images jointes au message.
+// embed_images replaces "cid:" references with the images attached to the message.
 fn (mut c ImapClient) embed_images(source string, structure netimap.BodyStructure, uid u32) !string {
 	if !source.contains('cid:') {
 		return source
@@ -48,7 +49,7 @@ fn (mut c ImapClient) embed_images(source string, structure netimap.BodyStructur
 	mut images := map[string]InlineImage{}
 	collect_images(structure, '', mut images)
 	mut references := images.keys().filter(source.contains('cid:${it}'))
-	// Du plus long au plus court : « img1 » est aussi le début de « img10 ».
+	// Longest to shortest: "img1" is also the beginning of "img10".
 	references.sort(a.len > b.len)
 	mut left := max_inline_bytes
 	mut replacements := []string{}
@@ -75,7 +76,7 @@ fn collect_images(part netimap.BodyStructure, section string, mut images map[str
 	id := part.id.trim('<> ')
 	if id != '' && section != '' && part.mime_type() in inline_kinds {
 		images[id] = InlineImage{section, part}
-		// L'adresse est parfois encodée comme une URL.
+		// The address is sometimes URL-encoded.
 		images[id.replace('@', '%40')] = InlineImage{section, part}
 	}
 }

@@ -1,17 +1,18 @@
 module caldav
 
 import domain
+import i18n
 import protocols.ical
 
-// RemoteFile est un événement ou une fiche tels que le serveur les garde.
+// RemoteFile is an event or a card as the server keeps it.
 struct RemoteFile {
 	url  string
 	etag string
 	text string
 }
 
-// save_event crée l'événement, ou envoie ses seuls changements. Rien n'est
-// envoyé si son fichier a changé depuis la dernière lecture.
+// save_event creates the event, or sends only its changes. Nothing is sent if its
+// file has changed since it was last read.
 pub fn (c CalDavClient) save_event(before domain.Event, event domain.Event) !domain.Event {
 	if before.id == '' {
 		return c.create_event(event)!
@@ -37,24 +38,24 @@ fn (c CalDavClient) create_event(event domain.Event) !domain.Event {
 	}
 }
 
-// create_file dépose un nouveau fichier et renvoie sa version.
+// create_file uploads a new file and returns its version.
 fn (c CalDavClient) create_file(collection string, url string, content string) !string {
 	return c.put(url, content, {
 		'If-None-Match': '*'
 	}) or {
 		if err is HttpError && err.status == 412 {
-			// Déjà créé par un essai dont la réponse s'est perdue.
+			// Already created by an attempt whose answer was lost.
 			return c.put(url, content, c.read_file(collection, url, '')!.condition())!
 		}
 		return err
 	}
 }
 
-// delete_event supprime l'événement, ou une seule date s'il est périodique.
+// delete_event deletes the event, or a single date if it is recurring.
 pub fn (c CalDavClient) delete_event(event domain.Event) !domain.Event {
 	file := c.read_event(event) or {
 		if err is HttpError && err.status == 404 {
-			return event // déjà supprimé ailleurs
+			return event // already deleted elsewhere
 		}
 		return err
 	}
@@ -78,16 +79,16 @@ fn (c CalDavClient) delete_file(file RemoteFile) ! {
 	}
 }
 
-// read_event relit le fichier d'un événement avant de le modifier.
+// read_event reads the file of an event again before editing it.
 fn (c CalDavClient) read_event(event domain.Event) !RemoteFile {
 	if event.href == '' {
-		return error('l’agenda doit d’abord être relu, réessayez dans un instant')
+		return error(i18n.tr('the calendar must be reloaded first, try again in a moment'))
 	}
 	return c.read_file(domain.remote_id(event.calendar_id), event.href, event.etag)!
 }
 
-// read_file relit un fichier avant de le modifier, et refuse une autre version
-// que `known`.
+// read_file reads a file again before editing it, and refuses any version other
+// than `known`.
 fn (c CalDavClient) read_file(collection string, href string, known string) !RemoteFile {
 	service := c.service
 	url := resolve(collection, href)!
@@ -107,14 +108,14 @@ fn (c CalDavClient) read_file(collection string, href string, known string) !Rem
 	return c.edit_failure(404)
 }
 
-// condition protège une modification faite ailleurs depuis cette lecture.
+// condition protects a change made elsewhere since this reading.
 fn (f RemoteFile) condition() map[string]string {
 	return {
 		'If-Match': if f.etag == '' { '*' } else { f.etag.trim_string_left('W/') }
 	}
 }
 
-// put renvoie la nouvelle version, vide si le serveur ne l'annonce pas.
+// put returns the new version, empty if the server does not announce it.
 fn (c CalDavClient) put(url string, content string, condition map[string]string) !string {
 	mut fields := condition.clone()
 	fields['Content-Type'] = '${c.service.mime}; charset=utf-8'
@@ -128,9 +129,9 @@ fn (c CalDavClient) put(url string, content string, condition map[string]string)
 fn (c CalDavClient) edit_failure(status int) IError {
 	message := match status {
 		401 { return c.refusal(status) }
-		403 { c.service.forbidden }
-		404, 410 { c.service.gone }
-		412 { c.service.changed }
+		403 { i18n.tr(c.service.forbidden) }
+		404, 410 { i18n.tr(c.service.gone) }
+		412 { i18n.tr(c.service.changed) }
 		else { return unexpected(status) }
 	}
 
@@ -140,8 +141,8 @@ fn (c CalDavClient) edit_failure(status int) IError {
 	}
 }
 
-// path_of retire le nom du serveur : certains n'acceptent qu'un chemin dans une
-// demande de fichiers.
+// path_of removes the server name: some servers only accept a path in a request
+// for files.
 fn path_of(href string) string {
 	return if href.contains('://') {
 		'/' + href.all_after('://').all_after_first('/')

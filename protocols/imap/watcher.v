@@ -1,32 +1,33 @@
 module imap
 
 import domain
+import i18n
 import protocols.wire
 import time
 
-// Les serveurs coupent après 30 minutes d'attente, certains routeurs bien avant.
+// Servers hang up after 30 minutes of waiting, some routers well before that.
 const idle_renewal = 9 * time.minute
 const idle_poll = 10 * time.second
 
-// IdleUnsupported : ce serveur ne sait pas prévenir de l'arrivée d'un message.
+// IdleUnsupported: this server cannot tell when a message arrives.
 pub struct IdleUnsupported {
 	Error
 }
 
 pub fn (e IdleUnsupported) msg() string {
-	return 'ce serveur ne signale pas les nouveaux messages'
+	return i18n.tr('this server does not announce new messages')
 }
 
-// Watcher attend les nouveaux messages de la réception (IDLE, RFC 2177), que
-// net.imap ne propose pas. Il ouvre la boîte sans pouvoir la modifier.
+// Watcher waits for new messages in the inbox (IDLE, RFC 2177), which net.imap
+// does not offer. It opens the mailbox without being able to change it.
 pub struct Watcher {
 	config domain.ServerConfig
 mut:
 	conn     &wire.Connection = unsafe { nil }
 	tags     int
-	messages int       // nombre annoncé par le serveur
-	idle_tag string    // commande IDLE en cours, ou vide
-	idle_end time.Time // moment de la renouveler
+	messages int       // count announced by the server
+	idle_tag string    // current IDLE command, or empty
+	idle_end time.Time // when to renew it
 	poll     time.Duration = idle_poll
 }
 
@@ -38,12 +39,12 @@ pub fn new_watcher(config domain.ServerConfig) Watcher {
 
 pub fn (mut w Watcher) open(secret string) ! {
 	if w.config.username != '' && w.config.security == .none {
-		return error('identifiants non envoyés : la connexion à ce serveur n’est pas chiffrée')
+		return error(i18n.tr('credentials not sent: the connection to this server is not encrypted'))
 	}
 	w.conn = wire.open(w.config, network_timeout)!
 	greeting := w.conn.read_line()!
 	if !greeting.to_upper().starts_with('* OK') {
-		return error('connexion refusée par le serveur')
+		return error(i18n.tr('connection refused by the server'))
 	}
 	if w.config.security == .starttls {
 		w.command('STARTTLS')!
@@ -72,7 +73,7 @@ pub fn (mut w Watcher) close() {
 	}
 }
 
-// log_in transmet les identifiants en « littéraux », qui acceptent tout caractère.
+// log_in sends the credentials as "literals", which accept any character.
 fn (mut w Watcher) log_in(password string) ! {
 	tag := w.next_tag()
 	w.conn.write_line('${tag} LOGIN {${w.config.username.len}}')!
@@ -89,7 +90,7 @@ fn (mut w Watcher) log_in_with_token(token string) ! {
 	for {
 		line := w.conn.read_line()!
 		if line.starts_with('+') {
-			// Le motif du refus ; une ligne vide en demande la confirmation.
+			// The reason for the refusal; an empty line asks for its confirmation.
 			w.conn.write_line('')!
 		} else if line.starts_with('${tag} ') {
 			if line[tag.len + 1..].to_upper().starts_with('OK') {
@@ -111,14 +112,14 @@ fn (mut w Watcher) command(text string) ![]string {
 	return w.finish(tag)!
 }
 
-// finish lit jusqu'à la fin de la commande et renvoie les lignes précédentes.
+// finish reads up to the end of the command and returns the preceding lines.
 fn (mut w Watcher) finish(tag string) ![]string {
 	mut lines := []string{}
 	for {
 		line := w.conn.read_line()!
 		if line.starts_with('${tag} ') {
 			if !line[tag.len + 1..].to_upper().starts_with('OK') {
-				return error('refusé par le serveur : ${line[tag.len + 1..]}')
+				return error(i18n.tr('refused by the server: {0}', line[tag.len + 1..]))
 			}
 			return lines
 		}
@@ -128,7 +129,7 @@ fn (mut w Watcher) finish(tag string) ![]string {
 	return lines
 }
 
-// continuation attend le feu vert « + » du serveur.
+// continuation waits for the server's "+" go-ahead.
 fn (mut w Watcher) continuation(tag string) ! {
 	for {
 		line := w.conn.read_line()!
@@ -136,21 +137,21 @@ fn (mut w Watcher) continuation(tag string) ! {
 			return
 		}
 		if line.starts_with('${tag} ') {
-			return error('refusé par le serveur : ${line[tag.len + 1..]}')
+			return error(i18n.tr('refused by the server: {0}', line[tag.len + 1..]))
 		}
 		w.notice(line)!
 	}
 }
 
-// notice tient le compte des messages, et indique s'il vient d'augmenter. Les
-// lectures et suppressions, souvent faites par Voodoo lui-même, ne comptent pas.
+// notice keeps count of the messages, and tells whether it has just gone up.
+// Reads and deletions, often made by Voodoo itself, do not matter.
 fn (mut w Watcher) notice(line string) !bool {
 	words := line.to_upper().fields()
 	if words.len < 2 || words[0] != '*' {
 		return false
 	}
 	if words[1] == 'BYE' {
-		return error('connexion fermée par le serveur')
+		return error(i18n.tr('connection closed by the server'))
 	}
 	if words.len == 3 && words[2] == 'EXPUNGE' && w.messages > 0 {
 		w.messages--
@@ -163,8 +164,8 @@ fn (mut w Watcher) notice(line string) !bool {
 	return false
 }
 
-// wait rend la main à l'arrivée d'un message (true), ou quand `stopped` le
-// demande (false) ; une erreur signale une connexion perdue.
+// wait returns when a message arrives (true), or when `stopped` asks for it
+// (false); an error means the connection was lost.
 pub fn (mut w Watcher) wait(stopped fn () bool) !bool {
 	for !stopped() {
 		if w.idle_tag == '' {
@@ -182,7 +183,7 @@ pub fn (mut w Watcher) wait(stopped fn () bool) !bool {
 		}
 		if time.now() >= w.idle_end {
 			before := w.messages
-			// Sans réponse à DONE, la connexion est morte sans l'avoir dit.
+			// Without an answer to DONE, the connection has died silently.
 			w.conn.set_timeout(network_timeout)
 			w.conn.write_line('DONE')!
 			w.finish(w.idle_tag)!
@@ -199,7 +200,7 @@ pub fn (mut w Watcher) wait(stopped fn () bool) !bool {
 			return err
 		}
 		if line.starts_with('${w.idle_tag} ') {
-			return error('attente interrompue par le serveur')
+			return error(i18n.tr('waiting interrupted by the server'))
 		}
 		if w.notice(line)! {
 			return true

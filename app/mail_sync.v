@@ -9,16 +9,16 @@ pub fn (s AppState) receives_mail() bool {
 	return s.accounts.any(it.incoming.host != '')
 }
 
-// request_sync demande une synchronisation, faite ensuite en arrière-plan.
+// request_sync asks for a sync, done later in the background.
 pub fn (mut a App) request_sync() {
 	if a.state.receives_mail() {
 		a.state.sync_pending = true
 	}
 }
 
-// wants_sync et wants_mark s'excluent : un état lu sur le serveur avant le
-// marquage, mais enregistré après, ferait redevenir le message non lu. Il en va
-// de même d'une recherche sur le serveur.
+// wants_sync and wants_mark exclude each other: a state read on the server before
+// the marking, but saved after it, would turn the message back to unread. The same
+// goes for a search on the server.
 pub fn (s AppState) wants_sync() bool {
 	return s.sync_pending && !s.is_syncing && !s.is_marking
 }
@@ -27,7 +27,7 @@ pub fn (s AppState) wants_mark() bool {
 	return s.mark_pending && !s.is_syncing && !s.is_marking && !s.is_searching_server
 }
 
-// take_sync_requests remet la synchronisation en attente, une seule à la fois.
+// take_sync_requests hands over the pending sync, one at a time.
 pub fn (mut a App) take_sync_requests() ![]sync_engine.MailRequest {
 	if !a.state.wants_sync() {
 		return []
@@ -59,14 +59,14 @@ pub fn (mut a App) take_sync_requests() ![]sync_engine.MailRequest {
 	return requests
 }
 
-// finish_sync enregistre ce qui a été reçu ; `errors` décrit les échecs.
+// finish_sync saves what was received; `errors` describes the failures.
 pub fn (mut a App) finish_sync(snapshots []domain.AccountSnapshot, errors []string) {
 	a.state.is_syncing = false
 	a.state.loading_older = ''
 	mut failures := errors.clone()
 	mut repo := storage.new_folder_repository(&a.db)
 	for snapshot in snapshots {
-		// Le compte a pu être supprimé, ou changer de boîte, entre-temps.
+		// The account may have been deleted, or changed mailboxes, in the meantime.
 		account := a.state.account(snapshot.account_id) or { continue }
 		if !account.incoming.same_mailbox(snapshot.source) {
 			continue
@@ -81,7 +81,7 @@ pub fn (mut a App) finish_sync(snapshots []domain.AccountSnapshot, errors []stri
 	a.state.sync_error = failures.join(' · ')
 	if failures.len == 0 {
 		a.state.synced_at = time.now().hhmm()
-		// Le serveur répond : les lectures pas encore signalées sont retentées.
+		// The server responds: reads not reported yet are tried again.
 		mut mails := storage.new_mail_repository(&a.db)
 		unsent := mails.unsent_reads() or { [] }
 		a.state.mark_pending = unsent.len > 0
@@ -92,7 +92,7 @@ fn (s AppState) wants_older() bool {
 	return s.older_folder != '' && s.older_folder == s.selected_folder_id
 }
 
-// can_load_more indique s'il reste des messages, dans la base ou sur le serveur.
+// can_load_more tells whether messages remain, in the database or on the server.
 pub fn (s AppState) can_load_more() bool {
 	if s.is_searching() || s.unread_only {
 		return s.more_local
@@ -108,8 +108,8 @@ pub fn (s AppState) is_loading_older() bool {
 	return !s.is_searching() && !s.unread_only && (s.wants_older() || (s.loading_older != '' && s.loading_older == s.selected_folder_id))
 }
 
-// load_more allonge la liste, et ne s'adresse au serveur que si la base n'a plus
-// rien à montrer.
+// load_more extends the list, and only turns to the server once the database has
+// nothing left to show.
 fn (mut a App) load_more() {
 	if !a.state.can_load_more() || a.state.is_loading_older() {
 		return
@@ -139,7 +139,7 @@ fn (mut a App) open_folder(id string) {
 	}
 }
 
-// reload_folders garde un dossier valide sélectionné, la réception par défaut.
+// reload_folders keeps a valid folder selected, the inbox by default.
 fn (mut a App) reload_folders() ! {
 	mut repo := storage.new_folder_repository(&a.db)
 	a.state.folders = repo.list_folders()!
@@ -147,7 +147,7 @@ fn (mut a App) reload_folders() ! {
 		return
 	}
 	if a.state.selected_folder() == none {
-		// Le compte affiché a pu disparaître avec son dossier.
+		// The account shown may have disappeared along with its folder.
 		if a.state.unread_only {
 			a.leave_unread()
 			a.leave_search()

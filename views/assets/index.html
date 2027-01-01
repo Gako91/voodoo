@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Voodoo</title>
@@ -8,16 +8,16 @@
 <body>
 <div id="root"></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
-<div id="sender" role="group" aria-label="Expéditeur" hidden>
+<div id="sender" role="group" aria-label="Sender" data-tr-label="Sender" hidden>
 <strong id="sender_name"></strong>
 <span id="sender_address" class="muted"></span>
-<button class="btn" id="sender_add">Ajouter aux contacts</button>
-<span id="sender_known" class="muted">Déjà dans vos contacts</span>
+<button class="btn" id="sender_add" data-tr="Add to contacts">Add to contacts</button>
+<span id="sender_known" class="muted" data-tr="Already in your contacts">Already in your contacts</span>
 </div>
-<div id="suggestions" role="listbox" aria-label="Contacts" hidden></div>
+<div id="suggestions" role="listbox" aria-label="Contacts" data-tr-label="Contacts" hidden></div>
 <dialog id="confirm" aria-labelledby="confirm_text">
 <p id="confirm_text"></p>
-<form method="dialog"><button class="btn" value="no">Annuler</button><button class="btn primary destructive" value="yes">Supprimer</button></form>
+<form method="dialog"><button class="btn" value="no" data-tr="Cancel">Cancel</button><button class="btn primary destructive" value="yes" data-tr="Delete">Delete</button></form>
 </dialog>
 <script src="app.js"></script>
 </body>

@@ -1,6 +1,6 @@
 module markup
 
-// Tracés 24×24, au trait : ils suivent la couleur et la taille du texte.
+// 24×24 stroke paths: they follow the color and size of the text.
 const icon_paths = {
 	'mail':      '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 8 9 6 9-6"/>'
 	'unread':    '<path d="M13 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6M3 8l9 6 4-2.500"/><circle cx="19" cy="6" r="3" fill="currentColor"/>'
@@ -31,7 +31,7 @@ const icon_paths = {
 	'place':     '<path d="M12 21s7-6.500 7-11.500a7 7 0 0 0-14 0C5 14.500 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>'
 }
 
-// icon renvoie une icône décorative : le bouton doit porter son propre libellé.
+// icon returns a decorative icon: the button must carry its own label.
 pub fn icon(name string) string {
 	return '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${icon_paths[name]}</svg>'
 }

@@ -1,22 +1,22 @@
-// Pont minimal : V produit le HTML, cette page l'affiche et renvoie les
-// événements. Elle préserve ce que V ignore : focus, défilement, filtres.
+// Minimal bridge: V produces the HTML, this page displays it and sends events back.
+// It preserves what V does not know about: focus, scrolling, filters.
 const root = document.getElementById('root');
 const toast = document.getElementById('toast');
 const confirmBox = document.getElementById('confirm');
 const running = new Set();
 let lastCall = 0;
 let toastTimer = 0;
-let lastIndex = 0; // sa place, si elle disparaît
-let lastItem = ''; // ligne d'où repartent les flèches, message fermé compris
+let lastIndex = 0; // its position, in case it disappears
+let lastItem = ''; // row the arrow keys start from, even once the message is closed
 const tasks = new Set();
 
-// Événements sans action de l'utilisateur : ils ne doivent pas le déranger.
+// Events without any user action: they must not disturb the user.
 const background = new Set(['refresh', 'auto_sync', 'mail_changed']);
 const syncInterval = 5 * 60 * 1000;
 
 const byId = (id) => document.getElementById(id);
 
-// Un secret ne part qu'à l'enregistrement ; V ne le renvoie jamais.
+// A secret only leaves when saving; V never sends it back.
 function payload(event) {
   const fields = {};
   for (const el of root.querySelectorAll('[name]:not(:disabled)')) {
@@ -25,6 +25,19 @@ function payload(event) {
   const password = byId('account_password');
   const saving = ['btn_save_account', 'btn_sign_in'].includes(event) && password;
   return JSON.stringify({ event, fields, password: saving ? password.value : '' });
+}
+
+// The page is loaded once, in English; V sends the texts of the current language.
+let texts = {};
+const tr = (text) => texts[text] ?? text;
+
+function applyLanguage() {
+  const { lang, texts: source } = root.querySelector('.shell').dataset;
+  if (lang === document.documentElement.lang) return;
+  document.documentElement.lang = lang;
+  texts = JSON.parse(source);
+  for (const el of document.querySelectorAll('[data-tr]')) el.textContent = tr(el.dataset.tr);
+  for (const el of document.querySelectorAll('[data-tr-label]')) el.setAttribute('aria-label', tr(el.dataset.trLabel));
 }
 
 function notify(kind, text) {
@@ -40,7 +53,7 @@ function showError(err) {
   notify('error', String(err && err.message ? err.message : err));
 }
 
-// fold ignore les accents et les majuscules.
+// fold ignores accents and case.
 const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 function applyFilter(input) {
@@ -59,7 +72,7 @@ function applyFilter(input) {
     const text = input.value.trim();
     everywhere.hidden = !text;
     everywhere.dataset.event = `find_${text}`;
-    everywhere.querySelector('span').textContent = `Chercher « ${text} » dans tous les dossiers`;
+    everywhere.querySelector('span').textContent = tr('Search for "{0}" in all folders').replace('{0}', () => text);
   }
 }
 
@@ -85,9 +98,9 @@ function display(html, isLatest, quiet) {
   if (next.querySelector('.shell[data-layout]')) runTask('mail.html');
   if (next.querySelector('.shell[data-signin]')) runTask('account.sign_in');
   if (next.querySelector('.shell[data-remote]')) runTask('mail.search');
-  if (!isLatest) return; // une réponse plus récente a priorité
+  if (!isLatest) return; // a more recent response takes priority
 
-  // Pendant une saisie, seule la barre latérale est mise à jour.
+  // While the user is typing, only the sidebar is updated.
   if (quiet && document.activeElement?.closest('main [name]')) {
     root.querySelector('.rail').replaceWith(next.querySelector('.rail'));
     return;
@@ -108,6 +121,7 @@ function display(html, isLatest, quiet) {
     hideSuggestions();
   }
   replacePage(next);
+  applyLanguage();
   showLayout();
 
   for (const [id, value] of kept) if (byId(id)) byId(id).value = value;
@@ -121,14 +135,14 @@ function display(html, isLatest, quiet) {
     lastItem = current.id;
     lastIndex = visibleItems().indexOf(current);
   }
-  // La lecture réduit la liste : la ligne choisie doit rester visible.
+  // The reader shrinks the list: the chosen row must stay visible.
   if (current && !wasReading) current.scrollIntoView({ block: 'nearest' });
 
-  // Un formulaire qui vient de s'ouvrir prend le focus, sinon il ne bouge pas.
+  // A form that has just opened takes the focus, otherwise it does not move.
   const opened = root.querySelector('[data-autofocus]:not(:disabled)');
   if (opened && !known.has(opened.id)) {
     opened.focus();
-    // Curseur au début d'une réponse, à la fin d'un champ : rien n'est sélectionné.
+    // Cursor at the start of a reply, at the end of a field: nothing is selected.
     const at = opened.tagName === 'TEXTAREA' ? 0 : opened.value.length;
     opened.setSelectionRange(at, at);
   } else if (focused && byId(focused)) {
@@ -139,8 +153,8 @@ function display(html, isLatest, quiet) {
   byId('tour_main')?.focus({ preventScroll: true });
 }
 
-// Visite guidée : le cadre entoure la zone décrite, et la bulle se met là où
-// elle tient sans la cacher.
+// Guided tour: the frame surrounds the described area, and the bubble goes where it
+// fits without hiding it.
 function placeTour() {
   const tour = byId('tour');
   if (!tour) return;
@@ -167,7 +181,7 @@ function placeTour() {
       { left: left - w - 12, top },
     ];
     const x = (p) => Math.min(width - w - 12, Math.max(12, p.left));
-    // Dans la barre latérale, la bulle vient à côté : dessous, elle cacherait les boutons.
+    // In the sidebar, the bubble goes beside: below, it would hide the buttons.
     if (target.closest('.rail')) places.unshift({ left: right + 12, top: Math.max(12, Math.min(top, height - h - 12)) });
     const fits = (p) => p.top >= 12 && p.top + h <= height - 12 && (p.top >= bottom || p.top + h <= top || (p.left >= right && p.left + w <= width - 12) || (p.left >= 12 && p.left + w <= left));
     const found = places.find(fits);
@@ -177,8 +191,8 @@ function placeTour() {
 }
 window.addEventListener('resize', placeTour);
 
-// Un cadre déplacé dans la page perd son contenu : si le même message reste
-// ouvert, tout est remplacé autour de lui.
+// A frame moved within the page loses its content: if the same message stays open,
+// everything around it is replaced.
 function replacePage(next) {
   let kept = byId('mail_layout');
   let fresh = next.querySelector('#mail_layout');
@@ -202,8 +216,8 @@ function replacePage(next) {
   }
 }
 
-// La mise en page du message est écrite dans un cadre sans script : V l'a déjà
-// nettoyée, et sa politique n'autorise aucune requête.
+// The message layout is written into a frame without scripts: V has already sanitized
+// it, and its policy allows no requests.
 async function showLayout() {
   const frame = byId('mail_layout');
   if (!frame) return;
@@ -226,21 +240,21 @@ async function showLayout() {
   }
 }
 
-// Le cadre prend la hauteur du message : c'est la lecture qui défile.
+// The frame takes the height of the message: it is the reader that scrolls.
 function fitLayout(frame) {
   let changes = 0;
   const fit = () => {
     const page = frame.contentDocument?.body;
     if (!page) return;
     const height = Math.min(30000, Math.ceil(Math.max(page.scrollHeight, page.offsetHeight)) + 1);
-    // Un message dont la hauteur dépend de celle du cadre grandirait sans fin.
+    // A message whose height depends on the frame's would grow forever.
     if (Math.abs(height - frame.offsetHeight) > 1 && changes++ < 200) frame.style.height = `${height}px`;
   };
   fit();
   new ResizeObserver(fit).observe(frame.contentDocument.body);
 }
 
-// Les touches tapées dans le cadre n'arrivent pas ici : la page reprend le focus.
+// Keys typed in the frame do not reach this page: it takes the focus back.
 window.addEventListener('blur', () => setTimeout(() => {
   if (document.activeElement?.id !== 'mail_layout') return;
   document.activeElement.blur();
@@ -253,7 +267,7 @@ document.addEventListener('copy', (e) => {
   e.preventDefault();
 });
 
-// Une tâche de fond à la fois par commande ; le rendu suivant relance la file.
+// One background task at a time per command; the next rendering restarts the queue.
 async function runTask(command, then = 'refresh') {
   if (tasks.has(command)) return;
   tasks.add(command);
@@ -268,7 +282,7 @@ async function runTask(command, then = 'refresh') {
   await send(then);
 }
 
-// Le message en cours est enregistré peu après chaque pause dans la saisie.
+// The current message is saved shortly after each pause in typing.
 const draftDelay = 600;
 let draftTimer = 0;
 let savingDraft = Promise.resolve();
@@ -278,7 +292,7 @@ function saveDraft() {
 }
 
 async function send(event) {
-  // La saisie est renvoyée après le choix : l'écran entier est alors mis à jour.
+  // The input is sent again after the choice: the whole screen is then updated.
   if (event === 'btn_attach') {
     await runTask('mail.attach', 'files_attached');
     return;
@@ -286,8 +300,8 @@ async function send(event) {
   const quiet = background.has(event);
   if (running.has(event) && !quiet) return;
   running.add(event);
-  if (!quiet && toast.dataset.kind === 'error') toast.hidden = true; // l'utilisateur a réagi
-  // Un enregistrement tardif ferait revenir un brouillon supprimé ou envoyé.
+  if (!quiet && toast.dataset.kind === 'error') toast.hidden = true; // the user has reacted
+  // A late save would bring back a deleted or sent draft.
   clearTimeout(draftTimer);
   await savingDraft;
   const id = ++lastCall;
@@ -299,7 +313,7 @@ async function send(event) {
     running.delete(event);
   }
   if (event === 'btn_send_mail') {
-    // Sans message en attente, cette commande ne fait rien.
+    // Without a pending message, this command does nothing.
     try {
       await window.__vulpi__.invoke('mail.send', '');
       await send('refresh');
@@ -325,14 +339,14 @@ root.addEventListener('click', (e) => trigger(e.target instanceof Element ? e.ta
 document.addEventListener('pointerdown', (e) => {
   for (const menu of root.querySelectorAll('.menu[open]')) if (!menu.contains(e.target)) menu.open = false;
 });
-// Un menu ouvert bas dans la fenêtre défile au lieu d'en sortir.
+// A menu opened low in the window scrolls instead of overflowing it.
 root.addEventListener('toggle', (e) => {
   const popup = e.target.open && e.target.querySelector('.popup');
   if (popup) popup.style.maxHeight = `min(60vh, ${window.innerHeight - popup.getBoundingClientRect().top - 8}px)`;
 }, true);
 
-// Survoler un expéditeur ouvre une bulle qui l'ajoute aux contacts. Elle se met à
-// côté du nom : dessous, elle gênerait la souris qui descend dans la liste.
+// Hovering over a sender opens a bubble that adds them to the contacts. It goes
+// beside the name: below, it would get in the way of the mouse moving down the list.
 const senderBubble = byId('sender');
 let senderTimer = 0;
 
@@ -361,7 +375,7 @@ document.addEventListener('mouseover', (e) => {
   clearTimeout(senderTimer);
   if (senderBubble.contains(e.target)) return;
   const name = e.target instanceof Element ? e.target.closest('[data-sender]') : null;
-  // Le délai évite qu'elle clignote quand la souris traverse la liste.
+  // The delay keeps it from flickering when the mouse crosses the list.
   senderTimer = name ? setTimeout(showSender, 350, name) : setTimeout(hideSender, 200);
 });
 document.documentElement.addEventListener('mouseleave', hideSender);
@@ -371,7 +385,7 @@ byId('sender_add').addEventListener('click', (e) => {
 });
 for (const type of ['scroll', 'keydown', 'resize']) window.addEventListener(type, hideSender, true);
 
-// Saisir un destinataire propose les contacts qui correspondent.
+// Typing a recipient suggests the matching contacts.
 const recipientFields = ['compose_to', 'compose_cc', 'compose_bcc'];
 const suggestions = byId('suggestions');
 let people = [];
@@ -390,8 +404,8 @@ function hideSuggestions() {
   }
 }
 
-// currentPart délimite l'adresse où se trouve le curseur ; une virgule entre
-// guillemets fait partie du nom.
+// currentPart delimits the address the cursor is in; a comma between quotes is part
+// of the name.
 function currentPart({ value, selectionStart }) {
   let start = 0;
   let end = value.length;
@@ -451,7 +465,7 @@ function suggest(input) {
   input.setAttribute('role', 'combobox');
   input.setAttribute('aria-controls', 'suggestions');
   input.setAttribute('aria-expanded', 'true');
-  // Une adresse déjà complète ne doit pas être remplacée par Tab ou Entrée.
+  // An address that is already complete must not be replaced by Tab or Enter.
   choose(/@[^@\s]+\.[^@\s]+$/.test(typed) ? -1 : 0);
 }
 
@@ -467,7 +481,7 @@ function accept({ name, address }) {
   input.value = head + after;
   input.setSelectionRange(head.length, head.length);
   hideSuggestions();
-  // Le brouillon s'enregistre comme après une frappe.
+  // The draft is saved as after a keystroke.
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
@@ -476,12 +490,12 @@ root.addEventListener('focusin', async (e) => {
   try {
     people = JSON.parse(await window.__vulpi__.invoke('contacts.addresses', ''));
   } catch (err) {
-    console.error(err); // la saisie reste possible sans propositions
+    console.error(err); // typing still works without suggestions
   }
 });
 root.addEventListener('focusout', hideSuggestions);
 root.addEventListener('input', (e) => { if (isRecipient(e.target)) suggest(e.target); });
-// Avant les raccourcis de la page : Échap ne ferme que la liste.
+// Before the page shortcuts: Escape only closes the list.
 root.addEventListener('keydown', (e) => {
   if (suggestions.hidden || !isRecipient(e.target) || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
   const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
@@ -492,7 +506,7 @@ root.addEventListener('keydown', (e) => {
   e.preventDefault();
   e.stopPropagation();
 });
-// Le champ garde le focus pendant le clic.
+// The field keeps the focus during the click.
 suggestions.addEventListener('mousedown', (e) => e.preventDefault());
 suggestions.addEventListener('click', (e) => {
   const index = [...suggestions.children].indexOf(e.target.closest('[role=option]'));
@@ -505,15 +519,16 @@ suggestions.addEventListener('mouseover', (e) => {
 window.addEventListener('resize', hideSuggestions);
 root.addEventListener('scroll', hideSuggestions, true);
 
-// Un champ de recherche vide ramène au dossier.
+// An empty search field leads back to the folder.
 async function search(text) {
   await send(`find_${text.trim()}`);
   byId('mail_search')?.focus();
 }
 
-// Hauteur de la lecture, en pourcentage de la page ; gardée d'une session à l'autre.
+// Height of the reader, as a percentage of the page; kept from one session to the
+// next.
 let readerSize = 58;
-try { readerSize = Number(localStorage.getItem('reader')) || readerSize; } catch { /* stockage indisponible */ }
+try { readerSize = Number(localStorage.getItem('reader')) || readerSize; } catch { /* storage unavailable */ }
 
 function resizeReader(size) {
   readerSize = Math.min(80, Math.max(25, size));
@@ -521,7 +536,7 @@ function resizeReader(size) {
 }
 
 function saveReader() {
-  try { localStorage.setItem('reader', readerSize); } catch { /* stockage indisponible */ }
+  try { localStorage.setItem('reader', readerSize); } catch { /* storage unavailable */ }
 }
 resizeReader(readerSize);
 
@@ -552,7 +567,7 @@ root.addEventListener('input', (e) => {
 root.addEventListener('change', (e) => {
   const { id, value } = e.target;
   if (id === 'event_all_day') syncAllDay();
-  if (id === 'compose_from') send('sender_changed'); // la signature change aussi
+  if (id === 'compose_from') send('sender_changed'); // the signature changes too
   if (id === 'event_start_date' && byId('event_end_date').value < value) byId('event_end_date').value = value;
   const ports = { account_security: ['465', '587'], account_imap_security: ['993', '143'] }[id];
   if (ports) {
@@ -568,7 +583,7 @@ function moveInList(step) {
   if (!items.length) return;
   let index = items.findIndex((el) => el.hasAttribute('aria-current'));
   if (index < 0) index = items.findIndex((el) => el.id === lastItem);
-  // Message supprimé : le suivant a pris sa place.
+  // Message deleted: the next one has taken its place.
   if (index < 0 && lastItem && !byId(lastItem)) index = step > 0 ? lastIndex - 1 : lastIndex;
   const next = items[index < 0 ? 0 : Math.min(items.length - 1, Math.max(0, index + step))];
   next.focus();
@@ -579,7 +594,7 @@ function moveInList(step) {
 document.addEventListener('keydown', (e) => {
   if (confirmBox.open || e.isComposing) return;
   if (byId('tour')) {
-    // Tab, Entrée et Espace gardent leur rôle habituel sur les boutons.
+    // Tab, Enter and Space keep their usual role on the buttons.
     if (e.key === 'F5') e.preventDefault();
     if (e.key === 'Escape') send('tour_end');
     else if (e.key === 'ArrowRight') trigger(root.querySelector('[data-tour=next]'));
@@ -621,7 +636,7 @@ document.addEventListener('keydown', (e) => {
     saveReader();
     return;
   }
-  // Dans un filtre, les flèches passent directement aux résultats.
+  // In a filter, the arrow keys go straight to the results.
   const inFilter = typing && (e.target.dataset.filter || 'search' in e.target.dataset);
   const isMail = inFilter && (e.target.dataset.filter === 'mail_items' || 'search' in e.target.dataset);
   if (e.key === 'Enter' && isMail) {
@@ -646,7 +661,7 @@ document.addEventListener('keydown', (e) => {
   else if (key === '/') { e.preventDefault(); root.querySelector('[data-filter], [data-search]')?.focus(); }
 });
 
-// Annonces de V : un serveur signale un message, ou une notification est ouverte.
+// Announcements from V: a server reports a message, or a notification is opened.
 window.__vulpi__.listen?.('mail:changed', () => send('mail_changed'));
 window.__vulpi__.listen?.('mail:write', (link) => send(link));
 window.__vulpi__.listen?.('mail:open', (id) => send(`show_mail_${id}`));

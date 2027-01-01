@@ -17,20 +17,20 @@ fn test_lines_survive_fragments_and_timeouts() {
 	mut listener, config := listen()!
 	mut c := open(config, 100 * time.millisecond)!
 	mut peer := listener.accept()!
-	peer.write_string('un\r\ndeux\n\r\ntro')!
-	assert c.read_line()! == 'un'
-	assert c.read_line()! == 'deux'
+	peer.write_string('one\r\ntwo\n\r\nthr')!
+	assert c.read_line()! == 'one'
+	assert c.read_line()! == 'two'
 	assert c.read_line()! == ''
 	if _ := c.read_line() {
 		assert false
 	} else {
 		assert is_timeout(err)
 	}
-	peer.write_string('is\r\n')!
-	assert c.read_line()! == 'trois', 'le début reçu avant le délai est gardé'
+	peer.write_string('ee\r\n')!
+	assert c.read_line()! == 'three', 'the beginning received before the timeout is kept'
 
-	c.write_line('bonjour')!
-	assert peer.read_line() == 'bonjour\r\n'
+	c.write_line('hello')!
+	assert peer.read_line() == 'hello\r\n'
 	if _ := c.write_line('a\r\nb') {
 		assert false
 	}
@@ -38,7 +38,7 @@ fn test_lines_survive_fragments_and_timeouts() {
 	if _ := c.read_line() {
 		assert false
 	} else {
-		assert err.msg().contains('trop longue')
+		assert err.msg().contains('too long')
 	}
 	peer.close()!
 	c.close()
@@ -50,9 +50,9 @@ fn test_text_before_encryption_is_refused() {
 	mut listener, config := listen()!
 	mut c := open(config, time.second)!
 	mut peer := listener.accept()!
-	peer.write_string('220 prêt\r\n250 ajouté par un tiers\r\n')!
+	peer.write_string('220 ready\r\n250 added by a third party\r\n')!
 	c.read_line()!
-	c.start_tls() or { assert err.msg().contains('avant le chiffrement') }
+	c.start_tls() or { assert err.msg().contains('before encryption') }
 	assert !c.is_secure()
 	peer.close()!
 	if _ := c.read_line() {

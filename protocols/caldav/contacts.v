@@ -1,13 +1,14 @@
 module caldav
 
 import domain
+import i18n
 import protocols.ical
 import time
 
-// Nombre de fiches demandées à la fois : elles contiennent souvent une photo.
+// Number of cards requested at a time: they often contain a photo.
 const cards_per_request = 50
 
-// new_carddav_client lit et modifie des carnets d'adresses (RFC 6352).
+// new_carddav_client reads and edits address books (RFC 6352).
 pub fn new_carddav_client(url string, username string, password string) CalDavClient {
 	return CalDavClient{
 		...new_caldav_client(url, username, password)
@@ -15,7 +16,7 @@ pub fn new_carddav_client(url string, username string, password string) CalDavCl
 	}
 }
 
-// fetch_address_books liste les carnets de l'utilisateur.
+// fetch_address_books lists the user's address books.
 pub fn (c CalDavClient) fetch_address_books(account_id string) ![]domain.AddressBook {
 	answer := c.query(.propfind, c.find_home()!, 1,
 		'<D:propfind ${namespaces}><D:prop><D:resourcetype/><D:displayname/><S:getctag/><D:sync-token/><D:current-user-privilege-set/></D:prop></D:propfind>')!
@@ -37,12 +38,12 @@ pub fn (c CalDavClient) fetch_address_books(account_id string) ![]domain.Address
 	return books
 }
 
-// fetch_contacts lit toutes les fiches d'un carnet.
+// fetch_contacts reads every card of an address book.
 pub fn (c CalDavClient) fetch_contacts(book domain.AddressBook) ![]domain.Contact {
 	url := domain.remote_id(book.id)
 	list := c.query(.propfind, url, 1,
 		'<D:propfind ${namespaces}><D:prop><D:resourcetype/><D:getetag/></D:prop></D:propfind>')!
-	// Le carnet lui-même figure dans la réponse.
+	// The address book itself is part of the answer.
 	paths := list.resources.filter(descend(it.props, 'resourcetype', 'collection') == none
 		&& descend(it.props, 'getetag') != none).map(path_of(it.href))
 	mut contacts := []domain.Contact{cap: paths.len}
@@ -69,14 +70,14 @@ pub fn (c CalDavClient) fetch_contacts(book domain.AddressBook) ![]domain.Contac
 		}
 	}
 	if received == 0 && paths.len > 0 {
-		// Sans cette erreur, la copie locale serait vidée.
-		return error('le serveur n’a renvoyé aucune fiche')
+		// Without this error, the local copy would be emptied.
+		return error(i18n.tr('the server returned no contacts'))
 	}
 	return contacts
 }
 
-// save_contact crée la fiche, ou n'y écrit que les changements. Rien n'est envoyé
-// si elle a changé depuis la dernière lecture.
+// save_contact creates the card, or only writes the changes to it. Nothing is sent
+// if it has changed since it was last read.
 pub fn (c CalDavClient) save_contact(before domain.Contact, contact domain.Contact) !domain.Contact {
 	book := domain.remote_id(contact.book_id)
 	if before.id == '' {
@@ -96,7 +97,7 @@ pub fn (c CalDavClient) save_contact(before domain.Contact, contact domain.Conta
 	return saved_contact(card, c.put(file.url, card, file.condition())!, contact)
 }
 
-// saved_contact relit la fiche envoyée : elle sera lue ainsi la prochaine fois.
+// saved_contact reads the sent card back: that is how it will be read next time.
 fn saved_contact(card string, etag string, contact domain.Contact) domain.Contact {
 	read := ical.read_contact(card) or { contact }
 	return domain.Contact{
@@ -113,7 +114,7 @@ fn saved_contact(card string, etag string, contact domain.Contact) domain.Contac
 pub fn (c CalDavClient) delete_contact(contact domain.Contact) ! {
 	file := c.read_file(domain.remote_id(contact.book_id), domain.remote_id(contact.id), contact.etag) or {
 		if err is HttpError && err.status == 404 {
-			return // déjà supprimée ailleurs
+			return // already deleted elsewhere
 		}
 		return err
 	}

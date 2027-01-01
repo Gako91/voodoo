@@ -7,11 +7,11 @@ fn mail_app(senders []domain.EmailAddress) !App {
 	mut a := new_application(':memory:')!
 	a.save_account(domain.Account{
 		id:            'o'
-		email_address: 'moi@outlook.fr'
+		email_address: 'me@outlook.fr'
 		provider:      .microsoft
 		caldav_url:    'https://graph.microsoft.com/v1.0/me'
 	})!
-	a.save_account(domain.Account{ id: 'l', email_address: 'moi@x.fr' })!
+	a.save_account(domain.Account{ id: 'l', email_address: 'me@x.fr' })!
 	mut folders := storage.new_folder_repository(&a.db)
 	mut mails := storage.new_mail_repository(&a.db)
 	for account in ['o', 'l'] {
@@ -37,15 +37,15 @@ fn contacts(mut a App) ![]domain.Contact {
 
 fn test_sender_is_added_once() {
 	mut a := mail_app([domain.EmailAddress{'Marie  Lambert', 'Marie@x.fr'},
-		domain.EmailAddress{'Marie', 'marie@X.fr'}, domain.EmailAddress{'Moi', 'MOI@x.fr'},
-		domain.EmailAddress{'Liste', ''}])!
+		domain.EmailAddress{'Marie', 'marie@X.fr'}, domain.EmailAddress{'Me', 'ME@x.fr'},
+		domain.EmailAddress{'List', ''}])!
 	defer {
 		a.close()
 	}
 	a.handle('add_sender_l0')
-	assert a.state.current_view == .mail && a.state.status_message == 'Contact ajouté : Marie Lambert'
+	assert a.state.current_view == .mail && a.state.status_message == 'Contact added: Marie Lambert'
 	assert 'marie@x.fr' in a.state.known_addresses
-	for id in ['l0', 'l1', 'l2', 'l3', 'inconnu'] {
+	for id in ['l0', 'l1', 'l2', 'l3', 'unknown'] {
 		a.handle('add_sender_${id}')
 	}
 	found := contacts(mut a)!
@@ -59,7 +59,7 @@ fn test_outlook_sender_goes_to_its_account() {
 	defer {
 		a.close()
 	}
-	// Une fiche en cours de saisie n'est jamais perdue.
+	// A contact being edited is never lost.
 	a.handle('nav_contacts')
 	a.handle('btn_add_contact')
 	a.apply_fields({
@@ -71,10 +71,10 @@ fn test_outlook_sender_goes_to_its_account() {
 
 	a.handle('nav_mail')
 	a.handle('add_sender_o0')
-	edit := a.take_online_edit() or { panic('envoi attendu') }
+	edit := a.take_online_edit() or { panic('expected a request') }
 	assert edit.action == .save_contact && edit.contact.account_id == 'o'
 	assert edit.contact_before.id == '' && edit.contact.id == ''
-	assert contacts(mut a)!.len == 0, 'rien avant la réponse du serveur'
+	assert contacts(mut a)!.len == 0, 'nothing before the server responds'
 	a.finish_online_edit(domain.OnlineResult{ contact: domain.Contact{ ...edit.contact, id: 'o|1' } },
 		'')
 	a.handle('refresh')
@@ -94,13 +94,13 @@ fn test_sender_goes_to_the_address_book_of_its_account() {
 			domain.AddressBook{ id: 'l|b', account_id: 'l', name: 'B', can_edit: true },
 		]
 	})!
-	mut account := a.state.account('l') or { panic('compte absent') }
+	mut account := a.state.account('l') or { panic('missing account') }
 	account.carddav_url = 'https://cloud.example.com'
 	mut accounts := storage.new_account_repository(&a.db)
 	accounts.save_account(account)!
 	a.reload_accounts()!
 	a.handle('add_sender_l0')
-	edit := a.take_online_edit() or { panic('envoi attendu') }
+	edit := a.take_online_edit() or { panic('expected a request') }
 	assert edit.contact.book_id == 'l|b' && edit.contact.account_id == 'l'
 	assert edit.contact.vcard_uid != ''
 }

@@ -1,11 +1,12 @@
 module app
 
 import domain
+import i18n
 import storage
 import time
 
-// load_demo remplit la base de données fictives, pour découvrir l'interface.
-// À n'utiliser qu'avec une base en mémoire.
+// load_demo fills the database with made-up data, to discover the interface.
+// Only use it with an in-memory database.
 pub fn (mut a App) load_demo() ! {
 	now := time.now()
 	today := time.new(year: now.year, month: now.month, day: now.day)
@@ -25,10 +26,10 @@ pub fn (mut a App) load_demo() ! {
 	mut folders := storage.new_folder_repository(&a.db)
 	for id, name in {
 		'inbox':   'INBOX'
-		'sent':    'Envoyés'
-		'drafts':  'Brouillons'
-		'archive': 'Archives'
-		'trash':   'Corbeille'
+		'sent':    i18n.tr('Sent')
+		'drafts':  i18n.tr('Drafts')
+		'archive': i18n.tr('Archive')
+		'trash':   i18n.tr('Trash')
 	} {
 		folders.save_folder(domain.Folder{
 			id:          id
@@ -38,29 +39,29 @@ pub fn (mut a App) load_demo() ! {
 			remote_path: name
 		})!
 	}
-	folders.save_folder(domain.Folder{ id: 'projets', account_id: 'demo', name: 'Projets / Atelier', folder_type: .custom, remote_path: 'Projets' })!
+	folders.save_folder(domain.Folder{ id: 'projects', account_id: 'demo', name: i18n.tr('Projects / Workshop'), folder_type: .custom, remote_path: 'Projects' })!
 	mut mails := storage.new_mail_repository(&a.db)
 	for i, m in [
-		['Alexandre Morel', 'alex@example.com', 'Mise à jour du projet',
-			'Bonjour,\n\nLa nouvelle interface est en ligne. Peux-tu la relire avant jeudi ?\n\nLes points encore ouverts :\n- la vue calendrier\n- les raccourcis clavier\n\nMerci,\nAlexandre'],
-		['Équipe Voodoo', 'bienvenue@example.com', 'Bienvenue sur Voodoo',
-			'Votre client de messagerie est prêt.\n\nAppuyez sur N pour écrire un message, ou sur / pour filtrer une liste.'],
-		['Marie Lambert', 'marie@example.com', 'Déjeuner vendredi ?',
-			"Salut,\n\nOn se retrouve vers 12 h 30 à l'endroit habituel ?\n\nMarie"],
-		['Bibliothèque municipale', 'pret@example.com', 'Deux documents à rendre',
-			'Vos emprunts arrivent à échéance dans cinq jours.'],
-		['Nadia Benali', 'nadia@example.com', 'Photos du week-end',
-			'Coucou,\n\nVoici les photos de la randonnée. Celle du col est ma préférée.\n\nNadia'],
-		['Jean Dupont', 'jean@example.com', "Relecture de l'architecture",
-			"Bonjour,\n\nJ'ai relu le document. Deux remarques sur le stockage, le reste me convient."],
-		['Gare de Lyon-Part-Dieu', 'billets@example.com', 'Votre billet pour Lyon',
-			'Votre billet est confirmé. Présentez-vous sur le quai deux minutes avant le départ.'],
-		['Atelier Nord', 'compta@example.com', 'Facture de décembre',
-			'Bonjour,\n\nVous trouverez la facture en pièce jointe.\n\nCordialement'],
-		['Marie Lambert', 'marie@example.com', 'Re: Notes de lecture',
-			'Merci pour les notes ! Je te rends le livre vendredi.'],
-		['Association du quartier', 'contact@example.com', 'Réunion de janvier',
-			'La prochaine réunion aura lieu à la salle des fêtes. Chacun peut proposer un sujet.'],
+		['Alexandre Morel', 'alex@example.com', i18n.tr('Project update'),
+			i18n.tr('Hello,\n\nThe new interface is online. Could you review it before Thursday?\n\nStill open:\n- the calendar view\n- the keyboard shortcuts\n\nThanks,\nAlexandre')],
+		[i18n.tr('The Voodoo team'), 'welcome@example.com', i18n.tr('Getting started with Voodoo'),
+			i18n.tr('Your mail client is ready.\n\nPress N to write a message, or / to filter a list.')],
+		['Marie Lambert', 'marie@example.com', i18n.tr('Lunch on Friday?'),
+			i18n.tr('Hi,\n\nShall we meet around 12:30 at the usual place?\n\nMarie')],
+		[i18n.tr('Public library'), 'loans@example.com', i18n.tr('Two items to return'),
+			i18n.tr('Your loans are due in five days.')],
+		['Nadia Benali', 'nadia@example.com', i18n.tr('Weekend photos'),
+			i18n.tr('Hi there,\n\nHere are the photos of the hike. The one of the mountain pass is my favorite.\n\nNadia')],
+		['Jean Dupont', 'jean@example.com', i18n.tr('Architecture review'),
+			i18n.tr('Hello,\n\nI have reviewed the document. Two remarks about storage, the rest looks fine to me.')],
+		[i18n.tr('Lyon-Part-Dieu station'), 'tickets@example.com', i18n.tr('Your ticket to Lyon'),
+			i18n.tr('Your ticket is confirmed. Please be on the platform two minutes before departure.')],
+		['Atelier Nord', 'accounting@example.com', i18n.tr('December invoice'),
+			i18n.tr('Hello,\n\nPlease find the invoice attached.\n\nBest regards')],
+		['Marie Lambert', 'marie@example.com', i18n.tr('Re: Reading notes'),
+			i18n.tr('Thanks for the notes! I will give you the book back on Friday.')],
+		[i18n.tr('Neighborhood association'), 'contact@example.com', i18n.tr('January meeting'),
+			i18n.tr('The next meeting will take place in the village hall. Anyone can suggest a topic.')],
 	] {
 		mails.save_email(domain.Email{
 			id:          'demo-${i}'
@@ -76,7 +77,7 @@ pub fn (mut a App) load_demo() ! {
 					filename:   if i == 4 {
 						'photos.zip'
 					} else {
-						'facture.pdf'
+						i18n.tr('invoice.pdf')
 					}
 					size_bytes: 184_000 * i
 				}]
@@ -90,9 +91,9 @@ pub fn (mut a App) load_demo() ! {
 	}
 	mut contacts := storage.new_contact_repository(&a.db)
 	for i, c in [
-		['Alexandre', 'Morel', 'Atelier Nord', 'Chef de projet', 'alex@example.com'],
-		['Marie', 'Lambert', 'Laboratoire V', 'Chercheuse', 'marie@example.com'],
-		['Jean', 'Dupont', 'Voodoo Tech', 'Architecte logiciel', 'jean@example.com'],
+		['Alexandre', 'Morel', 'Atelier Nord', i18n.tr('Project manager'), 'alex@example.com'],
+		['Marie', 'Lambert', i18n.tr('V Laboratory'), i18n.tr('Researcher'), 'marie@example.com'],
+		['Jean', 'Dupont', 'Voodoo Tech', i18n.tr('Software architect'), 'jean@example.com'],
 		['Nadia', 'Benali', '', '', 'nadia@example.com'],
 	] {
 		contacts.save_contact(domain.Contact{
@@ -102,18 +103,18 @@ pub fn (mut a App) load_demo() ! {
 			last_name:     c[1]
 			organization:  c[2]
 			job_title:     c[3]
-			emails:        [domain.ContactEmail{ label: 'Travail', address: c[4] }]
-			phone_numbers: [domain.PhoneNumber{ label: 'Mobile', number: '06 00 00 00 0${i}' }]
+			emails:        [domain.ContactEmail{ label: domain.phone_work, address: c[4] }]
+			phone_numbers: [domain.PhoneNumber{ label: domain.phone_mobile, number: '06 00 00 00 0${i}' }]
 			created_at:    now
 			updated_at:    now
 		})!
 	}
 	mut events := storage.new_calendar_repository(&a.db)
 	for i, e in [
-		['Point équipe', 'Salle V', '0', '10', '1'],
-		['Déjeuner avec Marie', 'Centre-ville', '1', '12', '1'],
-		['Revue de la version 0.1', 'En ligne', '3', '15', '2'],
-		['Salon du logiciel libre', 'Lyon', '-6', '9', '56'],
+		[i18n.tr('Team meeting'), i18n.tr('Room V'), '0', '10', '1'],
+		[i18n.tr('Lunch with Marie'), i18n.tr('City center'), '1', '12', '1'],
+		[i18n.tr('Version 0.1 review'), i18n.tr('Online'), '3', '15', '2'],
+		[i18n.tr('Free software fair'), 'Lyon', '-6', '9', '56'],
 	] {
 		start := today.add_days(e[2].int()).add(e[3].int() * time.hour)
 		events.save_event(domain.Event{

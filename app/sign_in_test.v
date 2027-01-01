@@ -9,35 +9,35 @@ fn test_first_sign_in_asks_for_the_client_once() {
 	}
 	a.handle('btn_add_account')
 	a.handle('sign_in_google')
-	assert !a.state.wants_sign_in(), 'Voodoo n’est pas encore déclaré'
+	assert !a.state.wants_sign_in(), 'Voodoo is not registered yet'
 	a.handle('btn_sign_in')
 	assert a.state.status_kind == .error
 	a.apply_fields({
 		'account_client_id': ' voodoo '
 	})
 	a.handle('btn_sign_in')
-	job := a.take_sign_in() or { panic('connexion attendue') }
+	job := a.take_sign_in() or { panic('expected a sign-in') }
 	assert job.client_id == 'voodoo'
 	assert job.provider == .google
-	assert a.take_sign_in() == none, 'une seule à la fois'
+	assert a.take_sign_in() == none, 'one at a time'
 
-	// Un échec rend la main sur les réglages.
-	a.finish_sign_in(job.number, 'refusé')
-	assert a.state.status_message == 'Connexion impossible : refusé'
+	// After a failure, the settings can be edited again.
+	a.finish_sign_in(job.number, 'refused')
+	assert a.state.status_message == 'Sign-in failed: refused'
 	assert !a.state.wants_sign_in()
 
-	// La fois suivante, la connexion commence aussitôt.
+	// Next time, the sign-in starts at once.
 	a.handle('btn_cancel_account')
 	a.handle('sign_in_google')
-	second := a.take_sign_in() or { panic('connexion attendue') }
+	second := a.take_sign_in() or { panic('expected a sign-in') }
 	a.handle('btn_cancel_account')
 	assert !a.state.expects_sign_in(second.number)
 	a.handle('sign_in_google')
-	assert !a.state.expects_sign_in(second.number), 'une connexion annulée ne revient pas'
+	assert !a.state.expects_sign_in(second.number), 'a cancelled sign-in does not come back'
 	a.state.set_status('')
-	a.finish_sign_in(second.number, 'connexion annulée')
+	a.finish_sign_in(second.number, 'sign-in cancelled')
 	assert a.state.status_message == ''
-	assert a.state.wants_sign_in(), 'la nouvelle connexion attend son tour'
+	assert a.state.wants_sign_in(), 'the new sign-in waits for its turn'
 }
 
 fn test_signed_in_account() {
@@ -49,12 +49,12 @@ fn test_signed_in_account() {
 		host:       'imap.gmail.com'
 		port:       993
 		security:   .ssl_tls
-		username:   'moi@gmail.com'
+		username:   'me@gmail.com'
 		uses_token: true
 	}
 	a.save_account(domain.Account{
 		id:            'acc'
-		email_address: 'moi@gmail.com'
+		email_address: 'me@gmail.com'
 		provider:      .google
 		incoming:      server
 		outgoing:      server
@@ -63,22 +63,22 @@ fn test_signed_in_account() {
 	assert saved.provider == .google
 	assert saved.incoming.uses_token && saved.outgoing.uses_token
 
-	assert a.state.signed_in_account(SignInJob{}, 'Moi@gmail.com', 'Moi@gmail.com')!.id == 'acc'
-	assert a.state.signed_in_account(SignInJob{}, 'autre@gmail.com', 'autre@gmail.com')!.id == ''
+	assert a.state.signed_in_account(SignInJob{}, 'Me@gmail.com', 'Me@gmail.com')!.id == 'acc'
+	assert a.state.signed_in_account(SignInJob{}, 'other@gmail.com', 'other@gmail.com')!.id == ''
 	again := SignInJob{
 		account_id: 'acc'
 	}
-	assert a.state.signed_in_account(again, 'moi@gmail.com', 'moi@gmail.com')!.id == 'acc'
-	if _ := a.state.signed_in_account(again, 'autre@gmail.com', 'autre@gmail.com') {
-		assert false, 'un autre compte ne doit pas remplacer celui-ci'
+	assert a.state.signed_in_account(again, 'me@gmail.com', 'me@gmail.com')!.id == 'acc'
+	if _ := a.state.signed_in_account(again, 'other@gmail.com', 'other@gmail.com') {
+		assert false, 'another account must not replace this one'
 	}
 
-	// Seul le nom d'un tel compte se modifie.
+	// Only the name of such an account can be edited.
 	a.handle('edit_account_acc')
 	a.apply_fields({
-		'account_name': 'Perso'
+		'account_name': 'Personal'
 	})
 	changed := a.state.account_form.apply(saved)!
-	assert changed.name == 'Perso'
+	assert changed.name == 'Personal'
 	assert changed.incoming == saved.incoming
 }

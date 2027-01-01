@@ -14,9 +14,9 @@ fn app_with(email domain.Email) !App {
 	for id in ['a', 'b'] {
 		a.save_account(domain.Account{
 			id:            id
-			email_address: '${id}@moi.fr'
+			email_address: '${id}@me.fr'
 			incoming:      domain.ServerConfig{
-				host: 'imap.moi.fr'
+				host: 'imap.me.fr'
 			}
 		})!
 	}
@@ -32,10 +32,10 @@ fn app_with(email domain.Email) !App {
 fn test_reply_all_writes_once_to_everyone_else() {
 	mut a := app_with(domain.Email{
 		message_id: '<1@x>'
-		subject:    'Devis'
+		subject:    'Quote'
 		from:       person('paul@x.fr')
-		to:         [person('A@moi.fr'), person('zoe@x.fr'), person('Paul@x.fr')]
-		cc:         [person('ZOE@x.fr'), person('b@moi.fr'), person('luc@x.fr'), person('groupe')]
+		to:         [person('A@me.fr'), person('zoe@x.fr'), person('Paul@x.fr')]
+		cc:         [person('ZOE@x.fr'), person('b@me.fr'), person('luc@x.fr'), person('group')]
 	})!
 	defer {
 		a.close()
@@ -44,19 +44,19 @@ fn test_reply_all_writes_once_to_everyone_else() {
 	a.handle('btn_reply_all')
 	draft := a.state.draft
 	assert draft.to == 'paul@x.fr, zoe@x.fr' && draft.cc == 'luc@x.fr'
-	assert draft.subject == 'Re: Devis' && draft.in_reply_to == '<1@x>' && draft.account_id == 'a'
+	assert draft.subject == 'Re: Quote' && draft.in_reply_to == '<1@x>' && draft.account_id == 'a'
 }
 
 fn test_reply_all_is_offered_only_when_useful() {
-	mut a := app_with(from: person('paul@x.fr'), to: [person('a@moi.fr')])!
+	mut a := app_with(from: person('paul@x.fr'), to: [person('a@me.fr')])!
 	assert !a.state.can_reply_all(a.state.opened_email?)
 	a.close()
-	// Message envoyé : la réponse va à ses destinataires.
-	a = app_with(from: person('a@moi.fr'), to: [person('zoe@x.fr')])!
+	// Sent message: the reply goes to its recipients.
+	a = app_with(from: person('a@me.fr'), to: [person('zoe@x.fr')])!
 	a.handle('btn_reply_all')
 	assert a.state.draft.to == 'zoe@x.fr'
 	a.close()
-	a = app_with(from: person('a@moi.fr'), to: [person('a@moi.fr')])!
+	a = app_with(from: person('a@me.fr'), to: [person('a@me.fr')])!
 	assert !a.state.can_reply_all(a.state.opened_email?)
 	a.close()
 }
@@ -64,10 +64,10 @@ fn test_reply_all_is_offered_only_when_useful() {
 fn test_forward_keeps_text_and_files() {
 	mut a := app_with(
 		message_id:  '<1@x>'
-		subject:     'Devis'
+		subject:     'Quote'
 		from:        domain.EmailAddress{'Paul', 'paul@x.fr'}
-		to:          [person('a@moi.fr')]
-		body_text:   'Bonjour'
+		to:          [person('a@me.fr')]
+		body_text:   'Hello'
 		attachments: [
 			domain.Attachment{ id: '2', filename: 'plan.pdf', size_bytes: 2048 },
 			domain.Attachment{
@@ -82,10 +82,10 @@ fn test_forward_keeps_text_and_files() {
 	}
 	a.handle('btn_forward')
 	assert a.state.current_view == .compose
-	assert a.state.draft.to == '' && a.state.draft.subject == 'Fwd: Devis'
+	assert a.state.draft.to == '' && a.state.draft.subject == 'Fwd: Quote'
 	assert a.state.draft.in_reply_to == ''
-	assert a.state.draft.body.contains('De : Paul <paul@x.fr>')
-	assert a.state.draft.body.ends_with('\n\nBonjour')
+	assert a.state.draft.body.contains('From: Paul <paul@x.fr>')
+	assert a.state.draft.body.ends_with('\n\nHello')
 	a.handle('detach_1')
 	a.apply_fields({
 		'compose_to': 'zoe@x.fr'
@@ -94,10 +94,10 @@ fn test_forward_keeps_text_and_files() {
 	job := a.take_send_job() or { panic(a.state.status_message) }
 	assert job.files.map(it.attachment.id) == ['2']
 	assert job.files[0].uid == 1 && job.files[0].folder.id == 'a/in'
-	a.finish_send('panne')
+	a.finish_send('outage')
 	assert a.state.draft.attachments.len == 1
 
-	// Le message d'origine disparaît avant l'envoi.
+	// The original message disappears before sending.
 	mut mails := storage.new_mail_repository(&a.db)
 	mails.delete_email('a/in#1')!
 	a.handle('btn_send_mail')

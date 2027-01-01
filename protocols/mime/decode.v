@@ -4,8 +4,8 @@ import encoding.base64
 import encoding.iconv
 import encoding.utf8
 
-// decode_text décode le contenu d'une partie texte. Il ne renvoie jamais
-// d'erreur : un message abîmé doit rester lisible autant que possible.
+// decode_text decodes the content of a text part. It never returns an error: a
+// damaged message must stay as readable as possible.
 pub fn decode_text(raw string, encoding string, charset string) string {
 	bytes := match encoding.trim_space().to_lower() {
 		'base64' { decode_base64(raw) }
@@ -15,7 +15,7 @@ pub fn decode_text(raw string, encoding string, charset string) string {
 	return decode_charset(bytes, charset).replace('\r\n', '\n').replace('\r', '\n')
 }
 
-// decode_base64 tolère les caractères parasites et une fin tronquée.
+// decode_base64 tolerates stray characters and a truncated end.
 fn decode_base64(raw string) []u8 {
 	mut clean := []u8{cap: raw.len}
 	for c in raw {
@@ -50,7 +50,7 @@ fn decode_quoted_printable(raw string) []u8 {
 			i++
 			continue
 		}
-		// `=` en fin de ligne : la ligne continue.
+		// `=` at the end of a line: the line continues.
 		mut end := i + 1
 		for end < raw.len && raw[end] in [` `, `\t`, `\r`] {
 			end++
@@ -70,8 +70,8 @@ fn decode_quoted_printable(raw string) []u8 {
 	return out
 }
 
-// decode_charset convertit vers UTF-8. Un jeu absent, inconnu ou mensonger
-// est traité comme de l'UTF-8 s'il est valide, sinon comme du Windows-1252.
+// decode_charset converts to UTF-8. A missing, unknown or false charset is
+// treated as UTF-8 if valid, otherwise as Windows-1252.
 fn decode_charset(bytes []u8, charset string) string {
 	name := charset.all_before('*').trim_space().to_lower()
 	text := bytes.bytestr()
@@ -83,7 +83,7 @@ fn decode_charset(bytes []u8, charset string) string {
 	if utf8.validate_str(text) {
 		return text.replace('\0', '')
 	}
-	// Windows-1252 : cinq octets y sont indéfinis, d'où un dernier repli.
+	// Windows-1252 leaves five bytes undefined, hence a last fallback.
 	mut runes := []rune{cap: bytes.len}
 	if converted := iconv.encoding_to_vstring(bytes, 'windows-1252') {
 		return converted.replace('\0', '')
@@ -96,11 +96,11 @@ fn decode_charset(bytes []u8, charset string) string {
 	return runes.string()
 }
 
-// decode_header décode les mots encodés (RFC 2047) d'un sujet ou d'un nom.
+// decode_header decodes the encoded words (RFC 2047) of a subject or a name.
 pub fn decode_header(value string) string {
 	mut out := ''
-	// Un caractère peut être coupé entre deux mots voisins : leurs octets sont
-	// réunis avant conversion.
+	// A character may be split between two adjacent words: their bytes are joined
+	// before conversion.
 	mut pending := []u8{}
 	mut charset := ''
 	mut rest := value
@@ -115,7 +115,7 @@ pub fn decode_header(value string) string {
 		gap := rest[..start]
 		if pending.len == 0 || gap.trim_space() != '' || word.charset != charset {
 			out += decode_charset(pending, charset)
-			// L'espace entre deux mots encodés ne compte pas.
+			// The space between two encoded words does not count.
 			if pending.len == 0 || gap.trim_space() != '' {
 				out += decode_charset(gap.bytes(), '')
 			}
@@ -135,7 +135,7 @@ struct EncodedWord {
 	length  int
 }
 
-// parse_encoded_word lit `=?jeu?B?texte?=` au début de `s`.
+// parse_encoded_word reads `=?charset?B?text?=` at the start of `s`.
 fn parse_encoded_word(s string) ?EncodedWord {
 	first := s.index_after('?', 2)?
 	second := s.index_after('?', first + 1)?

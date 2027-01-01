@@ -382,7 +382,7 @@ pub fn (mut c Client) uid_search(criteria string) !SeqSet {
 	return result_set(c.run('UID SEARCH ${criteria}')!)
 }
 
-// Voodoo : uid_search_literals cherche des textes que seul un littéral peut porter.
+// Voodoo: uid_search_literals searches for texts that only a literal can carry.
 pub fn (mut c Client) uid_search_literals(text []string, literals [][]u8) !SeqSet {
 	mut parts := text.clone()
 	parts[0] = 'UID SEARCH ' + parts[0]

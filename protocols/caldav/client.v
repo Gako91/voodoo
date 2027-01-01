@@ -6,30 +6,31 @@ import net.urllib
 import protocols.ical
 import time
 import domain
+import i18n
 
 const max_redirects = 5
 const namespaces = 'xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:V="urn:ietf:params:xml:ns:carddav" xmlns:S="http://calendarserver.org/ns/" xmlns:A="http://apple.com/ns/ical/"'
 
-// Service distingue les agendas des carnets d'adresses, que les serveurs rangent
-// de la même façon.
+// Service tells calendars from address books, which servers store the same way.
 struct Service {
-	noun     string
-	path     string // adresse convenue sur chaque serveur (RFC 6764)
-	resource string // balise d'un élément
-	home     string // propriété qui donne l'adresse de tous les éléments
-	// Fichiers : demande groupée et sa portée, contenu, format.
+	path     string // agreed address on every server (RFC 6764)
+	resource string // tag of an item
+	home     string // property that gives the address of all items
+	// Files: grouped request and its scope, content, format.
 	multiget string
 	depth    int
 	data     string
 	mime     string
-	// Refus du serveur.
+	// Refusals from the server, translated when shown.
+	not_found string // {0}: address
+	no_such   string // {0}: address
+	refused   string
 	forbidden string
 	gone      string
 	changed   string
 }
 
 const calendar_service = Service{
-	noun:      'agenda'
 	path:      '/.well-known/caldav'
 	resource:  'calendar'
 	home:      'C:calendar-home-set'
@@ -37,29 +38,34 @@ const calendar_service = Service{
 	depth:     1
 	data:      'C:calendar-data'
 	mime:      'text/calendar'
-	forbidden: 'cet agenda n’accepte pas cette modification'
-	gone:      'cet événement n’existe plus sur le serveur'
-	changed:   'cet événement vient de changer ailleurs. Il est relu : réessayez, seuls vos changements y seront ajoutés'
+	not_found: i18n.mark('no calendar found at {0}')
+	no_such:   i18n.mark('no calendar at this address: {0}')
+	refused:   i18n.mark('calendar access denied, check the username and password')
+	forbidden: i18n.mark('this calendar does not accept this change')
+	gone:      i18n.mark('this event no longer exists on the server')
+	changed:   i18n.mark('this event has just changed elsewhere. It is being reloaded: try again, only your changes will be added to it')
 }
 const contact_service = Service{
-	noun:      'carnet d’adresses'
 	path:      '/.well-known/carddav'
 	resource:  'addressbook'
 	home:      'V:addressbook-home-set'
 	multiget:  'V:addressbook-multiget'
 	data:      'V:address-data'
 	mime:      'text/vcard'
-	forbidden: 'ce carnet n’accepte pas cette modification'
-	gone:      'cette fiche n’existe plus sur le serveur'
-	changed:   'cette fiche vient de changer ailleurs. Elle est relue : réessayez, seuls vos changements y seront ajoutés'
+	not_found: i18n.mark('no address book found at {0}')
+	no_such:   i18n.mark('no address book at this address: {0}')
+	refused:   i18n.mark('address book access denied, check the username and password')
+	forbidden: i18n.mark('this address book does not accept this change')
+	gone:      i18n.mark('this contact no longer exists on the server')
+	changed:   i18n.mark('this contact has just changed elsewhere. It is being reloaded: try again, only your changes will be added to it')
 }
 
-// CalDavClient lit et modifie des agendas ou des carnets d'adresses.
+// CalDavClient reads and edits calendars or address books.
 pub struct CalDavClient {
 	url      string
 	username string
 	password string
-	token    string // jeton OAuth2, à la place du mot de passe
+	token    string // OAuth2 token, instead of the password
 	service  Service = calendar_service
 }
 
@@ -86,17 +92,17 @@ fn (c CalDavClient) authorization() string {
 	}
 }
 
-// check_destination réserve le jeton au serveur du fournisseur : il ouvre aussi
-// le courrier.
+// check_destination keeps the token for the provider's server: it also opens the
+// mail.
 fn (c CalDavClient) check_destination(url string) ! {
 	domain.check_caldav_url(url)!
 	if c.token != '' && urllib.parse(url)!.host != urllib.parse(c.url)!.host {
-		return error('agenda ignoré : le serveur renvoie vers une autre adresse')
+		return error(i18n.tr('calendar skipped: the server redirects to another address'))
 	}
 }
 
 struct Answer {
-	url       string // adresse finale, après redirections
+	url       string // final address, after redirects
 	resources []Resource
 }
 
@@ -110,8 +116,8 @@ fn (e HttpError) msg() string {
 	return e.text
 }
 
-// fetch_calendars liste les agendas de l'utilisateur. L'adresse saisie peut être
-// celle du serveur, du compte ou d'un seul agenda.
+// fetch_calendars lists the user's calendars. The address entered may be that of
+// the server, of the account or of a single calendar.
 pub fn (c CalDavClient) fetch_calendars(account_id string) ![]domain.Calendar {
 	home := c.find_home()!
 	answer := c.query(.propfind, home, 1,
@@ -137,9 +143,9 @@ pub fn (c CalDavClient) fetch_calendars(account_id string) ![]domain.Calendar {
 	return calendars
 }
 
-// fetch_events lit les événements d'un agenda, répétitions calculées.
+// fetch_events reads the events of a calendar, with recurrences computed.
 pub fn (c CalDavClient) fetch_events(calendar domain.Calendar, from time.Time, to time.Time) !ical.Reading {
-	// Un jour de marge couvre tous les fuseaux.
+	// One day of margin covers every time zone.
 	start := from.add_days(-1).custom_format('YYYYMMDD')
 	end := to.add_days(1).custom_format('YYYYMMDD')
 	answer := c.query(.report, calendar.caldav_url, 1,
@@ -167,7 +173,8 @@ fn version_of(resource Resource) string {
 	return if ctag == '' { text_at(resource.props, 'sync-token') } else { ctag }
 }
 
-// can_write lit les droits. Un serveur qui n'en parle pas refusera lui-même.
+// can_write reads the privileges. A server that does not mention them will refuse
+// by itself.
 fn can_write(resource Resource) bool {
 	set := descend(resource.props, 'current-user-privilege-set') or { return true }
 	for privilege in children(set, 'privilege') {
@@ -186,7 +193,7 @@ fn holds_events(resource Resource) bool {
 	return kinds.len == 0 || 'VEVENT' in kinds
 }
 
-// clean_color ne garde que « #RRVVBB » : la valeur finit dans la page.
+// clean_color only keeps "#RRGGBB": the value ends up in the page.
 fn clean_color(raw string) string {
 	if raw.len < 7 || raw[0] != `#` || !raw[1..7].bytes().all(it.is_hex_digit()) {
 		return ''
@@ -194,18 +201,18 @@ fn clean_color(raw string) string {
 	return raw[..7].to_lower()
 }
 
-// find_home trouve l'adresse qui contient les agendas ou les carnets
-// (RFC 4791, 6352 et 6764).
+// find_home finds the address that contains the calendars or the address books
+// (RFC 4791, 6352 and 6764).
 fn (c CalDavClient) find_home() !string {
 	mut starts := [c.url]
 	if urllib.parse(c.url)!.path in ['', '/'] {
 		starts.prepend(resolve(c.url, c.service.path)!)
 	}
-	mut failure := IError(error("aucun ${c.service.noun} trouvé à l'adresse ${c.url}"))
+	mut failure := IError(error(i18n.tr(c.service.not_found, c.url)))
 	for start in starts {
 		answer := c.find_properties(start) or {
 			if err is HttpError {
-				// Mot de passe refusé : inutile d'insister, au risque d'un blocage.
+				// Password refused: no point insisting, at the risk of being locked out.
 				if err.status in [401, 403] {
 					return err
 				}
@@ -262,7 +269,7 @@ fn (c CalDavClient) query(method http.Method, address string, depth int, body st
 		404, 405, 501 {
 			return HttpError{
 				status: response.status_code
-				text:   'aucun ${c.service.noun} à cette adresse : ${url}'
+				text:   i18n.tr(c.service.no_such, url)
 			}
 		}
 		else {
@@ -275,9 +282,9 @@ fn (c CalDavClient) refusal(status int) IError {
 	return HttpError{
 		status: status
 		text:   if c.token != '' {
-			"agenda refusé : activez l'API CalDAV dans votre projet Google, ou reconnectez le compte"
+			i18n.tr('calendar access denied: enable the CalDAV API in your Google project, or reconnect the account')
 		} else {
-			"${c.service.noun} refusé, vérifiez l'identifiant et le mot de passe"
+			i18n.tr(c.service.refused)
 		}
 	}
 }
@@ -285,12 +292,12 @@ fn (c CalDavClient) refusal(status int) IError {
 fn unexpected(status int) IError {
 	return HttpError{
 		status: status
-		text:   'le serveur a répondu ${status}'
+		text:   i18n.tr('the server replied {0}', status.str())
 	}
 }
 
-// request suit elle-même les redirections : le mot de passe ne doit jamais partir
-// vers une adresse non chiffrée. Elle renvoie aussi l'adresse finale.
+// request follows redirects itself: the password must never go to an unencrypted
+// address. It also returns the final address.
 fn (c CalDavClient) request(method http.Method, address string, fields map[string]string, body string) !(string, http.Response) {
 	mut url := address
 	for _ in 0 .. max_redirects {
@@ -310,14 +317,14 @@ fn (c CalDavClient) request(method http.Method, address string, fields map[strin
 			max_retries:    1
 		}
 		response := request.do() or {
-			return error('serveur injoignable (${urllib.parse(url)!.hostname()}) : ${err}')
+			return error(i18n.tr('server unreachable ({0}): {1}', urllib.parse(url)!.hostname(), err.msg()))
 		}
 		if response.status_code !in [301, 302, 303, 307, 308] {
 			return url, response
 		}
 		url = resolve(url, response.header.get(.location) or { '' })!
 	}
-	return error('trop de redirections depuis ${address}')
+	return error(i18n.tr('too many redirects from {0}', address))
 }
 
 fn resolve(base string, reference string) !string {

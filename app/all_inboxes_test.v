@@ -6,7 +6,7 @@ import time
 
 const start = time.new(year: 2026, month: 12, day: 1)
 
-// receive range `days` dans la réception d'un compte, un message par jour cité.
+// receive stores `days` in the inbox of an account, one message per day listed.
 fn receive(mut a App, account string, days []int, has_older bool) ! {
 	inbox := domain.Folder{
 		id:          '${account}/in'
@@ -66,7 +66,7 @@ fn test_common_list_stops_where_an_inbox_is_incomplete() {
 	defer {
 		a.close()
 	}
-	// Avant le 5, des messages de « a » manquent encore.
+	// Before the 5th, some messages of "a" are still missing.
 	assert a.state.emails.map(it.subject) == ['a9', 'b8', 'b7', 'a6', 'a5']
 	assert a.state.can_load_more()
 	a.state.sync_pending = false
@@ -94,16 +94,16 @@ fn test_common_view_and_its_messages() {
 	a.handle('email_b/in#8')
 	assert a.state.opened_email?.account_id == 'b'
 	a.handle('btn_compose')
-	assert a.state.draft.account_id == 'b', 'le compte du message ouvert'
+	assert a.state.draft.account_id == 'b', 'the account of the open message'
 
 	a.handle('show_mail_a/in#9')
 	assert a.state.shows_all_inboxes() && a.state.selected_email_id == 'a/in#9'
 	a.handle('folder_a/in')
 	assert a.state.emails.all(it.account_id == 'a')
 	a.handle('show_mail_')
-	assert a.state.shows_all_inboxes(), 'des messages de plusieurs comptes sont annoncés'
+	assert a.state.shows_all_inboxes(), 'messages of several accounts are announced'
 
-	// Il ne reste qu'un compte : la vue commune n'a plus de sens.
+	// Only one account remains: the common view no longer makes sense.
 	a.remove_account('a')!
 	a.handle('refresh')
 	assert a.state.selected_folder_id == 'b/in'

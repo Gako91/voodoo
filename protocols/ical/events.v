@@ -3,8 +3,8 @@ module ical
 import time
 import domain
 
-// Reading est le contenu d'un fichier iCalendar ; `skipped` nomme les événements
-// dont la répétition n'a pas pu être calculée.
+// Reading is the content of an iCalendar file; `skipped` names the events whose
+// recurrence could not be computed.
 pub struct Reading {
 pub mut:
 	events  []domain.Event
@@ -12,13 +12,13 @@ pub mut:
 }
 
 struct Occurrence {
-	key   i64 // instant prévu par la règle, qui identifie l'occurrence
+	key   i64 // instant set by the rule, which identifies the occurrence
 	start time.Time
 	end   time.Time
 }
 
-// read_events renvoie chaque occurrence comprise entre `from` et `to`, à l'heure
-// de cet ordinateur.
+// read_events returns every occurrence between `from` and `to`, in this
+// computer's time.
 pub fn read_events(source string, from time.Time, to time.Time) Reading {
 	mut reading := Reading{}
 	for calendar in parse(source).children {
@@ -26,7 +26,7 @@ pub fn read_events(source string, from time.Time, to time.Time) Reading {
 			continue
 		}
 		events := calendar.children.filter(it.name == 'VEVENT')
-		// Une occurrence modifiée à part remplace celle que prévoit la règle.
+		// An occurrence edited separately replaces the one set by the rule.
 		mut replaced := map[string]bool{}
 		for event in events {
 			if p := event.get('RECURRENCE-ID') {
@@ -35,7 +35,7 @@ pub fn read_events(source string, from time.Time, to time.Time) Reading {
 				}
 			}
 		}
-		// Un seul invité suffit : le fichier est envoyé d'un bloc.
+		// A single attendee is enough: the file is sent as a whole.
 		meetings := events.filter(it.get('ATTENDEE') != none).map(it.text('UID'))
 		for event in events {
 			read_event(event, calendar, replaced, meetings, from, to, mut reading)
@@ -89,7 +89,7 @@ fn read_event(event Component, calendar Component, replaced map[string]bool, mee
 	}
 }
 
-// repetition n'est vide que pour une date unique.
+// repetition is only empty for a single date.
 fn repetition(event Component) string {
 	for name in ['RRULE', 'RDATE', 'RECURRENCE-ID'] {
 		if p := event.get(name) {
@@ -99,7 +99,7 @@ fn repetition(event Component) string {
 	return ''
 }
 
-// all_starts applique la règle de répétition, les ajouts et les exceptions.
+// all_starts applies the recurrence rule, the additions and the exceptions.
 fn all_starts(event Component, calendar Component, start Moment, start_property Property, to time.Time) ![]Moment {
 	zone := find_zone(start_property, calendar)
 	last := time.days_from_unix_epoch(to.year, to.month, to.day) + 1
@@ -128,7 +128,7 @@ fn all_starts(event Component, calendar Component, start Moment, start_property 
 			continue
 		}
 		for value in p.value.split(',') {
-			// Une période `début/fin` ne compte que par son début.
+			// Only the start of a `start/end` period counts.
 			one := Property{
 				...p
 				value: value.all_before('/')
@@ -156,7 +156,7 @@ fn property_key(p Property, calendar Component) ?i64 {
 	return instant_in(find_zone(p, calendar), m)
 }
 
-// event_length renvoie la durée en secondes.
+// event_length returns the duration in seconds.
 fn event_length(event Component, calendar Component, start Moment, start_property Property, is_all_day bool) i64 {
 	if p := event.get('DTEND') {
 		if end := parse_moment(p.value) {
@@ -174,7 +174,7 @@ fn event_length(event Component, calendar Component, start Moment, start_propert
 
 fn locate(m Moment, zone ?Zone, length i64, is_all_day bool) Occurrence {
 	if is_all_day {
-		// La fin annoncée est le lendemain ; Voodoo garde le dernier jour.
+		// The announced end is the day after; Voodoo keeps the last day.
 		days := if length > day_seconds { int((length - 1) / day_seconds) } else { 0 }
 		return Occurrence{
 			key:   m.flat()
@@ -197,7 +197,7 @@ fn locate(m Moment, zone ?Zone, length i64, is_all_day bool) Occurrence {
 	}
 }
 
-// local_time donne l'heure affichée par cet ordinateur, sans fuseau attaché.
+// local_time gives the time shown by this computer, with no zone attached.
 fn local_time(instant i64) time.Time {
 	t := time.unix(instant).local()
 	return time.new(

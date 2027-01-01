@@ -4,14 +4,14 @@ import os
 
 fn test_safe_filename() {
 	for raw, expected in {
-		'rapport été.pdf':      'rapport été.pdf'
+		'report été.pdf':       'report été.pdf'
 		'../../.bashrc':        '_.._.bashrc'
 		'/etc/passwd':          '_etc_passwd'
 		'C:\\x\\a.txt':         'C__x_a.txt'
 		'.profile':             'profile'
-		'..':                   'piece-jointe'
-		'':                     'piece-jointe'
-		'facture\u202efdp.exe': 'facturefdp.exe'
+		'..':                   'attachment'
+		'':                     'attachment'
+		'invoice\u202efdp.exe': 'invoicefdp.exe'
 		'a\nb\0c.txt':          'a_b_c.txt'
 	} {
 		assert safe_filename(raw) == expected, raw
@@ -26,17 +26,17 @@ fn test_download_never_overwrites() {
 		os.rmdir_all(dir) or {}
 	}
 	os.mkdir_all(dir)!
-	os.write_file(os.join_path(dir, 'a.txt'), 'ancien')!
-	os.symlink(os.join_path(dir, 'cible'), os.join_path(dir, 'a (2).txt'))!
+	os.write_file(os.join_path(dir, 'a.txt'), 'old')!
+	os.symlink(os.join_path(dir, 'target'), os.join_path(dir, 'a (2).txt'))!
 
 	mut d := new_download(dir)!
-	d.write('nou'.bytes())!
-	d.write('veau'.bytes())!
+	d.write('ne'.bytes())!
+	d.write('w'.bytes())!
 	path := d.commit('a.txt')!
 	assert os.file_name(path) == 'a (3).txt'
-	assert os.read_file(path)! == 'nouveau'
-	assert os.read_file(os.join_path(dir, 'a.txt'))! == 'ancien'
-	assert !os.exists(os.join_path(dir, 'cible'))
+	assert os.read_file(path)! == 'new'
+	assert os.read_file(os.join_path(dir, 'a.txt'))! == 'old'
+	assert !os.exists(os.join_path(dir, 'target'))
 
 	mut failed := new_download(dir)!
 	failed.write('x'.bytes())!

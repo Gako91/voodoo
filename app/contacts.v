@@ -1,15 +1,16 @@
 module app
 
 import domain
+import i18n
 import rand
 import storage
 import time
 
-// check_contact_form refuse d'abandonner une saisie sans décision explicite.
+// check_contact_form refuses to drop unsaved input without an explicit decision.
 fn (a &App) check_contact_form() ! {
 	a.state.check_online_edit()!
 	if a.state.editing_contact && a.state.contact_form != a.state.contact_form_start {
-		return error("Enregistrez ou annulez d'abord la fiche en cours")
+		return error(i18n.tr('Save or cancel the current contact first'))
 	}
 }
 
@@ -66,7 +67,7 @@ fn (mut a App) save_contact() ! {
 	repo.save_contact(contact)!
 	a.state.selected_contact_id = contact.id
 	a.state.editing_contact = false
-	a.state.set_success('Contact enregistré')
+	a.state.set_success(i18n.tr('Contact saved'))
 }
 
 fn (mut a App) delete_contact() ! {
@@ -83,23 +84,23 @@ fn (mut a App) delete_contact() ! {
 	repo.delete_contact(contact.id)!
 	a.state.selected_contact_id = ''
 	a.state.editing_contact = false
-	a.state.set_success('Contact supprimé')
+	a.state.set_success(i18n.tr('Contact deleted'))
 }
 
-// recipients renvoie les adresses proposées pendant la saisie d'un destinataire.
+// recipients returns the addresses suggested while a recipient is being typed.
 pub fn (mut a App) recipients() ![]domain.EmailAddress {
 	mut repo := storage.new_contact_repository(&a.db)
 	return repo.list_addresses()!
 }
 
-// can_be_contact écarte les adresses de l'utilisateur et les expéditeurs sans adresse.
+// can_be_contact rules out the user's own addresses and senders without an address.
 pub fn (s AppState) can_be_contact(person domain.EmailAddress) bool {
 	return person.address.contains('@')
 		&& !s.accounts.any(it.email_address.to_lower() == person.address.to_lower())
 }
 
-// add_sender crée la fiche de l'expéditeur d'un message : dans le carnet en
-// ligne du compte qui l'a reçu, sinon sur cet ordinateur.
+// add_sender creates a contact for the sender of a message: in the online address
+// book of the account that received it, otherwise on this computer.
 fn (mut a App) add_sender(email_id string) ! {
 	mut mails := storage.new_mail_repository(&a.db)
 	email := mails.get_email_by_id(email_id)!
@@ -108,14 +109,14 @@ fn (mut a App) add_sender(email_id string) ! {
 	}
 	mut repo := storage.new_contact_repository(&a.db)
 	if email.from.address.to_lower() in repo.known_addresses()! {
-		a.state.set_status('Cette adresse est déjà dans vos contacts')
+		a.state.set_status(i18n.tr('This address is already in your contacts'))
 		return
 	}
 	contact := domain.new_sender_contact(email.from)
 	if account := a.state.account(email.account_id) {
 		books := repo.list_books()!.filter(it.account_id == account.id && it.can_edit)
 		if account.uses_graph() || books.len > 0 {
-			// L'enregistrement en ligne ferme la fiche en cours.
+			// Saving online closes the contact being edited.
 			a.check_contact_form()!
 			a.request_online_edit(
 				account: account
@@ -137,7 +138,7 @@ fn (mut a App) add_sender(email_id string) ! {
 		vcard_uid:  id
 		account_id: local_id
 	})!
-	a.state.set_success('Contact ajouté : ${contact.full_name()}')
+	a.state.set_success(i18n.tr('Contact added: {0}', contact.full_name()))
 }
 
 fn (mut a App) write_to_contact() {
@@ -149,12 +150,12 @@ fn (mut a App) write_to_contact() {
 	}
 }
 
-// editable_books sont les carnets CardDAV qui acceptent de nouvelles fiches.
+// editable_books are the CardDAV address books that accept new contacts.
 pub fn (s AppState) editable_books() []domain.AddressBook {
 	return s.books.filter(it.can_edit)
 }
 
-// default_contacts est le carnet proposé pour une nouvelle fiche.
+// default_contacts is the address book suggested for a new contact.
 fn (s AppState) default_contacts() string {
 	accounts := s.graph_accounts()
 	if accounts.len > 0 {
@@ -164,22 +165,24 @@ fn (s AppState) default_contacts() string {
 	return if books.len > 0 { books[0].id } else { local_id }
 }
 
-// can_edit_contact écarte les fiches d'un carnet en lecture seule.
+// can_edit_contact rules out the contacts of a read-only address book.
 pub fn (s AppState) can_edit_contact(contact domain.Contact) bool {
 	return contact.book_id == '' || s.editable_books().any(it.id == contact.book_id)
 }
 
-// contact_account trouve le compte où écrire cette fiche.
+// contact_account finds the account through which to write this contact.
 fn (s AppState) contact_account(contact domain.Contact) !domain.Account {
-	account := s.account(contact.account_id) or { return error('Ce compte n’existe plus') }
+	account := s.account(contact.account_id) or {
+		return error(i18n.tr('This account no longer exists'))
+	}
 	if account.contacts_url() == '' {
-		return error('Ce compte ne donne pas accès à ses contacts')
+		return error(i18n.tr('This account does not give access to its contacts'))
 	}
 	return account
 }
 
-// choose_contacts change le carnet d'une fiche en cours de création. `id` désigne
-// un compte Outlook, un carnet CardDAV ou cet ordinateur.
+// choose_contacts changes the address book of a contact being created. `id` stands
+// for an Outlook account, a CardDAV address book or this computer.
 fn (mut a App) choose_contacts(id string) {
 	if a.state.contact_form.id != '' {
 		return

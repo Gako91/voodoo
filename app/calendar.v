@@ -1,6 +1,7 @@
 module app
 
 import domain
+import i18n
 import rand
 import storage
 import time
@@ -14,11 +15,11 @@ fn (mut a App) show_today() {
 	a.state.month = time.now()
 }
 
-// new_event ouvre un formulaire vide pour `date` (AAAA-MM-JJ), ou aujourd'hui.
+// new_event opens an empty form for `date` (YYYY-MM-DD), or today.
 fn (mut a App) new_event(date string) ! {
 	a.state.check_online_edit()!
 	if a.state.editing_event && a.state.event_form.id == '' && date != '' {
-		// Un événement en cours de création change simplement de jour.
+		// An event being created simply moves to another day.
 		a.state.event_form.start_date = date
 		a.state.event_form.end_date = date
 		return
@@ -36,15 +37,15 @@ fn (mut a App) new_event(date string) ! {
 	a.state.viewed_event = none
 }
 
-// check_event_form refuse d'abandonner une saisie sans décision explicite.
+// check_event_form refuses to drop unsaved input without an explicit decision.
 fn (a &App) check_event_form() ! {
 	a.state.check_online_edit()!
 	if a.state.editing_event && a.state.event_form != a.state.event_form_start {
-		return error("Enregistrez ou annulez d'abord l'événement en cours")
+		return error(i18n.tr('Save or cancel the current event first'))
 	}
 }
 
-// open_event ouvre un événement : modifiable s'il est local, sinon en lecture.
+// open_event opens an event: editable if it is local, read-only otherwise.
 fn (mut a App) open_event(id string) ! {
 	a.check_event_form()!
 	mut repo := storage.new_calendar_repository(&a.db)
@@ -90,7 +91,7 @@ fn (mut a App) save_event() ! {
 	repo.save_event(event)!
 	a.state.editing_event = false
 	a.state.month = event.start_time
-	a.state.set_success('Événement enregistré')
+	a.state.set_success(i18n.tr('Event saved'))
 }
 
 fn (mut a App) delete_event() ! {
@@ -106,15 +107,15 @@ fn (mut a App) delete_event() ! {
 	}
 	repo.delete_event(event.id)!
 	a.state.editing_event = false
-	a.state.set_success('Événement supprimé')
+	a.state.set_success(i18n.tr('Event deleted'))
 }
 
 pub fn (s AppState) editable_calendars() []domain.Calendar {
 	return s.calendars.filter(it.can_edit)
 }
 
-// default_calendar reçoit les nouveaux événements : celui que le
-// serveur désigne, ou le seul agenda en ligne.
+// default_calendar receives new events: the one the server designates, or the
+// only online calendar.
 fn (s AppState) default_calendar() string {
 	calendars := s.editable_calendars()
 	for calendar in calendars {
@@ -133,12 +134,12 @@ fn (s AppState) can_edit(event domain.Event) bool {
 	return calendar.can_edit && !event.is_meeting
 }
 
-// calendar_account trouve le compte où écrire dans cet agenda.
+// calendar_account finds the account through which to write to this calendar.
 fn (s AppState) calendar_account(calendar_id string) !domain.Account {
 	for calendar in s.editable_calendars() {
 		if calendar.id == calendar_id {
 			return s.account(calendar.account_id) or { break }
 		}
 	}
-	return error('Cet agenda n’est plus disponible')
+	return error(i18n.tr('This calendar is no longer available'))
 }

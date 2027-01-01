@@ -4,7 +4,7 @@ import os
 import time
 
 fn testsuite_begin() {
-	// Les heures attendues sont celles de Paris, où que tourne le test.
+	// The expected times are those of Paris, wherever the test runs.
 	os.setenv('TZ', 'Europe/Paris', true)
 }
 
@@ -23,16 +23,16 @@ fn event(lines string) string {
 }
 
 fn test_text_and_folded_lines() {
-	source := calendar('BEGIN:VEVENT\nUID:u\nSUMMARY:Réunion\\, sal\n le 2\nDESCRIPTION;ALTREP="http://a:b;c":un\\ndeux\\\\\nLOCATION:Lyon\nDTSTART:20261226T100000\nDURATION:PT1H30M\nEND:VEVENT')
+	source := calendar('BEGIN:VEVENT\nUID:u\nSUMMARY:Café\\, roo\n m 2\nDESCRIPTION;ALTREP="http://a:b;c":one\\ntwo\\\\\nLOCATION:Lyon\nDTSTART:20261226T100000\nDURATION:PT1H30M\nEND:VEVENT')
 	e := read_events(source, time.new(year: 2026, month: 1, day: 1), time.new(
 		year:  2027
 		month: 1
 		day:   1
 	)).events[0]
-	assert e.title == 'Réunion, salle 2'
-	assert e.description == 'un\ndeux\\'
+	assert e.title == 'Café, room 2'
+	assert e.description == 'one\ntwo\\'
 	assert e.location == 'Lyon'
-	assert e.start_time.format() == '2026-12-26 10:00', 'heure flottante'
+	assert e.start_time.format() == '2026-12-26 10:00', 'floating time'
 	assert e.end_time.format() == '2026-12-26 11:30'
 }
 
@@ -42,7 +42,7 @@ fn test_zones() {
 	assert starts(event('DTSTART;TZID=/mozilla.org/2005/America/New_York:20260701T100000')) == [
 		'2026-07-01 16:00',
 	]
-	// Nom propre à Windows : le fichier décrit lui-même le fuseau.
+	// Name specific to Windows: the file itself describes the time zone.
 	windows := 'BEGIN:VTIMEZONE\nTZID:Tokyo Standard Time\nBEGIN:STANDARD\nDTSTART:16010101T000000\nTZOFFSETFROM:+0900\nTZOFFSETTO:+0900\nEND:STANDARD\nEND:VTIMEZONE\n'
 	assert starts(windows + event('DTSTART;TZID=Tokyo Standard Time:20260701T100000')) == [
 		'2026-07-01 03:00',
@@ -92,7 +92,7 @@ fn test_unknown_rules_are_reported() {
 	reading := read_events(calendar(event('DTSTART:20261224T100000\nRRULE:FREQ=YEARLY;BYWEEKNO=20')),
 		time.new(year: 2026, month: 1, day: 1), time.new(year: 2028, month: 1, day: 1))
 	assert reading.skipped == ['x']
-	assert reading.events.len == 1, 'la première date reste affichée'
+	assert reading.events.len == 1, 'the first date is still shown'
 }
 
 fn test_broken_files_never_fail() {

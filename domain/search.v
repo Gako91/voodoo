@@ -1,6 +1,6 @@
 module domain
 
-// search_words découpe une recherche ; un signe isolé n'est pas un mot.
+// search_words splits a search; a lone sign is not a word.
 pub fn search_words(text string) []string {
 	mut words := []string{}
 	for word in text.bytes().map(if it < 32 || it == 127 { u8(` `) } else { it }).bytestr().fields() {
@@ -11,29 +11,29 @@ pub fn search_words(text string) []string {
 	return words
 }
 
-// MailQuery décrit ce qu'on cherche : des mots, ou les messages non lus.
+// MailQuery describes what to look for: words, or unread messages.
 pub struct MailQuery {
 pub:
 	words     []string
 	is_unread bool
 }
 
-// searches dit si ce dossier est à parcourir : les non lus de la corbeille, des
-// indésirables et des brouillons n'attendent personne.
+// searches tells whether to go through this folder: nobody is waiting for unread
+// messages in trash, junk or drafts.
 pub fn (q MailQuery) searches(folder Folder) bool {
 	return !folder.is_view && (!q.is_unread || folder.folder_type !in [.trash, .spam, .drafts])
 }
 
-// FoundMailbox est ce qu'une recherche sur le serveur apprend sur un dossier.
+// FoundMailbox is what a search on the server tells about a folder.
 pub struct FoundMailbox {
 pub:
 	folder       Folder
 	uid_validity u32
-	checked      []u32 // messages déjà connus, dont l'état a été relu
+	checked      []u32 // messages already known, whose state was read again
 	flags        []MessageFlags
-	emails       []Email // trouvés, encore inconnus
-	matches      []u32   // tous ceux que le serveur a trouvés, présents dans Voodoo
-	has_more     bool    // d'autres résultats restent à lire
+	emails       []Email // found, not known yet
+	matches      []u32   // all those the server found that are in Voodoo
+	has_more     bool    // more results remain to be read
 }
 
 pub struct FoundMail {

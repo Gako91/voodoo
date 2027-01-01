@@ -1,6 +1,6 @@
 module ical
 
-// Property est une ligne iCalendar : `NOM;PARAM=x:valeur`.
+// Property is an iCalendar line: `NAME;PARAM=x:value`.
 struct Property {
 	name   string
 	params map[string]string
@@ -14,8 +14,8 @@ mut:
 	children   []Component
 }
 
-// parse lit les composants d'un fichier iCalendar (RFC 5545). Les lignes
-// illisibles sont ignorées.
+// parse reads the components of an iCalendar file (RFC 5545). Unreadable lines are
+// ignored.
 fn parse(source string) Component {
 	unfolded := source.replace('\r\n', '\n').replace('\n ', '').replace('\n\t', '')
 	mut stack := [Component{}]
@@ -34,7 +34,7 @@ fn parse(source string) Component {
 			stack[stack.len - 1].properties << property
 		}
 	}
-	// Un fichier tronqué garde ce qui a été lu.
+	// A truncated file keeps what has been read.
 	for stack.len > 1 {
 		done := stack.pop()
 		stack[stack.len - 1].children << done
@@ -42,7 +42,7 @@ fn parse(source string) Component {
 	return stack[0]
 }
 
-// split_line sépare le nom et les paramètres, encore bruts, de la valeur.
+// split_line separates the name and the parameters, still raw, from the value.
 fn split_line(line string) ?([]string, string) {
 	mut quoted := false
 	mut cuts := []int{}
@@ -76,7 +76,7 @@ fn parse_line(line string) ?Property {
 	for field in head[1..] {
 		key := field.all_before('=').to_upper()
 		text := field.all_after('=').trim('"')
-		// « TYPE=work;TYPE=cell » équivaut à « TYPE=work,cell ».
+		// "TYPE=work;TYPE=cell" is equivalent to "TYPE=work,cell".
 		params[key] = if key in params { params[key] + ',' + text } else { text }
 	}
 	return Property{

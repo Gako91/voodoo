@@ -2,14 +2,15 @@ module storage
 
 import db.sqlite
 import domain
+import i18n
 import json2
 import time
 
 const email_columns = 'id, account_id, folder_id, message_id, subject, from_name, from_address, body_html, date, is_read, is_flagged, is_draft, priority, in_reply_to, created_at, uid, to_list, cc_list, reply_to_list, attachments, html_known, is_apart'
-// La mise en page peut contenir des images : seule sa présence est lue ici.
+// The formatted version may contain images: only its presence is read here.
 const email_list_columns = "id, account_id, folder_id, message_id, subject, from_name, from_address, coalesce(body_html, '') != '', date, is_read, is_flagged, is_draft, priority, in_reply_to, created_at, uid, to_list, cc_list, reply_to_list, attachments, html_known, is_apart"
 const preview_length = 300
-// INSERT OR REPLACE effacerait l'ancienne ligne sans prévenir l'index de recherche.
+// INSERT OR REPLACE would erase the old row without telling the search index.
 const email_replacement = 'read_here = 0, ' +
 	(email_columns + ', body_text').split(', ').map('${it} = excluded.${it}').join(', ')
 
@@ -27,27 +28,27 @@ pub fn new_mail_repository(db &Database) MailRepository {
 pub fn (mut r MailRepository) get_email_by_id(id string) !domain.Email {
 	rows := r.db.db.exec_param('SELECT ${email_list_columns}, body_text FROM emails WHERE id = ?;', id)!
 	if rows.len == 0 {
-		return error('Message introuvable')
+		return error(i18n.tr('Message not found'))
 	}
 	return email_from_row(rows[0])
 }
 
-// list_emails renvoie les `limit` messages les plus récents ; leur texte est réduit à un aperçu
-// et le corps HTML est omis. Les résultats de recherche plus anciens n'y sont pas : la
-// liste aurait un trou.
+// list_emails returns the `limit` most recent messages; their text is cut down to a
+// preview and the HTML body is left out. Older search results are not included: the
+// list would have a gap.
 pub fn (mut r MailRepository) list_emails(folder_id string, limit int) ![]domain.Email {
 	rows := r.db.db.exec_param('SELECT ${email_list_columns}, substr(body_text, 1, ${preview_length}) FROM emails WHERE folder_id = ? AND is_apart = 0 ORDER BY date DESC, uid DESC LIMIT ${limit};',
 		folder_id)!
 	return rows.map(email_from_row(it))
 }
 
-// list_inboxes réunit les réceptions de tous les comptes. La liste s'arrête à la
-// première date où l'une d'elles n'est plus complète : plus loin, il manquerait
-// des messages sans que rien ne le montre.
+// list_inboxes gathers the inboxes of all accounts. The list stops at the first date
+// where one of them is no longer complete: further on, messages would be missing
+// with nothing to show it.
 pub fn (mut r MailRepository) list_inboxes(limit int) ![]domain.Email {
 	mut complete_from := ''
-	// Le plus petit numéro est le plus ancien arrivé, même si un message a été
-	// déplacé vers la réception depuis.
+	// The lowest number is the earliest arrival, even if a message was moved to the
+	// inbox since.
 	for row in r.db.db.exec("SELECT (SELECT date FROM emails WHERE folder_id = folders.id AND is_apart = 0 ORDER BY uid LIMIT 1) FROM folders WHERE folder_type = 'inbox' AND has_older = 1;")! {
 		if row.vals[0] > complete_from {
 			complete_from = row.vals[0]
@@ -58,9 +59,9 @@ pub fn (mut r MailRepository) list_inboxes(limit int) ![]domain.Email {
 	return rows.map(email_from_row(it))
 }
 
-// list_unread réunit les messages non lus d'un compte, et ceux de `kept`, lus
-// depuis l'ouverture de la liste. Chez Gmail, un message figure dans plusieurs
-// dossiers : il n'est montré qu'une fois, et pas s'il a été lu dans l'un d'eux.
+// list_unread gathers an account's unread messages, and those in `kept`, read since
+// the list was opened. In Gmail, a message appears in several folders: it is shown
+// only once, and not at all if it was read in one of them.
 pub fn (mut r MailRepository) list_unread(account_id string, kept []string, limit int) ![]domain.Email {
 	listed := "%.folder_type NOT IN ('trash', 'spam', 'drafts') AND %.is_view = 0"
 	rank := "(%.holds_all, %.folder_type != 'inbox', %.id)"
@@ -140,13 +141,13 @@ pub fn (mut r MailRepository) save_email(email domain.Email) ! {
 	])!
 }
 
-// body_html renvoie la mise en page d'origine : à nettoyer avant de l'afficher.
+// body_html returns the original formatted version: clean it before displaying it.
 pub fn (mut r MailRepository) body_html(id string) !string {
 	rows := r.db.db.exec_param('SELECT body_html FROM emails WHERE id = ?;', id)!
 	return if rows.len == 0 { '' } else { rows[0].vals[0] }
 }
 
-// save_html garde la mise en page lue après coup ; vide, le message n'en a pas.
+// save_html keeps the formatted version read afterwards; empty, the message has none.
 pub fn (mut r MailRepository) save_html(id string, html string) ! {
 	r.db.db.exec_param2('UPDATE emails SET body_html = ?, html_known = 1 WHERE id = ?;', html, id)!
 }
@@ -155,7 +156,7 @@ pub fn (mut r MailRepository) delete_email(id string) ! {
 	r.db.db.exec_param('DELETE FROM emails WHERE id = ?;', id)!
 }
 
-// message_ids renvoie les Message-ID présents pour un compte.
+// message_ids returns the Message-IDs present for an account.
 pub fn (mut r MailRepository) message_ids(account_id string) !map[string]bool {
 	mut found := map[string]bool{}
 	for row in r.db.db.exec_param("SELECT DISTINCT message_id FROM emails WHERE account_id = ? AND message_id != '';",
@@ -165,14 +166,14 @@ pub fn (mut r MailRepository) message_ids(account_id string) !map[string]bool {
 	return found
 }
 
-// mark_read retient la lecture ; read_here reste à 1 tant que le serveur
-// l'ignore. Renvoie false si le message était déjà lu.
+// mark_read remembers the read; read_here stays at 1 as long as the server does not
+// know. Returns false if the message was already read.
 pub fn (mut r MailRepository) mark_read(id string) !bool {
 	r.db.db.exec_param('UPDATE emails SET is_read = 1, read_here = 1 WHERE id = ? AND is_read = 0;', id)!
 	return r.db.db.get_affected_rows_count() > 0
 }
 
-// unsent_reads renvoie, par dossier, les lectures que le serveur ignore.
+// unsent_reads returns, per folder, the reads the server does not know about.
 pub fn (mut r MailRepository) unsent_reads() ![]domain.ReadMarks {
 	mut marks := []domain.ReadMarks{}
 	mut uids := map[string][]u32{}
@@ -191,7 +192,7 @@ pub fn (mut r MailRepository) unsent_reads() ![]domain.ReadMarks {
 	return marks
 }
 
-// reads_sent retient que le serveur connaît désormais ces lectures.
+// reads_sent remembers that the server now knows about these reads.
 pub fn (mut r MailRepository) reads_sent(marks domain.ReadMarks) ! {
 	r.db.transaction('reads_sent', fn [mut r, marks] () ! {
 		for uid in marks.uids {
@@ -201,7 +202,7 @@ pub fn (mut r MailRepository) reads_sent(marks domain.ReadMarks) ! {
 	})!
 }
 
-// unread_counts renvoie le nombre de messages non lus par dossier.
+// unread_counts returns the number of unread messages per folder.
 pub fn (mut r MailRepository) unread_counts() !map[string]int {
 	mut counts := map[string]int{}
 	for row in r.db.db.exec('SELECT folder_id, count(*) FROM emails WHERE is_read = 0 AND is_apart = 0 GROUP BY folder_id;')! {

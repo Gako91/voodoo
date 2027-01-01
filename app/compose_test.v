@@ -6,8 +6,8 @@ import storage
 fn new_test_app() !App {
 	mut a := new_application(':memory:')!
 	form := domain.AccountForm{
-		name:  'Moi'
-		email: 'moi@example.com'
+		name:  'Me'
+		email: 'me@example.com'
 		host:  'smtp.example.com'
 	}
 	a.save_account(form.apply(domain.Account{ id: 'acc' })!)!
@@ -19,10 +19,10 @@ fn test_account_is_stored_and_removed() {
 	a.state.accounts = []
 	a.reload_accounts()!
 	account := a.state.accounts[0]
-	assert account.email_address == 'moi@example.com'
+	assert account.email_address == 'me@example.com'
 	assert account.outgoing.port == 465
 	assert account.outgoing.security == .ssl_tls
-	assert account.outgoing.username == 'moi@example.com'
+	assert account.outgoing.username == 'me@example.com'
 	a.remove_account('acc')!
 	assert a.state.accounts.len == 0
 }
@@ -31,7 +31,7 @@ fn test_invalid_account_forms_are_refused() {
 	valid := domain.AccountForm{ email: 'a@b.fr', host: 'smtp.b.fr' }
 	valid.apply(domain.Account{})!
 	for form in [
-		domain.AccountForm{ ...valid, email: 'pas une adresse' },
+		domain.AccountForm{ ...valid, email: 'not an address' },
 		domain.AccountForm{ ...valid, host: '' },
 		domain.AccountForm{ ...valid, port: '99999' },
 		domain.AccountForm{ ...valid, security: 'none' },
@@ -54,32 +54,32 @@ fn test_failed_send_keeps_draft_and_success_clears_it() {
 	mut a := new_test_app()!
 	a.open_compose()
 	if _ := a.queue_send() {
-		assert false, 'un destinataire est obligatoire'
+		assert false, 'a recipient is required'
 	}
 	a.apply_fields({
 		'compose_to':   '"Dupont, Jean" <jean@example.com>, b@example.com'
-		'compose_body': 'Bonjour'
+		'compose_body': 'Hello'
 	})
 	a.queue_send()!
 	if _ := a.queue_send() {
-		assert false, 'double envoi'
+		assert false, 'sent twice'
 	}
-	job := a.take_send_job() or { panic('envoi attendu') }
+	job := a.take_send_job() or { panic('expected a request') }
 	email := job.draft.to_email(job.account)!
 	assert email.to.len == 2
 	assert email.to[0].name == 'Dupont, Jean'
 	assert a.take_send_job() == none
 
 	a.apply_fields({
-		'compose_body': 'modifié pendant envoi'
+		'compose_body': 'changed while sending'
 	})
-	a.finish_send('panne')
-	assert a.state.draft.body == 'Bonjour'
+	a.finish_send('outage')
+	assert a.state.draft.body == 'Hello'
 	assert a.state.current_view == .compose
-	assert a.state.status_message.contains('panne')
+	assert a.state.status_message.contains('outage')
 
 	a.queue_send()!
-	a.take_send_job() or { panic('envoi attendu') }
+	a.take_send_job() or { panic('expected a request') }
 	a.finish_send('')
 	assert a.state.draft == domain.Draft{}
 	assert a.state.current_view == .mail
@@ -102,9 +102,9 @@ fn test_new_message_leaves_from_the_shown_account() {
 	a.handle('folder_a/in')
 	a.handle('btn_compose')
 	assert a.state.draft.account_id == 'a'
-	// Un message commencé garde son expéditeur.
+	// A message already started keeps its sender.
 	a.apply_fields({
-		'compose_subject': 'Bonjour'
+		'compose_subject': 'Hello'
 	})
 	a.handle('folder_b/in')
 	a.handle('btn_compose')

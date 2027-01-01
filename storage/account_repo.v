@@ -1,11 +1,12 @@
 module storage
 
 import domain
+import i18n
 import time
 
 const account_columns = 'id, name, email_address, account_type, incoming_host, incoming_port, incoming_security, incoming_username, outgoing_host, outgoing_port, outgoing_security, outgoing_username, is_active, created_at, updated_at, caldav_url, provider, signature, carddav_url'
 
-// AccountRepository conserve les comptes, sans aucun mot de passe.
+// AccountRepository stores the accounts, without any password.
 pub struct AccountRepository {
 pub mut:
 	db &Database
@@ -23,7 +24,7 @@ pub fn (mut r AccountRepository) list_accounts() ![]domain.Account {
 	for row in rows {
 		v := row.vals
 		provider := domain.OAuthProvider.from_string(v[16]) or {
-			return error('Compte ${v[0]} : fournisseur inconnu "${v[16]}"')
+			return error(i18n.tr('Account {0}: unknown provider "{1}"', v[0], v[16]))
 		}
 		uses_token := provider != .none
 		accounts << domain.Account{
@@ -31,7 +32,7 @@ pub fn (mut r AccountRepository) list_accounts() ![]domain.Account {
 			name:          v[1]
 			email_address: v[2]
 			account_type:  domain.AccountType.from_string(v[3]) or {
-				return error('Compte ${v[0]} : type inconnu "${v[3]}"')
+				return error(i18n.tr('Account {0}: unknown type "{1}"', v[0], v[3]))
 			}
 			incoming:      server_config(v[4], v[5], v[6], v[7], uses_token)!
 			outgoing:      server_config(v[8], v[9], v[10], v[11], uses_token)!
@@ -51,9 +52,9 @@ fn server_config(host string, port string, security string, username string, use
 	return domain.ServerConfig{
 		host:       host
 		port:       port.int()
-		// Une valeur inconnue ne doit jamais désactiver le chiffrement en silence.
+		// An unknown value must never silently turn encryption off.
 		security:   domain.SecurityType.from_string(security) or {
-			return error('Sécurité de connexion inconnue "${security}"')
+			return error(i18n.tr('Unknown connection security "{0}"', security))
 		}
 		username:   username
 		uses_token: uses_token
@@ -62,7 +63,7 @@ fn server_config(host string, port string, security string, username string, use
 
 pub fn (mut r AccountRepository) save_account(a domain.Account) ! {
 	if a.id == '' {
-		return error('Compte sans identifiant')
+		return error(i18n.tr('Account without an identifier'))
 	}
 	r.db.db.exec_param_many('INSERT OR REPLACE INTO accounts (${account_columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);', [
 		a.id,

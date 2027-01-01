@@ -1,6 +1,7 @@
 module storage
 
 import db.sqlite
+import domain
 
 @[heap]
 pub struct Database {
@@ -11,7 +12,7 @@ pub mut:
 pub fn open_database(path string) !Database {
 	mut db := sqlite.connect(path)!
 
-	// Initialisation du schéma de base de données
+	// Set up the database schema
 	db.exec('CREATE TABLE IF NOT EXISTS accounts (
 		id TEXT PRIMARY KEY,
 		name TEXT,
@@ -100,12 +101,12 @@ pub fn open_database(path string) !Database {
 		updated_at TEXT
 	);")!
 
-	// Bases créées avant l'ajout du surnom.
+	// Databases created before nicknames were added.
 	add_column(db, 'contacts', 'nickname', "TEXT NOT NULL DEFAULT ''")!
-	// Bases antérieures aux carnets CardDAV.
+	// Databases older than CardDAV address books.
 	add_column(db, 'contacts', 'book_id', "TEXT NOT NULL DEFAULT ''")!
 	migrate_contact_files(db)!
-	// Bases antérieures à la réception IMAP.
+	// Databases older than IMAP sync.
 	add_column(db, 'folders', 'uid_validity', 'INTEGER NOT NULL DEFAULT 0')!
 	add_column(db, 'folders', 'is_synced', 'INTEGER NOT NULL DEFAULT 0')!
 	migrate_older_mail(db)!
@@ -151,6 +152,8 @@ pub fn open_database(path string) !Database {
 		PRIMARY KEY (contact_id, position)
 	);')!
 
+	rename_labels(db)!
+
 	db.exec('CREATE TABLE IF NOT EXISTS settings (
 		key TEXT PRIMARY KEY,
 		value TEXT NOT NULL
@@ -172,7 +175,7 @@ pub fn open_database(path string) !Database {
 		updated_at TEXT
 	);')!
 
-	// Bases antérieures aux agendas Outlook.
+	// Databases older than Outlook calendars.
 	add_column(db, 'events', 'is_meeting', 'INTEGER NOT NULL DEFAULT 0')!
 	add_column(db, 'calendars', 'can_edit', 'INTEGER NOT NULL DEFAULT 0')!
 	add_column(db, 'calendars', 'is_default', 'INTEGER NOT NULL DEFAULT 0')!
@@ -186,17 +189,17 @@ pub fn open_database(path string) !Database {
 	}
 }
 
-// migrate_older_mail ajoute has_older aux bases antérieures à « Charger plus ».
+// migrate_older_mail adds has_older to databases older than "Load more".
 fn migrate_older_mail(db sqlite.DB) ! {
 	if 'has_older' !in db.columns('folders')! {
 		add_column(db, 'folders', 'has_older', 'INTEGER NOT NULL DEFAULT 0')!
-		// Seule une nouvelle lecture dira s'il reste des messages plus anciens.
+		// Only reading again will tell whether older messages remain.
 		db.exec('UPDATE folders SET is_synced = 0;')!
 	}
 }
 
-// migrate_event_files fait relire les agendas des bases antérieures à l'écriture
-// CalDAV : il y manque l'adresse de chaque événement.
+// migrate_event_files causes calendars to be read again in databases older than
+// CalDAV writing: they lack the address of each event.
 fn migrate_event_files(db sqlite.DB) ! {
 	if 'href' !in db.columns('events')! {
 		add_column(db, 'events', 'etag', "TEXT NOT NULL DEFAULT ''")!
@@ -205,13 +208,29 @@ fn migrate_event_files(db sqlite.DB) ! {
 	}
 }
 
-// migrate_contact_files fait relire les carnets des bases antérieures à l'écriture
-// CardDAV : il y manque la version de chaque fiche.
+// migrate_contact_files causes address books to be read again in databases older
+// than CardDAV writing: they lack the version of each contact.
 fn migrate_contact_files(db sqlite.DB) ! {
 	add_column(db, 'address_books', 'can_edit', 'INTEGER NOT NULL DEFAULT 0')!
 	if 'etag' !in db.columns('contacts')! {
 		db.exec("UPDATE address_books SET version = '';")!
 		add_column(db, 'contacts', 'etag', "TEXT NOT NULL DEFAULT ''")!
+	}
+}
+
+// rename_labels converts databases that stored contact labels in French.
+fn rename_labels(db sqlite.DB) ! {
+	for table in contact_detail_tables {
+		for old, label in {
+			'Travail':  domain.phone_work
+			'Domicile': domain.phone_home
+			'Autre':    domain.label_other
+		} {
+			db.exec_param_many('UPDATE ${table} SET label = ? WHERE label = ?;', [
+				label,
+				old,
+			])!
+		}
 	}
 }
 
@@ -221,7 +240,7 @@ fn add_column(db sqlite.DB, table string, column string, definition string) ! {
 	}
 }
 
-// transaction exécute `work` en tout ou rien.
+// transaction runs `work`, all or nothing.
 pub fn (mut d Database) transaction(name string, work fn () !) ! {
 	d.db.savepoint(name)!
 	work() or {

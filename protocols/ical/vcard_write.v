@@ -1,26 +1,27 @@
 module ical
 
 import domain
+import i18n
 import time
 
-// Detail est une adresse e-mail ou un numéro, avec son libellé.
+// Detail is an email address or a number, with its label.
 struct Detail {
 	label string
 	value string
 }
 
-// Mots de la norme pour les libellés connus.
+// Words of the standard for the known labels.
 const label_types = {
-	'mobile':   'CELL'
-	'travail':  'WORK'
-	'domicile': 'HOME'
-	'fax':      'FAX'
-	'autre':    'OTHER'
+	'mobile': 'CELL'
+	'work':   'WORK'
+	'home':   'HOME'
+	'fax':    'FAX'
+	'other':  'OTHER'
 }
 
-// new_card décrit un contact dans une fiche neuve.
+// new_card describes a contact in a new card.
 pub fn new_card(contact domain.Contact) string {
-	mut lines := ['VERSION:3.0', 'PRODID:-//Voodoo//Voodoo//FR', 'UID:${escape(contact.vcard_uid)}',
+	mut lines := ['VERSION:3.0', 'PRODID:-//Voodoo//Voodoo//EN', 'UID:${escape(contact.vcard_uid)}',
 		'N:;;;;', 'FN:']
 	patch_card(mut lines, domain.Contact{}, contact)
 	lines.prepend('BEGIN:VCARD')
@@ -28,8 +29,8 @@ pub fn new_card(contact domain.Contact) string {
 	return File{lines}.text()
 }
 
-// edit_card applique à la fiche ce qui diffère entre `before` et `contact`. Le
-// reste, photo comprise, est rendu tel quel ; sans différence, tout l'est.
+// edit_card applies to the card what differs between `before` and `contact`. The
+// rest, photo included, is returned as is; without a difference, everything is.
 pub fn edit_card(source string, before domain.Contact, contact domain.Contact) !string {
 	mut file := open_file(source)
 	mut first, mut last := -1, -1
@@ -46,11 +47,11 @@ pub fn edit_card(source string, before domain.Contact, contact domain.Contact) !
 		}
 	}
 	if last < 0 {
-		return error('la fiche du serveur est illisible')
+		return error(i18n.tr('the contact on the server is unreadable'))
 	}
 	mut lines := file.lines[first + 1..last].clone()
 	if value_of(lines, 'VERSION') == '2.1' {
-		return error('cette fiche est dans un format trop ancien pour être modifiée')
+		return error(i18n.tr('this contact is in a format too old to be edited'))
 	}
 	patch_card(mut lines, before, contact)
 	if lines == file.lines[first + 1..last] {
@@ -75,7 +76,7 @@ fn patch_card(mut lines []string, before domain.Contact, contact domain.Contact)
 		set_line(mut lines, 'FN', text_line('FN', contact.full_name()))
 	}
 	if contact.organization != before.organization {
-		// Les services de la société suivent son nom.
+		// The departments of the company follow its name.
 		set_line(mut lines, 'ORG', fields_line('ORG', value_of(lines, 'ORG'), 1, [
 			contact.organization,
 		]))
@@ -102,7 +103,7 @@ fn card_property(line string) Property {
 	return parse_line(unfold(line)) or { Property{} }
 }
 
-// value_of renvoie la valeur brute d'un champ, avec ses protections.
+// value_of returns the raw value of a field, with its escaping.
 fn value_of(lines []string, name string) string {
 	for line in lines {
 		p := card_property(line)
@@ -113,7 +114,7 @@ fn value_of(lines []string, name string) string {
 	return ''
 }
 
-// set_line remplace un champ, ou le retire si `line` est vide.
+// set_line replaces a field, or removes it if `line` is empty.
 fn set_line(mut lines []string, name string, line string) {
 	mut out := []string{cap: lines.len + 1}
 	mut done := line == ''
@@ -131,7 +132,7 @@ fn set_line(mut lines []string, name string, line string) {
 	lines = out.clone()
 }
 
-// fields_line réécrit les premiers champs d'une valeur et garde les suivants.
+// fields_line rewrites the first fields of a value and keeps the following ones.
 fn fields_line(name string, old string, count int, values []string) string {
 	mut fields := raw_fields(old)
 	for fields.len < count {
@@ -148,8 +149,8 @@ fn fields_line(name string, old string, count int, values []string) string {
 	return fold('${name}:${fields.join(';')}')
 }
 
-// set_details aligne les lignes EMAIL ou TEL sur la saisie. Une ligne inchangée
-// garde ses paramètres.
+// set_details brings the EMAIL or TEL lines in line with the input. An unchanged
+// line keeps its parameters.
 fn set_details(mut lines []string, name string, wanted []Detail) {
 	card := Component{
 		properties: lines.map(card_property(it))
@@ -160,7 +161,7 @@ fn set_details(mut lines []string, name string, wanted []Detail) {
 			found[i] = Detail{card.label(p, group_of(p)), detail_value(p)}
 		}
 	}
-	// D'abord les lignes identiques, puis de même valeur, puis de même libellé.
+	// Identical lines first, then those with the same value, then the same label.
 	mut owner := []int{len: wanted.len, init: -1}
 	for pass in 0 .. 3 {
 		for w, want in wanted {
@@ -219,7 +220,7 @@ fn group_of(p Property) string {
 	return if p.name.contains('.') { p.name.all_before_last('.') } else { '' }
 }
 
-// free_group trouve un préfixe « itemN » encore inutilisé.
+// free_group finds an "itemN" prefix that is still unused.
 fn free_group(lines []string, added []string) string {
 	mut n := 1
 	for {
@@ -241,8 +242,8 @@ fn with_value(line string, value string) string {
 	return fold('${kept.join(';')}:${escape(value)}')
 }
 
-// with_label change la catégorie d'une ligne. Un libellé libre demande une
-// seconde ligne, reliée par un préfixe commun.
+// with_label changes the category of a line. A custom label needs a second line,
+// linked by a common prefix.
 fn with_label(line string, label string, free string) (string, string) {
 	head, value := split_line(unfold(line)) or { return line, '' }
 	mut parts := [head[0]]

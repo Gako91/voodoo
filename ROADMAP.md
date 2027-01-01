@@ -1,52 +1,100 @@
-Phase 1 : Interaction UI & Navigation Dynamique (views & main.v)
-Fait :
-- Routage de navigation (nav_mail, nav_calendar, nav_contacts, nav_settings) et rendu HTML Vulpi.
-- Sélection de dossiers et e-mails, marquage « lu », réponse.
-- Formulaire d'envoi (compose.v) relié à SMTP, avec pièces jointes et brouillon persistant.
-- CRUD local des comptes, contacts et événements.
+# Roadmap
 
-Phase 2 : Requêtes SQL réelles & Persistance (storage)
-Fait :
-- AccountRepository, FolderRepository, MailRepository, ContactRepository, CalendarRepository, draft_repo et settings_repo avec SQLite paramétré.
-- Emplacement fixe de la base avec migration atomique (location.v) et téléchargements sécurisés (download.v).
-Reste :
-- Contraintes FOREIGN KEY (ON DELETE CASCADE) sur les tables de détails de contacts.
+## 1. Interface and navigation (`views`, `main.v`)
 
-Phase 3 : Protocoles Réseau & Sécurité (protocols & security)
-3.1 IMAP / SMTP / MIME :
-- Fait : dossiers et 50 derniers messages via une copie de net.imap corrigée pour Exchange (protocols/netimap), puis suivi de tous les messages déjà reçus et chargement des plus anciens à la demande (marquage « lu », déplacement et suppression par UID), décodage MIME / HTML→texte, téléchargement de pièces jointes, envoi SMTP par un client propre à Voodoo (net.smtp ne permet pas de fixer les en-têtes) avec pièces jointes (25 Mo max), réponses rattachées à leur conversation (Message-ID, In-Reply-To, References), réponse à tous, transfert avec les fichiers joints (lus sur le serveur au moment de l'envoi), copie dans « Envoyés » par APPEND (sauf Gmail et Outlook, qui la font eux-mêmes).
-- Fait : arrivée des messages signalée aussitôt par le serveur (IDLE, une connexion par compte ; sinon, réception toutes les 5 minutes) et annoncée par une notification, à désactiver dans les paramètres.
-- Fait : mise en page HTML des messages, lue avec ses images jointes, réécrite d'après une liste d'éléments permis puis affichée dans un cadre sans script ni requête ; images distantes à la demande, liens ouverts dans le navigateur, texte seul toujours disponible.
-- Fait : connexion OAuth2 de Google et Microsoft dans le navigateur (PKCE, retour sur cet ordinateur), jetons renouvelés avant leur fin, XOAUTH2 pour IMAP, IDLE et SMTP. L'identifiant client est saisi dans Voodoo.
-- Reste : essai avec un vrai compte Google (Microsoft : fait) ; identifiants client fournis avec Voodoo (vérification par Google nécessaire).
-3.2 Protocole CalDAV (caldav) :
-- Fait : lecture des agendas (découverte, REPORT, iCalendar avec fuseaux, répétitions et exceptions), d'un an avant à deux ans après aujourd'hui ; comparée à dateutil et essayée avec Radicale.
-- Fait : création, modification et suppression ; seules les lignes concernées du fichier changent, et rien n'est écrit si l'événement a changé ailleurs entre-temps (ETag). Pour un événement périodique, une seule date à la fois ; les réunions avec invités restent en lecture seule. Essayé avec Radicale.
-- Reste : modifier une série entière, créer une répétition, choix des agendas affichés, essai de l'agenda Google (jeton OAuth2).
-3.3 Protocole CardDAV (carddav) :
-- Fait : lecture des carnets (découverte, fiches demandées par lots, vCard 3.0 et 4.0) ; un carnet n'est relu que s'il a changé. Les groupes et les photos sont ignorés. Essayé avec Radicale.
-- Fait : création, modification et suppression ; seules les lignes concernées de la fiche changent, et rien n'est écrit si elle a changé ailleurs entre-temps (ETag). Essayé avec Radicale.
-- Reste : modifier les adresses postales ; essai avec Nextcloud et iCloud ; contacts Google (jeton OAuth2).
-3.4 Agendas et contacts Outlook (graph) :
-- Fait : lecture, création, modification et suppression par Microsoft Graph, avec un jeton distinct de celui du courrier ; seuls les champs modifiés sont envoyés. Les réunions avec invités restent en lecture seule (les modifier écrirait aux invités) ; pour un événement périodique, une seule date à la fois.
-- Reste : agendas partagés par d'autres personnes, réponses aux invitations.
-3.5 Sécurité (security) :
-- Fait : stockage des mots de passe, jetons durables et codes secrets dans le trousseau système (libsecret via Vulpi) dans credentials.v ; TLS avec certificats racine du système.
+Done:
+- Navigation (mail, calendar, contacts, settings) and HTML rendering in Vulpi.
+- Selecting folders and messages, marking as read, replying.
+- Compose form connected to SMTP, with attachments and a persistent draft.
+- Local creation, editing and deletion of accounts, contacts and events.
 
-Phase 4 : Synchronisation d'arrière-plan (sync_engine & services)
-- Fait : envoi, synchronisation mail et agendas, marquage « lu », téléchargement et sélecteur de fichiers exécutés sur le DispatchQueue Vulpi (13 workers), sans bloquer l'UI, avec remontée d'erreurs.
+## 2. Storage (`storage`)
 
-Phase 5 : Recherche, Polissage UI & Tests
-5.1 Recherche :
-- Fait : filtrage instantané côté page dans la liste affichée ; Entrée cherche dans tous les dossiers et comptes (FTS5, accents ignorés, début de mot accepté).
-- Fait : à la demande, recherche sur le serveur (IMAP SEARCH) dans tous les dossiers ; les messages trouvés sont gardés à part, sans trou dans la liste de leur dossier.
-- Fait : tous les messages non lus d'un compte, y compris ceux que Voodoo n'a pas encore reçus (IMAP SEARCH UNSEEN).
-5.2 Amélioration visuelle :
-- Fait : contacts proposés pendant la saisie des destinataires (À, Cc, Cci).
-- Fait : bulle au survol d'un expéditeur, pour l'ajouter aux contacts (Outlook ou locaux).
-- Fait : signature en texte par compte, visible dans la rédaction et changée avec l'expéditeur.
-- Fait : sélecteur de compte, dossiers usuels en icônes, réceptions de tous les comptes réunies, layout compact HTML/CSS, thème clair / sombre / système, raccourcis clavier.
-- Fait : visite guidée au premier lancement, puis à la demande, sur une application fictive en mémoire.
-5.3 Tests unitaires :
-- Fait : 46 fichiers *_test.v (ical/vcard_write, caldav/contacts_edit, ical/vcard, caldav/contacts, address_book, add_sender, ical/write, caldav/edit, signature, tour, reply, unread, all_inboxes, graph, online_edit, search, exchange, oauth, access, sign_in, html, html_safe, watcher, mail_watch, mail_search, thread, wire, mime, ical, caldav, calendar_sync, imap, smtp, mail_service, contact_repo, mail_repo, download, location, views, attachments, compose, draft, events, mail_sync, moves, main).
-- Reste : tests dédiés pour storage/account_repo.v, storage/folder_repo.v et storage/calendar_repo.v.
+Done:
+- Repositories for accounts, folders, mail, contacts, calendars, draft and settings, with parameterized SQLite queries.
+- Fixed location for the database with an atomic migration (`location.v`) and safe downloads (`download.v`).
+
+To do:
+- `FOREIGN KEY` constraints (`ON DELETE CASCADE`) on the contact detail tables.
+
+## 3. Network protocols and security (`protocols`, `security`)
+
+### 3.1 IMAP, SMTP, MIME
+
+Done:
+- Folders and the last 50 messages through a copy of `net.imap` fixed for Exchange (`protocols/netimap`), then tracking of every message already received and loading of older ones on demand (marking as read, moving and deleting by UID).
+- MIME decoding, HTML to text, attachment downloads.
+- Sending through Voodoo's own SMTP client (`net.smtp` does not allow setting headers), with attachments (25 MB at most), replies tied to their conversation (`Message-ID`, `In-Reply-To`, `References`), reply all, forwarding with attachments (read from the server when sending), and a copy in Sent through `APPEND` (except Gmail and Outlook, which do it themselves).
+- New messages announced at once by the server (`IDLE`, one connection per account; otherwise a sync every 5 minutes), with a notification that can be turned off in the settings.
+- HTML layout of messages, read with its inline images, rewritten from a list of allowed elements, then shown in a frame without scripts or requests; remote images on demand, links opened in the browser, plain text always available.
+- OAuth2 sign-in for Google and Microsoft in the browser (PKCE, redirect to this computer), tokens renewed before they expire, XOAUTH2 for IMAP, `IDLE` and SMTP. The client ID is entered in Voodoo.
+
+To do:
+- Try a real Google account (Microsoft: done).
+- Client IDs shipped with Voodoo (requires verification by Google).
+
+### 3.2 CalDAV
+
+Done:
+- Reading calendars (discovery, `REPORT`, iCalendar with time zones, recurrences and exceptions), from one year before today to two years after; compared with dateutil and tried with Radicale.
+- Creating, editing and deleting; only the lines concerned change in the file, and nothing is written if the event has changed elsewhere in the meantime (ETag). For a recurring event, one date at a time; meetings with guests stay read-only. Tried with Radicale.
+
+To do:
+- Edit a whole series, create a recurrence, choose which calendars are shown.
+- Try Google Calendar (OAuth2 token).
+
+### 3.3 CardDAV
+
+Done:
+- Reading address books (discovery, cards requested in batches, vCard 3.0 and 4.0); an address book is only read again if it has changed. Groups and photos are ignored. Tried with Radicale.
+- Creating, editing and deleting; only the lines concerned change in the card, and nothing is written if it has changed elsewhere in the meantime (ETag). Tried with Radicale.
+
+To do:
+- Edit postal addresses.
+- Try Nextcloud and iCloud.
+- Google contacts (OAuth2 token).
+
+### 3.4 Outlook calendars and contacts (`graph`)
+
+Done:
+- Reading, creating, editing and deleting through Microsoft Graph, with a token separate from the mail one; only the changed fields are sent. Meetings with guests stay read-only (editing them would write to the guests); for a recurring event, one date at a time.
+
+To do:
+- Calendars shared by other people, answers to invitations.
+
+### 3.5 Security (`security`)
+
+Done:
+- Passwords, long-lived tokens and secret codes in the system keyring (libsecret through Vulpi); TLS with the system's root certificates.
+
+## 4. Background work (`sync_engine`, `services`)
+
+Done:
+- Sending, syncing mail and calendars, marking as read, downloading and picking files run on Vulpi's DispatchQueue (13 workers), without blocking the interface, and report their errors.
+
+## 5. Search, interface and tests
+
+### 5.1 Search
+
+Done:
+- Instant filtering of the displayed list in the page; Enter searches every folder and account (FTS5, accents ignored, beginnings of words accepted).
+- On demand, search on the server (`IMAP SEARCH`) in every folder; messages found this way are kept apart, so that the list of their folder has no gaps.
+- All the unread messages of an account, including those Voodoo has not received yet (`IMAP SEARCH UNSEEN`).
+
+### 5.2 Interface
+
+Done:
+- Contacts suggested while typing recipients (To, Cc, Bcc).
+- Bubble when hovering over a sender, to add them to the contacts (online or local).
+- Plain-text signature for each account, visible while writing and switched with the sender.
+- Account picker, usual folders as icons, inboxes of all accounts gathered, compact layout, light, dark and system themes, keyboard shortcuts.
+- Guided tour on first launch, then on demand, on a made-up application in memory.
+- English and French interface (`i18n`), with a test that checks that no translation is missing.
+
+### 5.3 Tests
+
+Done:
+- 48 `*_test.v` files, run with `v test .`.
+
+To do:
+- Dedicated tests for `storage/account_repo.v`, `storage/folder_repo.v` and `storage/calendar_repo.v`.

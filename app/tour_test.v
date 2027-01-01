@@ -31,7 +31,7 @@ fn test_tour_leaves_user_data_alone() {
 	a.save_account(domain.Account{ id: 'a', email_address: 'a@x.fr' })!
 	a.handle('btn_compose')
 	a.apply_fields({
-		'compose_body': 'à garder'
+		'compose_body': 'to keep'
 	})
 	a.save_draft()!
 	mut tour := a.start_tour()!
@@ -44,14 +44,14 @@ fn test_tour_leaves_user_data_alone() {
 		assert tour.app.state.tour_step == i
 		assert tour.app.state.status_message == '', step.title
 	}
-	// Les autres événements ne font rien, un numéro inconnu non plus.
+	// The other events do nothing, nor does an unknown number.
 	for event in ['btn_send_mail', 'btn_delete_mail', 'nav_mail', 'tour_step_99', 'tour_step_-1'] {
 		tour.handle(event)
 		assert tour.app.state.tour_step == tour_steps.len - 1
 		assert tour.app.state.current_view == .contacts
 	}
 	assert a.state.accounts.map(it.id) == ['a']
-	assert a.state.draft.body == 'à garder' && a.db.load_draft()!.body == 'à garder'
+	assert a.state.draft.body == 'to keep' && a.db.load_draft()!.body == 'to keep'
 }
 
 fn test_each_step_can_be_reached_from_any_other() {

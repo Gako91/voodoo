@@ -8,7 +8,7 @@ fn test_replies_join_the_thread() {
 	assert id == '<b@x>'
 	assert references == ['<a@x>', '<b@x>']
 
-	// Un message précédent ambigu est ignoré, un message isolé commence le fil.
+	// An ambiguous previous message is ignored, a lone message starts the thread.
 	_, alone := Email{
 		message_id:  '<b@x>'
 		in_reply_to: '<a@x><c@x>'
@@ -20,7 +20,7 @@ fn test_replies_join_the_thread() {
 	}.thread()
 	assert known == ['<a@x>', '<b@x>', '<c@x>']
 	none_id, nothing := Email{
-		message_id: 'illisible'
+		message_id: 'unreadable'
 	}.thread()
 	assert none_id == '' && nothing.len == 0
 }
@@ -31,5 +31,5 @@ fn test_message_ids_cannot_carry_headers() {
 		'<${'a'.repeat(1000)}>'] {
 		assert !is_message_id(text), text
 	}
-	assert message_ids('Message de Zoé <a@x>\r\n <b@x>, z') == ['<a@x>', '<b@x>']
+	assert message_ids('Message from Zoé <a@x>\r\n <b@x>, z') == ['<a@x>', '<b@x>']
 }

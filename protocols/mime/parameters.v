@@ -2,8 +2,8 @@ module mime
 
 import encoding.base64
 
-// encode_header encode un texte non ASCII en mots RFC 2047 de 75 caractères au
-// plus, sans couper un caractère.
+// encode_header encodes a non-ASCII text as RFC 2047 words of at most 75
+// characters, without splitting a character.
 pub fn encode_header(text string) string {
 	if text.is_ascii() {
 		return text
@@ -21,7 +21,7 @@ pub fn encode_header(text string) string {
 	return words.join(' ')
 }
 
-// parameter lit un paramètre MIME, y compris découpé ou encodé (RFC 2231).
+// parameter reads a MIME parameter, including a split or encoded one (RFC 2231).
 pub fn parameter(params map[string]string, name string) string {
 	mut lower := map[string]string{}
 	for key, value in params {
@@ -52,7 +52,7 @@ pub fn parameter(params map[string]string, name string) string {
 	return decode_header(lower[name])
 }
 
-// split_charset sépare `jeu'langue'texte`.
+// split_charset splits `charset'language'text`.
 fn split_charset(value string) (string, string) {
 	parts := value.split_nth("'", 3)
 	return if parts.len == 3 { parts[0], parts[2] } else { '', value }
@@ -72,7 +72,7 @@ fn decode_percent(text string) []u8 {
 	return out
 }
 
-// filename cherche le nom de fichier dans les en-têtes d'une partie.
+// filename looks for the file name in the headers of a part.
 pub fn filename(headers string) string {
 	unfolded := headers.replace('\r\n', '\n').replace('\n ', ' ').replace('\n\t', ' ')
 	mut found := ''
@@ -90,7 +90,7 @@ pub fn filename(headers string) string {
 	return found
 }
 
-// read_parameters lit `valeur; cle=texte; cle="texte; cité"`.
+// read_parameters reads `value; key=text; key="quoted; text"`.
 fn read_parameters(value string) map[string]string {
 	mut params := map[string]string{}
 	mut fields := []string{}

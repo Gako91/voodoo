@@ -1,11 +1,12 @@
 module app
 
 import domain
+import i18n
 import net.urllib
 import storage
 
-// La mise en page (HTML) d'un message est lue à part, puis affichée dans un
-// cadre isolé ; le texte seul reste toujours disponible.
+// The layout (HTML) of a message is read separately, then shown in an isolated
+// frame; the plain text always remains available.
 
 pub fn (s AppState) wants_html() bool {
 	email := s.opened_email or { return false }
@@ -17,7 +18,7 @@ pub fn (s AppState) shows_html() bool {
 	return email.has_html && !s.plain_text
 }
 
-// take_html remet la mise en page à lire, une seule à la fois.
+// take_html hands over the layout to read, one at a time.
 pub fn (mut a App) take_html() ?domain.HtmlRequest {
 	if !a.state.wants_html() {
 		return none
@@ -38,8 +39,8 @@ pub fn (mut a App) take_html() ?domain.HtmlRequest {
 	return none
 }
 
-// finish_html garde la mise en page. Un échec laisse le texte affiché ; il sera
-// retenté à la prochaine ouverture du message.
+// finish_html keeps the layout. A failure leaves the text on screen; it will be
+// tried again the next time the message is opened.
 pub fn (mut a App) finish_html(email_id string, html string, failure string) {
 	a.state.reading_html = false
 	mut mails := storage.new_mail_repository(&a.db)
@@ -50,17 +51,17 @@ pub fn (mut a App) finish_html(email_id string, html string, failure string) {
 	}
 }
 
-// opened_html renvoie la mise en page d'origine du message ouvert, et s'il faut
-// montrer ses images distantes.
+// opened_html returns the original layout of the open message, and whether its
+// remote images must be shown.
 pub fn (mut a App) opened_html(id string) !(string, bool) {
 	if a.state.selected_email_id != id {
-		return error('ce message est fermé')
+		return error(i18n.tr('this message is closed'))
 	}
 	mut mails := storage.new_mail_repository(&a.db)
 	return mails.body_html(id)!, a.state.remote_images
 }
 
-// write_to prépare un message pour un lien « mailto: » cliqué dans un message.
+// write_to prepares a message for a "mailto:" link clicked in a message.
 fn (mut a App) write_to(link string) {
 	address := link.all_after_first(':')
 	mut subject := ''

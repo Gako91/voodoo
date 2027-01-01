@@ -34,9 +34,9 @@ fn test_signature_is_kept_with_the_account() {
 	a.apply_fields({
 		'account_signature': '\n  Jean 🎉\r\nNord \n\n'
 	})
-	base := a.state.account('b') or { panic('compte attendu') }
+	base := a.state.account('b') or { panic('expected an account') }
 	a.save_account(a.state.account_form.apply(base)!)!
-	// Un compte Google ou Microsoft aussi.
+	// A Google or Microsoft account too.
 	other := domain.Account{
 		id:       'g'
 		provider: .google
@@ -58,7 +58,7 @@ fn test_new_message_follows_its_sender() {
 	}
 	a.handle('btn_compose')
 	assert a.state.draft.body == '\n\n-- \nJean'
-	assert a.state.draft.is_empty(), 'une signature seule ne fait pas un brouillon'
+	assert a.state.draft.is_empty(), 'a signature alone does not make a draft'
 	a.apply_fields({
 		'compose_from': 'c'
 		'compose_body': a.state.draft.body
@@ -66,25 +66,25 @@ fn test_new_message_follows_its_sender() {
 	assert a.state.draft.body.trim_space() == '' && a.state.draft.is_empty()
 	a.apply_fields({
 		'compose_from': 'a'
-		'compose_body': 'Bonjour,\nJean\n'
+		'compose_body': 'Hello,\nJean\n'
 	})
-	assert a.state.draft.body == 'Bonjour,\nJean\n\n-- \nJean'
+	assert a.state.draft.body == 'Hello,\nJean\n\n-- \nJean'
 	a.apply_fields({
 		'compose_from': 'b'
 		'compose_body': a.state.draft.body
 	})
-	assert a.state.draft.body == 'Bonjour,\nJean\n\n-- \nJean Dupont\nAtelier Nord'
+	assert a.state.draft.body == 'Hello,\nJean\n\n-- \nJean Dupont\nAtelier Nord'
 
-	// Le compte supprimé emporte sa signature.
+	// The deleted account takes its signature with it.
 	a.remove_account('b')!
-	assert a.state.draft.body == 'Bonjour,\nJean\n\n-- \nJean'
+	assert a.state.draft.body == 'Hello,\nJean\n\n-- \nJean'
 
-	// Signature retouchée : elle appartient désormais au texte.
+	// Edited signature: it now belongs to the text.
 	a.apply_fields({
 		'compose_from': 'c'
-		'compose_body': 'Bonjour\n\n-- \nJeannot'
+		'compose_body': 'Hello\n\n-- \nJeannot'
 	})
-	assert a.state.draft.body == 'Bonjour\n\n-- \nJeannot'
+	assert a.state.draft.body == 'Hello\n\n-- \nJeannot'
 	a.handle('btn_discard_draft')
 	assert a.state.draft == domain.Draft{}
 }
@@ -101,15 +101,15 @@ fn test_reply_is_signed_before_the_quote() {
 		id:         'm'
 		account_id: 'a'
 		folder_id:  'in'
-		subject:    'Devis'
+		subject:    'Quote'
 		from:       domain.EmailAddress{'Paul', 'paul@x.fr'}
-		body_text:  'Bonjour\nJean'
+		body_text:  'Hello\nJean'
 	})!
 	a.reload_folders()!
 	a.handle('folder_in')
 	a.handle('email_m')
 	a.handle('btn_reply')
-	quote := 'Paul a écrit :\n> Bonjour\n> Jean'
+	quote := 'Paul wrote:\n> Hello\n> Jean'
 	assert a.state.draft.body == '\n\nJean\n\n${quote}'
 	for id, signature in {
 		'b': 'Jean Dupont\nAtelier Nord\n\n'
@@ -124,7 +124,7 @@ fn test_reply_is_signed_before_the_quote() {
 	}
 	a.handle('btn_discard_draft')
 
-	// Dans un transfert, le texte d'origine n'est pas marqué ligne à ligne.
+	// In a forward, the original text is not marked line by line.
 	a.handle('email_m')
 	a.handle('btn_forward')
 	assert a.state.draft.body.starts_with('\n\nJean\n\n${forward_intro}\n')
@@ -133,5 +133,5 @@ fn test_reply_is_signed_before_the_quote() {
 		'compose_body': a.state.draft.body
 	})
 	assert a.state.draft.body.starts_with('\n\nJean Dupont\nAtelier Nord\n\n${forward_intro}\n')
-	assert a.state.draft.body.ends_with('\n\nBonjour\nJean')
+	assert a.state.draft.body.ends_with('\n\nHello\nJean')
 }

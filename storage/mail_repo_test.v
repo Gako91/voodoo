@@ -24,13 +24,13 @@ fn test_mail_repo_save_list_and_read_tracking() {
 		uid:        1
 		account_id: 'acc'
 		folder_id:  folder.id
-		subject:    'Bonjour'
+		subject:    'Hello'
 		from:       domain.EmailAddress{
 			name:    'Alice'
 			address: 'alice@example.com'
 		}
 		body_text:  'a'.repeat(500)
-		body_html:  '<p>Bonjour</p>'
+		body_html:  '<p>Hello</p>'
 		date:       time.unix(1_700_000_000)
 		created_at: time.now()
 	}
@@ -44,7 +44,7 @@ fn test_mail_repo_save_list_and_read_tracking() {
 	full := mails.get_email_by_id(email.id)!
 	assert full.body_text.len == 500
 	assert full.has_html && !full.html_known
-	assert mails.body_html(email.id)! == '<p>Bonjour</p>'
+	assert mails.body_html(email.id)! == '<p>Hello</p>'
 	mails.save_html(email.id, '')!
 	unformatted := mails.get_email_by_id(email.id)!
 	assert !unformatted.has_html && unformatted.html_known
@@ -74,7 +74,7 @@ fn test_old_folders_are_read_again_to_find_older_mail() {
 	folders.save_folder(domain.Folder{ id: 'f', account_id: 'acc', name: 'F' })!
 	db.db.exec('UPDATE folders SET is_synced = 1;')!
 	migrate_older_mail(db.db)!
-	assert folders.list_folders()![0].is_synced, 'déjà à jour : rien ne change'
+	assert folders.list_folders()![0].is_synced, 'already up to date: nothing changes'
 
 	db.db.exec('ALTER TABLE folders DROP COLUMN has_older;')!
 	migrate_older_mail(db.db)!

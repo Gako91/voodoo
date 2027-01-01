@@ -2,6 +2,7 @@ module storage
 
 import db.sqlite
 import domain
+import i18n
 import time
 
 const event_columns = 'id, calendar_id, uid, title, description, location, start_time, end_time, is_all_day, status, recurrence, created_at, updated_at, is_meeting, href, etag'
@@ -21,13 +22,12 @@ pub fn new_calendar_repository(db &Database) CalendarRepository {
 pub fn (mut r CalendarRepository) get_event(id string) !domain.Event {
 	rows := r.db.db.exec_param('SELECT ${event_columns} FROM events WHERE id = ?;', id)!
 	if rows.len == 0 {
-		return error('Événement introuvable')
+		return error(i18n.tr('Event not found'))
 	}
 	return event_from_row(rows[0])
 }
 
-// list_events renvoie les événements qui touchent la période, tous agendas
-// confondus.
+// list_events returns the events that overlap the period, across all calendars.
 pub fn (mut r CalendarRepository) list_events(from time.Time, to time.Time) ![]domain.Event {
 	rows := r.db.db.exec_param_many('SELECT ${event_columns} FROM events WHERE start_time <= ? AND end_time >= ? ORDER BY start_time, title;', [
 		to.format_ss(),
@@ -36,7 +36,7 @@ pub fn (mut r CalendarRepository) list_events(from time.Time, to time.Time) ![]d
 	return rows.map(event_from_row(it))
 }
 
-// upcoming renvoie les `limit` prochains événements, ceux en cours compris.
+// upcoming returns the next `limit` events, including those in progress.
 pub fn (mut r CalendarRepository) upcoming(from time.Time, limit int) ![]domain.Event {
 	rows := r.db.db.exec_param('SELECT ${event_columns} FROM events WHERE end_time >= ? ORDER BY start_time, title LIMIT ${limit};',
 		from.format_ss())!
@@ -80,7 +80,7 @@ pub fn (mut r CalendarRepository) list_calendars() ![]domain.Calendar {
 	})
 }
 
-// apply_snapshot enregistre une lecture des agendas d'un compte, en tout ou rien.
+// apply_snapshot saves a reading of an account's calendars, all or nothing.
 pub fn (mut r CalendarRepository) apply_snapshot(snapshot domain.CalendarSnapshot) ! {
 	r.db.transaction('apply_calendars', fn [mut r, snapshot] () ! {
 		for known in r.list_calendars()! {
@@ -89,7 +89,7 @@ pub fn (mut r CalendarRepository) apply_snapshot(snapshot domain.CalendarSnapsho
 			}
 		}
 		for calendar in snapshot.calendars {
-			// Un agenda peut changer de nom, de couleur ou de droits sans changer de contenu.
+			// A calendar's name, color or permissions can change without its content.
 			r.db.db.exec_param_many('UPDATE calendars SET name = ?, color = ?, can_edit = ?, is_default = ? WHERE id = ?;', [
 				calendar.name,
 				calendar.color,
@@ -124,7 +124,7 @@ fn (mut r CalendarRepository) delete_calendar(id string) ! {
 	r.db.db.exec_param('DELETE FROM calendars WHERE id = ?;', id)!
 }
 
-// delete_account_calendars oublie la copie locale des agendas d'un compte.
+// delete_account_calendars forgets the local copy of an account's calendars.
 pub fn (mut r CalendarRepository) delete_account_calendars(account_id string) ! {
 	for calendar in r.list_calendars()! {
 		if calendar.account_id == account_id {
@@ -133,12 +133,12 @@ pub fn (mut r CalendarRepository) delete_account_calendars(account_id string) ! 
 	}
 }
 
-// forget_version fait relire en entier un agenda modifié depuis Voodoo.
+// forget_version causes a calendar modified from Voodoo to be read again in full.
 pub fn (mut r CalendarRepository) forget_version(calendar_id string) ! {
 	r.db.db.exec_param("UPDATE calendars SET version = '' WHERE id = ?;", calendar_id)!
 }
 
-// keep_etag vaut pour toutes les dates d'un même fichier.
+// keep_etag applies to all the dates of a single file.
 pub fn (mut r CalendarRepository) keep_etag(event domain.Event) ! {
 	if event.href != '' {
 		r.db.db.exec_param_many('UPDATE events SET etag = ? WHERE calendar_id = ? AND href = ?;', [

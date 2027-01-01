@@ -1,10 +1,11 @@
 module ical
 
 import domain
+import i18n
 import time
 
-// Les fichiers sont modifiés ligne à ligne : rappels, fuseaux et champs propres
-// à d'autres logiciels sont rendus tels quels.
+// Files are edited line by line: reminders, time zones and fields specific to
+// other programs are returned as is.
 
 const zulu = Property{
 	value: 'TZ'
@@ -12,35 +13,35 @@ const zulu = Property{
 
 struct File {
 mut:
-	lines []string // lignes logiques, repliées comme dans l'original
+	lines []string // logical lines, folded as in the original
 }
 
-// Block est un VEVENT du fichier, de `first` à `last` compris.
+// Block is a VEVENT of the file, from `first` to `last` inclusive.
 struct Block {
 	first int
 	last  int
 	event Component
 }
 
-// new_file décrit un événement dans un fichier neuf.
+// new_file describes an event in a new file.
 pub fn new_file(event domain.Event) string {
 	mut block := ['BEGIN:VEVENT', 'UID:${escape(event.uid)}', 'END:VEVENT']
 	block = patch(block, Component{}, domain.Event{}, event)
-	mut lines := ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Voodoo//Voodoo//FR']
+	mut lines := ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Voodoo//Voodoo//EN']
 	lines << block
 	lines << 'END:VCALENDAR'
 	return File{lines}.text()
 }
 
-// edit_file applique au fichier ce qui diffère entre `before` et `event`. Pour un
-// événement périodique, seule la date désignée par l'identifiant change.
+// edit_file applies to the file what differs between `before` and `event`. For a
+// recurring event, only the date designated by the id changes.
 pub fn edit_file(source string, before domain.Event, event domain.Event) !string {
 	mut file := open_file(source)
 	calendar := file.calendar()
 	blocks := file.editable_events(event.uid)!
 	key := date_key(event)
 	target := find_date(blocks, calendar, key) or {
-		master := find_master(blocks) or { return error('cette date n’existe plus sur le serveur') }
+		master := find_master(blocks) or { return error(i18n.tr('this date no longer exists on the server')) }
 		if !is_series(master.event) {
 			file.replace(master, patch(file.lines[master.first..master.last + 1], calendar,
 				before, event))
@@ -55,8 +56,8 @@ pub fn edit_file(source string, before domain.Event, event domain.Event) !string
 	return file.text()
 }
 
-// remove_date retire l'événement, ou une seule date s'il est périodique. Le
-// résultat est vide s'il ne reste rien : le fichier est alors à supprimer.
+// remove_date removes the event, or a single date if it is recurring. The result
+// is empty if nothing is left: the file must then be deleted.
 pub fn remove_date(source string, event domain.Event) !string {
 	mut file := open_file(source)
 	calendar := file.calendar()
@@ -69,15 +70,15 @@ pub fn remove_date(source string, event domain.Event) !string {
 		if !is_series(master.event) {
 			return ''
 		}
-		// Refuse une date absente de la série.
+		// Refuses a date that is not in the series.
 		series_date(master.event, calendar, key)!
 	} else {
-		return error('cette date n’existe plus sur le serveur')
+		return error(i18n.tr('this date no longer exists on the server'))
 	}
 	if master := find_master(blocks) {
 		if moment := series_date(master.event, calendar, key) {
 			mut block := file.lines[master.first..master.last + 1].clone()
-			start := master.event.get('DTSTART') or { return error('événement sans date') }
+			start := master.event.get('DTSTART') or { return error(i18n.tr('event without a date')) }
 			block.insert(property_end(block), written('EXDATE', moment, start))
 			file.replace(master, stamp(block))
 		}
@@ -87,7 +88,7 @@ pub fn remove_date(source string, event domain.Event) !string {
 
 fn open_file(source string) File {
 	mut lines := []string{}
-	// Une photo tient sur des milliers de lignes repliées, assemblées en une fois.
+	// A photo spans thousands of folded lines, joined in one go.
 	mut parts := []string{}
 	for line in source.replace('\r\n', '\n').split('\n') {
 		if line == '' {
@@ -150,23 +151,23 @@ fn (f File) events(uid string) []Block {
 	return blocks
 }
 
-// editable_events refuse ce que Voodoo ne saurait pas modifier sans dégât.
+// editable_events refuses what Voodoo could not edit without damage.
 fn (f File) editable_events(uid string) ![]Block {
 	blocks := f.events(uid)
 	for block in blocks {
 		if block.event.get('ATTENDEE') != none {
-			return error('cet événement a des invités')
+			return error(i18n.tr('this event has attendees'))
 		}
 		if p := block.event.get('RECURRENCE-ID') {
 			if 'RANGE' in p.params {
-				return error('cette répétition n’est pas prise en charge')
+				return error(i18n.tr('this recurrence is not supported'))
 			}
 		}
 	}
 	return blocks
 }
 
-// is_over indique qu'il ne reste aucune date. Une répétition sans fin en a toujours.
+// is_over tells that no date is left. An endless recurrence always has some.
 fn (f File) is_over(uid string) bool {
 	for block in f.events(uid) {
 		rule := block.event.get('RRULE') or { continue }
@@ -187,7 +188,7 @@ fn boundary(line string) (string, string) {
 	return if p.name in ['BEGIN', 'END'] { p.name } else { '' }, p.value.trim_space().to_upper()
 }
 
-// date_key est la fin de l'identifiant donné par read_events.
+// date_key is the end of the id given by read_events.
 fn date_key(event domain.Event) i64 {
 	return event.id.all_after_last('#').i64()
 }
@@ -215,10 +216,10 @@ fn is_series(event Component) bool {
 	return event.get('RRULE') != none || event.get('RDATE') != none
 }
 
-// series_date retrouve une date de la série, à l'heure de son propre fuseau.
+// series_date finds a date of the series, in the time of its own zone.
 fn series_date(master Component, calendar Component, key i64) !Moment {
-	p := master.get('DTSTART') or { return error('événement sans date') }
-	start := parse_moment(p.value) or { return error('date illisible') }
+	p := master.get('DTSTART') or { return error(i18n.tr('event without a date')) }
+	start := parse_moment(p.value) or { return error(i18n.tr('unreadable date')) }
 	zone := find_zone(p, calendar)
 	last := moment_from_flat(key + 2 * day_seconds).time()
 	for moment in all_starts(master, calendar, start, p, last)! {
@@ -226,13 +227,13 @@ fn series_date(master Component, calendar Component, key i64) !Moment {
 			return moment
 		}
 	}
-	return error('cette date n’existe plus sur le serveur')
+	return error(i18n.tr('this date no longer exists on the server'))
 }
 
-// single_date détache une date de la série, sans rien y changer d'autre.
+// single_date detaches a date from the series, without changing anything else.
 fn single_date(master []string, event Component, calendar Component, key i64) ![]string {
-	start := event.get('DTSTART') or { return error('événement sans date') }
-	first := parse_moment(start.value) or { return error('date illisible') }
+	start := event.get('DTSTART') or { return error(i18n.tr('event without a date')) }
+	first := parse_moment(start.value) or { return error(i18n.tr('unreadable date')) }
 	date := series_date(event, calendar, key)!
 	mut block := master.clone()
 	for name in ['RRULE', 'RDATE', 'EXDATE', 'EXRULE'] {
@@ -257,7 +258,7 @@ fn single_date(master []string, event Component, calendar Component, key i64) ![
 	return set(block, 'RECURRENCE-ID', written('RECURRENCE-ID', date, start))
 }
 
-// patch réécrit les seuls champs modifiés d'un VEVENT.
+// patch rewrites only the modified fields of a VEVENT.
 fn patch(original []string, calendar Component, before domain.Event, event domain.Event) []string {
 	mut block := original.clone()
 	if event.title != before.title {
@@ -265,7 +266,7 @@ fn patch(original []string, calendar Component, before domain.Event, event domai
 	}
 	if event.location != before.location {
 		block = set(block, 'LOCATION', text_line('LOCATION', event.location))
-		// Ces champs situent l'ancien lieu.
+		// These fields locate the old place.
 		block = set(block, 'GEO', '')
 		block = set(block, 'X-APPLE-STRUCTURED-LOCATION', '')
 	}
@@ -284,7 +285,7 @@ fn patch(original []string, calendar Component, before domain.Event, event domai
 			block = set(block, 'DTEND', day_line('DTEND', last.days + 1))
 		} else {
 			block = set(block, 'DTSTART', clock_line('DTSTART', event.start_time, like, calendar))
-			// Sans durée, la norme interdit d'écrire une fin.
+			// Without a duration, the standard forbids writing an end.
 			block = set(block, 'DTEND', if event.end_time > event.start_time {
 				clock_line('DTEND', event.end_time, like, calendar)
 			} else {
@@ -295,7 +296,7 @@ fn patch(original []string, calendar Component, before domain.Event, event domai
 	return stamp(block)
 }
 
-// stamp date la modification, pour les autres logiciels.
+// stamp dates the change, for other programs.
 fn stamp(original []string) []string {
 	now := time.utc().custom_format('YYYYMMDD') + 'T' + time.utc().custom_format('HHmmss') + 'Z'
 	sequence := parse(original.join('\n')).children[0].text('SEQUENCE').int()
@@ -304,8 +305,8 @@ fn stamp(original []string) []string {
 	return set(block, 'SEQUENCE', 'SEQUENCE:${sequence + 1}')
 }
 
-// set remplace un champ du VEVENT, ou le retire si `line` est vide. Les champs de
-// même nom d'un rappel (VALARM) ne sont pas concernés.
+// set replaces a field of the VEVENT, or removes it if `line` is empty. Fields of
+// the same name in a reminder (VALARM) are not affected.
 fn set(block []string, name string, line string) []string {
 	mut out := []string{cap: block.len + 1}
 	mut depth := 0
@@ -337,7 +338,7 @@ fn set(block []string, name string, line string) []string {
 	return out
 }
 
-// property_end est la place d'un champ ajouté : avant les rappels.
+// property_end is the place of an added field: before the reminders.
 fn property_end(block []string) int {
 	for i in 1 .. block.len {
 		kind, _ := boundary(block[i])
@@ -348,7 +349,7 @@ fn property_end(block []string) int {
 	return block.len
 }
 
-// written écrit une date dans la même forme et le même fuseau que `like`.
+// written writes a date in the same form and the same time zone as `like`.
 fn written(name string, m Moment, like Property) string {
 	if !like.value.contains('T') {
 		return day_line(name, m.days)
@@ -371,7 +372,7 @@ fn day_text(days int) string {
 	return '${year:04}${month:02}${day:02}'
 }
 
-// clock_line écrit une heure de cet ordinateur dans le fuseau de `like`.
+// clock_line writes a time of this computer in the time zone of `like`.
 fn clock_line(name string, t time.Time, like Property, calendar Component) string {
 	if !like.value.contains('T') {
 		return written(name, moment_from_flat(instant_here(t)), zulu)
@@ -385,8 +386,8 @@ fn at_instant(name string, instant i64, like Property, zone Zone) string {
 	return written(name, m, like)
 }
 
-// wall donne l'heure écrite dans ce fuseau. Au retour à l'heure d'hiver, une
-// heure existe deux fois : none si l'écriture ne désigne pas le bon instant.
+// wall gives the time as written in this zone. When winter time returns, one hour
+// happens twice: none if the written time does not designate the right instant.
 fn (z Zone) wall(instant i64) ?Moment {
 	for shift in [0, -day_seconds, day_seconds] {
 		near := moment_from_flat(instant + shift)
@@ -402,10 +403,10 @@ fn moment_of(t time.Time) Moment {
 	return moment(t.year, t.month, t.day, t.hour * 3600 + t.minute * 60)
 }
 
-// instant_here convertit une heure affichée par cet ordinateur.
+// instant_here converts a time shown by this computer.
 fn instant_here(t time.Time) i64 {
 	flat := moment_of(t).flat()
-	// Deux passes suffisent, même près d'un changement d'heure.
+	// Two passes are enough, even close to a clock change.
 	offset := offset_here(flat - offset_here(flat))
 	return flat - offset
 }
@@ -436,7 +437,7 @@ fn escape(value string) string {
 	return out.bytestr()
 }
 
-// fold coupe à 75 octets, jamais au milieu d'un caractère.
+// fold cuts at 75 bytes, never in the middle of a character.
 fn fold(line string) string {
 	mut out := ''
 	mut start := 0

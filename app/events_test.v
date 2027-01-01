@@ -12,9 +12,9 @@ fn test_contact_is_created_edited_and_deleted() {
 	a.apply_fields({
 		'contact_first_name':    'Zoé'
 		'contact_email_0':       'zoe@example.com'
-		'contact_email_label_1': 'Perso'
+		'contact_email_label_1': 'Personal'
 		'contact_email_1':       'z@example.com'
-		'contact_email_9':       'ignoré'
+		'contact_email_9':       'ignored'
 	})
 	a.handle('btn_save_contact')
 	assert a.state.status_kind == .success
@@ -38,11 +38,11 @@ fn test_event_is_created_edited_and_deleted() {
 	a.handle('nav_calendar')
 	a.handle('day_2027-03-14')
 	a.apply_fields({
-		'event_title':    'Revue'
+		'event_title':    'Review'
 		'event_end_time': '08:00'
 	})
 	a.handle('btn_save_event')
-	assert a.state.status_kind == .error, 'la fin précède le début'
+	assert a.state.status_kind == .error, 'the end precedes the start'
 	a.apply_fields({
 		'event_end_time': '11:30'
 	})
@@ -81,8 +81,8 @@ fn test_reading_and_replying() {
 	assert a.state.unread['inbox'] == 1
 	a.handle('btn_reply')
 	assert a.state.draft.to == 'alex@example.com'
-	assert a.state.draft.subject == 'Re: Mise à jour du projet'
-	// Un brouillon commencé n'est jamais écrasé.
+	assert a.state.draft.subject == 'Re: Project update'
+	// A draft already started is never overwritten.
 	a.handle('nav_mail')
 	a.handle('email_demo-2')
 	a.handle('btn_reply')
@@ -94,7 +94,7 @@ fn test_theme_is_remembered() {
 	a.handle('theme_dark')
 	assert a.state.theme == .dark
 	assert a.db.get_setting('theme')! == 'dark'
-	a.handle('theme_rose')
+	a.handle('theme_pink')
 	assert a.state.theme == .dark
 }
 
@@ -105,23 +105,23 @@ fn test_unsaved_forms_are_not_lost() {
 	a.handle('contact_demo-0')
 	a.handle('btn_edit_contact')
 	a.handle('contact_demo-1')
-	assert a.state.selected_contact_id == 'demo-1', 'rien de saisi : on change de fiche'
+	assert a.state.selected_contact_id == 'demo-1', 'nothing typed: the other contact is shown'
 	a.handle('btn_edit_contact')
 	a.apply_fields({
-		'contact_email_0': 'nouvelle@example.com'
+		'contact_email_0': 'new@example.com'
 	})
 	a.handle('contact_demo-0')
 	assert a.state.status_kind == .error
-	assert a.state.contact_form.emails[0].address == 'nouvelle@example.com'
+	assert a.state.contact_form.emails[0].address == 'new@example.com'
 
 	a.handle('nav_calendar')
 	a.handle('day_2027-01-05')
 	a.apply_fields({
-		'event_title': 'Visite'
+		'event_title': 'Visit'
 	})
 	a.handle('day_2027-01-06')
-	assert a.state.event_form.title == 'Visite'
+	assert a.state.event_form.title == 'Visit'
 	assert a.state.event_form.start_date == '2027-01-06'
 	a.handle('event_demo-0')
-	assert a.state.event_form.title == 'Visite'
+	assert a.state.event_form.title == 'Visit'
 }

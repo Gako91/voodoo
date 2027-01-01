@@ -531,7 +531,7 @@ fn read_address_list(mut d Decoder) ![]Address {
 	d.expect(`(`)!
 	for d.peek_byte()! == `(` {
 		out << read_address(mut d)!
-		// Voodoo : Exchange sépare les adresses par une espace.
+		// Voodoo: Exchange separates addresses with a space.
 		_ := d.accept(` `)!
 	}
 	d.expect(`)`)!

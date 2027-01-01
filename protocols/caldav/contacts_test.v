@@ -3,13 +3,13 @@ module caldav
 import net
 import time
 
-// Books joue un serveur CardDAV ; `count` fiches sont annoncées.
+// Books plays a CardDAV server; `count` cards are announced.
 struct Books {
 	count int
 mut:
-	silent bool // annonce les fiches sans les donner
+	silent bool // announces the cards without giving them
 	seen   []string
-	sizes  []int // nombre de fiches demandées à chaque fois
+	sizes  []int // number of cards requested each time
 }
 
 fn envelope(responses string) string {
@@ -23,31 +23,31 @@ fn entry(href string, props string) string {
 fn (mut b Books) reply(what string, body string) string {
 	match what {
 		'PROPFIND /.well-known/carddav' {
-			return entry('/', '<d:current-user-principal><d:href>/moi/</d:href></d:current-user-principal>')
+			return entry('/', '<d:current-user-principal><d:href>/me/</d:href></d:current-user-principal>')
 		}
-		'PROPFIND /moi/' {
+		'PROPFIND /me/' {
 			assert body.contains('<V:addressbook-home-set/>')
-			return entry('/moi/', '<card:addressbook-home-set><d:href>/carnets/</d:href></card:addressbook-home-set>')
+			return entry('/me/', '<card:addressbook-home-set><d:href>/books/</d:href></card:addressbook-home-set>')
 		}
-		'PROPFIND /carnets/' {
-			return entry('/carnets/', '<d:resourcetype><d:collection/></d:resourcetype>') +
-				entry('/carnets/amis/', '<d:resourcetype><d:collection/><card:addressbook/></d:resourcetype><d:displayname>Amis &amp; co</d:displayname><d:sync-token>s1</d:sync-token>') +
-				entry('/carnets/agenda/', '<d:resourcetype><d:collection/><card:calendar/></d:resourcetype>')
+		'PROPFIND /books/' {
+			return entry('/books/', '<d:resourcetype><d:collection/></d:resourcetype>') +
+				entry('/books/friends/', '<d:resourcetype><d:collection/><card:addressbook/></d:resourcetype><d:displayname>Friends &amp; co</d:displayname><d:sync-token>s1</d:sync-token>') +
+				entry('/books/calendar/', '<d:resourcetype><d:collection/><card:calendar/></d:resourcetype>')
 		}
-		'PROPFIND /carnets/amis/' {
-			mut out := entry('/carnets/amis/', '<d:resourcetype><d:collection/><card:addressbook/></d:resourcetype><d:getetag>"x"</d:getetag>')
+		'PROPFIND /books/friends/' {
+			mut out := entry('/books/friends/', '<d:resourcetype><d:collection/><card:addressbook/></d:resourcetype><d:getetag>"x"</d:getetag>')
 			for i in 0 .. b.count {
-				out += entry('http://autre.example.com/carnets/amis/${i}&amp;.vcf', '<d:resourcetype/><d:getetag>"${i}"</d:getetag>')
+				out += entry('http://other.example.com/books/friends/${i}&amp;.vcf', '<d:resourcetype/><d:getetag>"${i}"</d:getetag>')
 			}
 			return out
 		}
 		else {
-			assert what == 'REPORT /carnets/amis/'
+			assert what == 'REPORT /books/friends/'
 			b.sizes << body.count('<D:href>')
 			mut out := ''
 			for part in body.split('<D:href>')[1..] {
 				href := part.all_before('</D:href>')
-				assert href.starts_with('/carnets/amis/'), 'un chemin, sans nom de serveur'
+				assert href.starts_with('/books/friends/'), 'a path, without a server name'
 				kind := if href.contains('/0&amp;') { 'KIND:group&#13;\n' } else { '' }
 				data := if b.silent {
 					''
@@ -95,24 +95,24 @@ fn test_books_and_cards_are_read_by_parts() {
 	mut listener := net.listen_tcp(.ip, '127.0.0.1:0')!
 	port := listener.addr()!.port()!
 	spawn server.listen(mut listener)
-	client := new_carddav_client('http://127.0.0.1:${port}', 'moi', 'secret')
+	client := new_carddav_client('http://127.0.0.1:${port}', 'me', 'secret')
 	books := client.fetch_address_books('acc')!
-	assert server.seen == ['PROPFIND /.well-known/carddav', 'PROPFIND /moi/', 'PROPFIND /carnets/']
-	assert books.map(it.name) == ['Amis & co']
+	assert server.seen == ['PROPFIND /.well-known/carddav', 'PROPFIND /me/', 'PROPFIND /books/']
+	assert books.map(it.name) == ['Friends & co']
 	assert books[0].version == 's1'
-	assert books[0].id == 'acc|http://127.0.0.1:${port}/carnets/amis/'
+	assert books[0].id == 'acc|http://127.0.0.1:${port}/books/friends/'
 
 	contacts := client.fetch_contacts(books[0])!
 	assert server.sizes == [50, 50, 20]
-	assert contacts.len == 119, 'le groupe est ignoré'
+	assert contacts.len == 119, 'the group is ignored'
 	assert contacts[0].last_name == 'Zoé <b>'
-	assert contacts[0].id == 'acc|http://127.0.0.1:${port}/carnets/amis/1&.vcf'
+	assert contacts[0].id == 'acc|http://127.0.0.1:${port}/books/friends/1&.vcf'
 	assert contacts.all(it.account_id == 'acc' && it.book_id == books[0].id)
 
 	server.silent = true
 	if _ := client.fetch_contacts(books[0]) {
-		assert false, 'la copie locale serait vidée'
+		assert false, 'the local copy would be emptied'
 	} else {
-		assert err.msg().contains('aucune fiche')
+		assert err.msg().contains('no contacts')
 	}
 }

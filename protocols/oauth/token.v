@@ -1,12 +1,13 @@
 module oauth
 
 import encoding.base64
+import i18n
 import json2
 import net.http
 import net.urllib
 import time
 
-// Grant est l'autorisation durable d'un compte ; elle est gardée au trousseau.
+// Grant is the long-lived authorization of an account; it is kept in the keyring.
 pub struct Grant {
 pub:
 	client_id     string
@@ -26,24 +27,24 @@ pub fn decode_grant(text string) !Grant {
 	return grant
 }
 
-// Expired : l'autorisation n'est plus valable, il faut repasser par le navigateur.
+// Expired: the authorization is no longer valid, the browser is needed again.
 pub struct Expired {
 	Error
 }
 
 pub fn (e Expired) msg() string {
-	return 'connexion expirée, reconnectez le compte dans les paramètres'
+	return i18n.tr('sign-in expired, reconnect the account in the settings')
 }
 
-// Token est un jeton d'accès, valable une heure environ.
+// Token is an access token, valid for about an hour.
 pub struct Token {
 pub:
 	access_token  string
-	refresh_token string // vide : l'ancien reste valable
+	refresh_token string // empty: the old one remains valid
 	expires_at    time.Time
 }
 
-// Session est le résultat d'une connexion dans le navigateur.
+// Session is the result of a sign-in in the browser.
 pub struct Session {
 pub:
 	email           string
@@ -69,23 +70,23 @@ struct Claims {
 	preferred_username string
 }
 
-// mail_scope précise le service voulu quand le fournisseur en a plusieurs.
+// mail_scope specifies the wanted service when the provider has several.
 fn (p Provider) mail_scope() string {
 	return if p.graph_scopes.len > 0 { p.scopes.join(' ') } else { '' }
 }
 
-// renew obtient un nouveau jeton d'accès au courrier.
+// renew gets a new access token for mail.
 pub fn (p Provider) renew(grant Grant) !Token {
 	return p.renew_for(grant, p.mail_scope())!
 }
 
-// renew_graph obtient un nouveau jeton d'accès aux agendas et aux contacts.
+// renew_graph gets a new access token for calendars and contacts.
 pub fn (p Provider) renew_graph(grant Grant) !Token {
 	return p.renew_for(grant, p.graph_scopes.join(' '))!
 }
 
-// open_graph complète une connexion. Une organisation peut refuser les agendas
-// et les contacts : le courrier reste alors utilisable.
+// open_graph completes a sign-in. An organization may refuse calendars and
+// contacts: mail then remains usable.
 fn (p Provider) open_graph(session Session) Session {
 	if p.graph_scopes.len == 0 {
 		return session
@@ -145,10 +146,10 @@ fn (p Provider) request_token(fields map[string]string) !TokenAnswer {
 		max_retries:    1
 	}
 	response := request.do() or {
-		return error('${p.kind.label()} est injoignable, vérifiez la connexion à Internet')
+		return error(i18n.tr('{0} is unreachable, check the Internet connection', p.kind.label()))
 	}
 	answer := json2.decode[TokenAnswer](response.body) or {
-		return error('réponse incomprise de ${p.kind.label()} (${response.status_code})')
+		return error(i18n.tr('response from {0} not understood ({1})', p.kind.label(), response.status_code.str()))
 	}
 	if answer.error == 'invalid_grant' {
 		return Expired{}
@@ -159,20 +160,20 @@ fn (p Provider) request_token(fields map[string]string) !TokenAnswer {
 		} else {
 			answer.error
 		}
-		return error('refusé par ${p.kind.label()} (${response.status_code}) : ${detail}')
+		return error(i18n.tr('refused by {0} ({1}): {2}', p.kind.label(), response.status_code.str(), detail))
 	}
 	return answer
 }
 
-// session vérifie ce que l'utilisateur a accordé, et à quelle adresse. Le jeton
-// d'identité vient directement du fournisseur : sa signature n'apporterait rien.
+// session checks what the user granted, and for which address. The identity token
+// comes straight from the provider: its signature would add nothing.
 fn (p Provider) session(answer TokenAnswer, client_id string, client_secret string) !Session {
 	if answer.refresh_token == '' {
-		return error('${p.kind.label()} n’a pas donné d’autorisation durable')
+		return error(i18n.tr('{0} did not give a long-lived authorization', p.kind.label()))
 	}
 	granted := answer.scope.fields()
 	if p.kind == .google && gmail_scope !in granted {
-		return error('l’accès au courrier n’a pas été accordé : recommencez en cochant toutes les cases')
+		return error(i18n.tr('access to mail was not granted: try again and check all the boxes'))
 	}
 	claims := read_claims(answer.id_token)
 	username := if p.kind == .microsoft && claims.preferred_username.contains('@') {
@@ -182,7 +183,7 @@ fn (p Provider) session(answer TokenAnswer, client_id string, client_secret stri
 	}
 	email := if claims.email == '' { username } else { claims.email }
 	if !email.contains('@') || (email + username).contains_any(' \r\n\0\x01') {
-		return error('${p.kind.label()} n’a pas indiqué l’adresse du compte')
+		return error(i18n.tr('{0} did not provide the address of the account', p.kind.label()))
 	}
 	return Session{
 		email:           email

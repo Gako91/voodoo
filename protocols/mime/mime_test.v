@@ -4,16 +4,16 @@ import time
 
 fn test_headers() {
 	for raw, expected in {
-		'Bonjour':                                   'Bonjour'
+		'Hello':                                     'Hello'
 		'=?UTF-8?B?w4l0w6k=?=':                      'Été'
 		'=?iso-8859-1?Q?R=E9union_du_5?=':           'Réunion du 5'
-		'Re: =?utf-8?q?caf=C3=A9?= demain':          'Re: café demain'
+		'Re: =?utf-8?q?caf=C3=A9?= tomorrow':        'Re: café tomorrow'
 		'=?utf-8?B?w4k=?= =?utf-8?B?dMOp?=':         'Été'
-		// « é » coupé entre deux mots
+		// "é" split between two words
 		'=?utf-8?B?w4l0ww==?=\r\n =?utf-8?B?qQ==?=': 'Été'
 		'=?windows-1252?Q?10_=80?=':                 '10 €'
-		'=?inconnu?Q?abc?=':                         'abc'
-		'prix =? bizarre':                           'prix =? bizarre'
+		'=?unknown?Q?abc?=':                         'abc'
+		'price =? strange':                          'price =? strange'
 		'=?utf-8?B?SmVhbg==?= Dupont':               'Jean Dupont'
 	} {
 		assert decode_header(raw) == expected
@@ -25,28 +25,28 @@ fn test_text_parts() {
 	assert decode_text('Y2Fm\r\n6Q==', 'base64', 'iso-8859-1') == 'café'
 	assert decode_text('Qm9uam91', 'base64', '') == 'Bonjou'
 	assert decode_text('Qm9uam9', 'base64', '') == 'Bonjo'
-	assert decode_text('caf\xe9', '8bit', 'utf-8') == 'café', 'jeu annoncé mensonger'
+	assert decode_text('caf\xe9', '8bit', 'utf-8') == 'café', 'the announced charset is false'
 	assert decode_text('a=ZZb=', 'quoted-printable', '') == 'a=ZZb'
 	assert decode_text('', 'base64', '') == ''
 }
 
 fn test_html_to_text() {
 	source := '<html><head><title>x</title><style>p{color:red}</style></head><body>
-<!-- caché --><p>Bonjour&nbsp;<b>Zo&eacute;</b>,</p><script>alert("</p>")</script>
-<div>Voir <a class="b" href="https://example.com/?a=1&amp;b=2">le site</a> ou <a href="https://example.com/?a=1&amp;b=2">ici</a><br>1 < 2</div>
-<ul><li>un</li><li>deux</li></ul><a href="javascript:alert(1)">piège</a><img alt="a > b" src="https://espion.example/x.gif"></body></html>'
-	assert html_to_text(source) == 'Bonjour Zoé,
+<!-- hidden --><p>Hello&nbsp;<b>Zo&eacute;</b>,</p><script>alert("</p>")</script>
+<div>See <a class="b" href="https://example.com/?a=1&amp;b=2">the site</a> or <a href="https://example.com/?a=1&amp;b=2">here</a><br>1 < 2</div>
+<ul><li>one</li><li>two</li></ul><a href="javascript:alert(1)">trap</a><img alt="a > b" src="https://spy.example/x.gif"></body></html>'
+	assert html_to_text(source) == 'Hello Zoé,
 
-Voir le site [1] ou ici [1]
+See the site [1] or here [1]
 1 < 2
 
-- un
+- one
 
-- deux
+- two
 
-piège
+trap
 
-Liens :
+Links:
 [1] https://example.com/?a=1&b=2'
 }
 
@@ -58,10 +58,10 @@ fn test_broken_html_never_fails() {
 }
 
 fn test_large_html_stays_fast() {
-	source := '<b>a</b>'.repeat(32 * 1024) // 256 Ko
+	source := '<b>a</b>'.repeat(32 * 1024) // 256 KB
 	start := time.now()
 	assert html_to_text(source).len == 32 * 1024
-	// Quelques dizaines de ms attendues ; plus de 3 s quand le coût était quadratique.
+	// A few tens of ms expected; more than 3 s when the cost was quadratic.
 	assert time.since(start) < time.second
 }
 
@@ -83,7 +83,7 @@ fn test_stream_decoder() {
 		for encoding, sample in {
 			'BASE64':           ['Qm9u\r\nam91cg==', 'Bonjour']
 			'quoted-printable': ['=C3=A9t=C3=A9=\r\n long\r\n', 'été long\r\n']
-			'8bit':             ['brut=41', 'brut=41']
+			'8bit':             ['raw=41', 'raw=41']
 		} {
 			mut d := new_stream_decoder(encoding)
 			mut out := []u8{}
@@ -91,7 +91,7 @@ fn test_stream_decoder() {
 				out << d.write(sample[0]#[i..i + size])
 			}
 			out << d.finish()
-			assert out.bytestr() == sample[1], '${encoding} par ${size}'
+			assert out.bytestr() == sample[1], '${encoding} by ${size}'
 		}
 	}
 }

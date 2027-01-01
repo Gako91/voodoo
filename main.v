@@ -11,6 +11,7 @@ import vulpi.plugins.opener
 import vulpi.webview
 import app
 import domain
+import i18n
 import protocols.oauth
 import security
 import services
@@ -24,12 +25,12 @@ const min_window_width = 960
 const min_window_height = 600
 const window_name = 'main'
 const app_origin = 'vulpi://app'
-// Les images distantes ne sont chargées que dans le cadre d'un message, dont la
-// propre politique les interdit tant qu'elles ne sont pas demandées.
+// Remote images are only loaded inside a message's frame, whose own policy forbids
+// them until they are asked for.
 const content_policy = webview.default_csp_header.replace('img-src ', 'img-src https: ')
-// Envoi, réception, recherche, agendas, leur modification, marquage, déplacement, mise en page,
-// téléchargement, choix d'un fichier et connexion d'un compte occupent chacun un
-// thread au plus ; les autres gardent l'interface réactive.
+// Sending, receiving, searching, calendars, editing them, marking, moving, layout,
+// downloading, choosing a file and signing in to an account each take one thread at
+// most; the others keep the interface responsive.
 const ipc_workers = 13
 const ipc_queue_size = 64
 
@@ -41,23 +42,23 @@ mut:
 	tour        app.Tour
 	credentials security.CredentialStore = security.SystemCredentials{}
 	access      &services.Access         = services.new_access(security.SystemCredentials{})
-	// Dossier où le sélecteur de fichiers s'ouvre.
+	// Folder where the file picker opens.
 	attach_dir string = os.home_dir()
-	// Prévient des nouveaux messages, une fois la fenêtre ouverte.
+	// Reports new messages, once the window is open.
 	watch ?&services.MailWatch
 	view  ?webview.WebView
-	// Les gestionnaires IPC peuvent s'exécuter hors du thread principal.
+	// IPC handlers may run outside the main thread.
 	mu &sync.Mutex = sync.new_mutex()
 }
 
-// UiEvent est un clic, accompagné des champs présents dans la page.
+// UiEvent is a click, along with the fields present in the page.
 struct UiEvent {
 	event    string
 	fields   map[string]string
 	password string
 }
 
-// on_event applique un événement d'interface puis renvoie le nouveau rendu.
+// on_event applies an interface event, then returns the new rendering.
 fn (mut ui VoodooUI) on_event(payload string) !string {
 	ev := json2.decode[UiEvent](payload)!
 	ui.mu.lock()
@@ -66,13 +67,13 @@ fn (mut ui VoodooUI) on_event(payload string) !string {
 		ui.mu.unlock()
 		return html
 	}
-	// Les champs de la visite ne sont pas ceux de l'utilisateur.
+	// The fields of the tour are not the user's.
 	if !was_touring {
 		ui.app.apply_fields(ev.fields)
 	}
 	ui.mu.unlock()
 
-	// Le trousseau peut attendre un déverrouillage : jamais sous le verrou.
+	// The keyring may wait to be unlocked: never while holding the lock.
 	if ev.event == 'btn_save_account' {
 		ui.save_account(ev.password)
 	} else if ev.event == 'btn_sign_in' && ev.password != '' {
@@ -87,13 +88,13 @@ fn (mut ui VoodooUI) on_event(payload string) !string {
 	}
 	ui.app.handle(ev.event)
 	html := views.render_shell(ui.app.state)
-	// Un message n'est affiché qu'une fois.
+	// A message is only shown once.
 	ui.app.state.set_status('')
 	return html
 }
 
-// tour_page renvoie la visite guidée si elle est ouverte ou s'ouvre, sinon none.
-// Les événements qui la ferment sont ensuite traités par l'application.
+// tour_page returns the guided tour if it is open or opening, otherwise none. The
+// events that close it are then handled by the application.
 fn (mut ui VoodooUI) tour_page(event string) ?string {
 	if ui.tour.is_open {
 		if event in ['tour_end', 'tour_add_account'] || event.starts_with('show_mail_')
@@ -104,7 +105,7 @@ fn (mut ui VoodooUI) tour_page(event string) ?string {
 		ui.tour.handle(event)
 	} else if event == 'btn_tour' || (event == 'auto_sync' && ui.app.wants_tour()) {
 		ui.tour = ui.app.start_tour() or {
-			ui.app.state.set_error('Visite guidée indisponible : ${err}')
+			ui.app.state.set_error(i18n.tr('Guided tour unavailable: {0}', err.msg()))
 			return none
 		}
 	} else {
@@ -113,7 +114,7 @@ fn (mut ui VoodooUI) tour_page(event string) ?string {
 	return views.render_shell(ui.tour.app.state)
 }
 
-// save_draft enregistre la saisie en cours, sans nouveau rendu.
+// save_draft saves the current input, without rendering again.
 fn (mut ui VoodooUI) save_draft(payload string) ! {
 	ev := json2.decode[UiEvent](payload)!
 	ui.mu.lock()
@@ -127,7 +128,7 @@ fn (mut ui VoodooUI) save_draft(payload string) ! {
 	ui.app.save_draft()!
 }
 
-// recipients donne à la page les adresses des contacts, en JSON.
+// recipients gives the page the contacts' addresses, as JSON.
 fn (mut ui VoodooUI) recipients() !string {
 	ui.mu.lock()
 	defer {
@@ -159,16 +160,16 @@ fn (mut ui VoodooUI) save_account(password string) {
 	}
 	is_new := existing == none
 	if password == '' && is_new {
-		ui.set_error('Indiquez le mot de passe')
+		ui.set_error(i18n.tr('Enter the password'))
 		return
 	}
 	key := security.account_key(account.id)
-	// Nouveau compte : le mot de passe est rangé avant l'écriture en base.
-	// Compte existant : la base est d'abord mise à jour pour ne pas écraser
-	// l'ancien mot de passe si l'enregistrement échoue.
+	// New account: the password is stored before writing to the database. Existing
+	// account: the database is updated first, so as not to overwrite the old password
+	// if saving fails.
 	if is_new && password != '' {
 		ui.credentials.set(key, password) or {
-			ui.set_error('Trousseau indisponible : ${err}')
+			ui.set_error(i18n.tr('Keyring unavailable: {0}', err.msg()))
 			return
 		}
 	}
@@ -180,16 +181,16 @@ fn (mut ui VoodooUI) save_account(password string) {
 		if is_new {
 			ui.credentials.delete(key) or {}
 		}
-		ui.set_error('Compte non enregistré : ${failure}')
+		ui.set_error(i18n.tr('Account not saved: {0}', failure))
 		return
 	}
 	defer {
 		ui.restart_watch()
 	}
-	// En modification, un champ vide garde le mot de passe actuel.
+	// When editing, an empty field keeps the current password.
 	if !is_new && password != '' {
 		ui.credentials.set(key, password) or {
-			ui.set_error('Compte enregistré, mais mot de passe inchangé au trousseau : ${err}')
+			ui.set_error(i18n.tr('Account saved, but password unchanged in the keyring: {0}', err.msg()))
 		}
 	}
 }
@@ -200,28 +201,28 @@ fn (mut ui VoodooUI) delete_account(id string) {
 	ui.app.remove_account(id) or { failure = reason(err) }
 	ui.mu.unlock()
 	if failure != '' {
-		ui.set_error('Compte non supprimé : ${failure}')
+		ui.set_error(i18n.tr('Account not deleted: {0}', failure))
 		return
 	}
 	ui.access.forget(id)
 	ui.restart_watch()
 	ui.credentials.delete(security.account_key(id)) or {
-		ui.set_error('Compte supprimé, mais ses identifiants restent au trousseau : ${err}')
+		ui.set_error(i18n.tr('Account deleted, but its credentials remain in the keyring: {0}', err.msg()))
 	}
 }
 
-// save_client_secret range le code secret de Voodoo chez le fournisseur choisi.
+// save_client_secret stores Voodoo's client secret for the chosen provider.
 fn (mut ui VoodooUI) save_client_secret(secret string) {
 	ui.mu.lock()
 	sign_in := ui.app.state.sign_in
 	ui.mu.unlock()
 	provider := (sign_in or { return }).provider
 	ui.credentials.set(security.client_key(provider.str()), secret.trim_space()) or {
-		ui.set_error('Trousseau indisponible : ${err}')
+		ui.set_error(i18n.tr('Keyring unavailable: {0}', err.msg()))
 	}
 }
 
-// sign_in connecte un compte par le navigateur, sans bloquer l'interface.
+// sign_in connects an account through the browser, without blocking the interface.
 fn (mut ui VoodooUI) sign_in() {
 	ui.mu.lock()
 	job := ui.app.take_sign_in() or {
@@ -250,7 +251,7 @@ fn (mut ui VoodooUI) connect_account(job app.SignInJob) ! {
 	provider := oauth.provider(job.provider)!
 	client_secret := if provider.needs_secret {
 		ui.credentials.get(security.client_key(job.provider.str())) or {
-			return error('indiquez le code secret du client')
+			return error(i18n.tr('enter the client secret'))
 		}
 	} else {
 		''
@@ -283,7 +284,7 @@ fn (mut ui VoodooUI) connect_account(job app.SignInJob) ! {
 		...oauth.configure(base, job.provider, session)
 		updated_at: time.now()
 	}
-	// L'autorisation est rangée d'abord ; un échec ensuite rend l'ancien secret.
+	// The grant is stored first; a later failure restores the old secret.
 	key := security.account_key(account.id)
 	previous := ui.credentials.get(key) or { '' }
 	ui.credentials.set(key, session.grant.encode())!
@@ -292,7 +293,7 @@ fn (mut ui VoodooUI) connect_account(job app.SignInJob) ! {
 	if ui.app.state.expects_sign_in(job.number) {
 		ui.app.save_account(account) or { failure = reason(err) }
 	} else {
-		failure = 'connexion annulée'
+		failure = i18n.tr('sign-in canceled')
 	}
 	ui.mu.unlock()
 	if failure != '' {
@@ -307,12 +308,12 @@ fn (mut ui VoodooUI) connect_account(job app.SignInJob) ! {
 	ui.restart_watch()
 }
 
-// reason décrit une erreur ; un texte vide passerait pour une réussite.
+// reason describes an error; an empty text would pass for a success.
 fn reason(err IError) string {
 	return services.describe(err)
 }
 
-// send_pending_mail envoie le message en attente, sans bloquer l'interface.
+// send_pending_mail sends the pending message, without blocking the interface.
 fn (mut ui VoodooUI) send_pending_mail() {
 	ui.mu.lock()
 	job := ui.app.take_send_job() or {
@@ -327,8 +328,8 @@ fn (mut ui VoodooUI) send_pending_mail() {
 		services.SentMail{}
 	}
 
-	// Le brouillon est effacé avant la copie : un message parti ne doit pas
-	// pouvoir être renvoyé, même si la suite échoue.
+	// The draft is cleared before the copy: a message that has left must not be sent
+	// again, even if the rest fails.
 	ui.mu.lock()
 	ui.app.finish_send(failure)
 	ui.mu.unlock()
@@ -343,7 +344,7 @@ fn (mut ui VoodooUI) send_pending_mail() {
 	ui.mu.unlock()
 }
 
-// sync_mail lit le courrier des comptes, sans bloquer l'interface.
+// sync_mail reads the accounts' mail, without blocking the interface.
 fn (mut ui VoodooUI) sync_mail() ! {
 	ui.mu.lock()
 	requests := ui.app.take_sync_requests() or {
@@ -360,7 +361,7 @@ fn (mut ui VoodooUI) sync_mail() ! {
 	mut answered := []domain.Account{}
 	for request in requests {
 		snapshots << services.receive_mail(request, mut ui.access) or {
-			errors << '${request.account.email_address} : ${reason(err)}'
+			errors << i18n.tr('{0}: {1}', request.account.email_address, reason(err))
 			continue
 		}
 		answered << request.account
@@ -369,7 +370,7 @@ fn (mut ui VoodooUI) sync_mail() ! {
 	ui.mu.lock()
 	ui.app.finish_sync(snapshots, errors)
 	notice := ui.app.take_notice()
-	// Un compte modifié entre-temps attend sa prochaine réception.
+	// An account changed in the meantime waits for its next sync.
 	current := ui.app.state.accounts.clone()
 	if mut watch := ui.watch {
 		for account in answered {
@@ -384,25 +385,25 @@ fn (mut ui VoodooUI) sync_mail() ! {
 	}
 }
 
-// show_notice annonce les messages arrivés dans les notifications du système.
+// show_notice announces new messages in the system notifications.
 fn show_notice(notice app.MailNotice) {
 	webview.dispatch_main(fn [notice] () {
 		mut ticket := webview.show_notification(webview.NotificationOptions{
 			title:        notice.title
 			body:         notice.body
-			// Rendu au clic ; Vulpi limite sa longueur.
+			// Returned on click; Vulpi limits its length.
 			id:           if notice.email_id.len > 255 { '' } else { notice.email_id }
-			group:        'courrier'
-			action_label: 'Ouvrir'
+			group:        'mail'
+			action_label: i18n.tr('Open')
 		}) or {
-			eprintln('Notification impossible : ${err}')
+			eprintln('Cannot show the notification: ${err}')
 			return
 		}
 		ticket.close()
-	}) or { eprintln('Notification impossible : ${err}') }
+	}) or { eprintln('Cannot show the notification: ${err}') }
 }
 
-// connect_view relie à la page les annonces qui ne viennent pas d'elle.
+// connect_view connects the page to the announcements that do not come from it.
 fn (mut ui VoodooUI) connect_view(view webview.WebView) {
 	ui.view = view
 	webview.set_notification_app_name('Voodoo')
@@ -420,14 +421,14 @@ fn (mut ui VoodooUI) connect_view(view webview.WebView) {
 	})
 }
 
-// restart_watch suit les comptes tels qu'ils sont désormais.
+// restart_watch follows the accounts as they are now.
 fn (mut ui VoodooUI) restart_watch() {
 	if mut watch := ui.watch {
 		watch.reset()
 	}
 }
 
-// sync_calendars lit les agendas et les contacts en ligne, sans bloquer l'interface.
+// sync_calendars reads online calendars and contacts, without blocking the interface.
 fn (mut ui VoodooUI) sync_calendars() ! {
 	ui.mu.lock()
 	requests := ui.app.take_calendar_requests() or {
@@ -448,14 +449,14 @@ fn (mut ui VoodooUI) sync_calendars() ! {
 			if found := services.receive_calendars(request, mut ui.access, mut errors) {
 				snapshots << found
 			} else {
-				errors << '${email} : ${reason(err)}'
+				errors << i18n.tr('{0}: {1}', email, reason(err))
 			}
 		}
 		if request.account.carddav_url != '' {
 			if found := services.receive_address_books(request, mut ui.access, mut errors) {
 				books << found
 			} else {
-				errors << '${email}, contacts : ${reason(err)}'
+				errors << i18n.tr('{0}, contacts: {1}', email, reason(err))
 			}
 		}
 	}
@@ -465,7 +466,7 @@ fn (mut ui VoodooUI) sync_calendars() ! {
 	ui.mu.unlock()
 }
 
-// save_online envoie une modification au serveur, sans bloquer l'interface.
+// save_online sends a change to the server, without blocking the interface.
 fn (mut ui VoodooUI) save_online() {
 	ui.mu.lock()
 	edit := ui.app.take_online_edit() or {
@@ -485,7 +486,7 @@ fn (mut ui VoodooUI) save_online() {
 	ui.mu.unlock()
 }
 
-// search_mail cherche sur les serveurs, sans bloquer l'interface.
+// search_mail searches the servers, without blocking the interface.
 fn (mut ui VoodooUI) search_mail() ! {
 	ui.mu.lock()
 	job := ui.app.take_search() or {
@@ -511,7 +512,7 @@ fn (mut ui VoodooUI) search_mail() ! {
 			break
 		}
 		results << services.search_mail(request, mut ui.access, stopped) or {
-			errors << '${request.account.email_address} : ${reason(err)}'
+			errors << i18n.tr('{0}: {1}', request.account.email_address, reason(err))
 			continue
 		}
 	}
@@ -521,7 +522,8 @@ fn (mut ui VoodooUI) search_mail() ! {
 	ui.mu.unlock()
 }
 
-// mark_read signale au serveur les messages lus, sans bloquer l'interface.
+// mark_read tells the server which messages were read, without blocking the
+// interface.
 fn (mut ui VoodooUI) mark_read() ! {
 	ui.mu.lock()
 	requests := ui.app.take_marks() or {
@@ -537,7 +539,7 @@ fn (mut ui VoodooUI) mark_read() ! {
 	mut errors := []string{}
 	for request in requests {
 		sent << services.mark_read(request, mut ui.access, mut errors) or {
-			errors << '${request.account.email_address} : ${reason(err)}'
+			errors << i18n.tr('{0}: {1}', request.account.email_address, reason(err))
 			continue
 		}
 	}
@@ -547,7 +549,7 @@ fn (mut ui VoodooUI) mark_read() ! {
 	ui.mu.unlock()
 }
 
-// move_mail déplace ou supprime les messages en attente, sans bloquer l'interface.
+// move_mail moves or deletes the pending messages, without blocking the interface.
 fn (mut ui VoodooUI) move_mail() {
 	ui.mu.lock()
 	requests := ui.app.take_moves()
@@ -565,7 +567,7 @@ fn (mut ui VoodooUI) move_mail() {
 	for _, group in by_account {
 		account := group[0].account
 		done << services.move_mail(account, group, mut ui.access, mut errors) or {
-			errors << '${account.email_address} : ${reason(err)}'
+			errors << i18n.tr('{0}: {1}', account.email_address, reason(err))
 			continue
 		}
 	}
@@ -575,7 +577,7 @@ fn (mut ui VoodooUI) move_mail() {
 	ui.mu.unlock()
 }
 
-// download_next télécharge la pièce jointe en tête de file.
+// download_next downloads the attachment at the head of the queue.
 fn (mut ui VoodooUI) download_next() {
 	ui.mu.lock()
 	request := ui.app.take_download() or {
@@ -595,7 +597,7 @@ fn (mut ui VoodooUI) download_next() {
 	ui.mu.unlock()
 }
 
-// read_html lit la mise en page du message ouvert, sans bloquer l'interface.
+// read_html reads the layout of the open message, without blocking the interface.
 fn (mut ui VoodooUI) read_html() {
 	ui.mu.lock()
 	request := ui.app.take_html() or {
@@ -615,7 +617,7 @@ fn (mut ui VoodooUI) read_html() {
 	ui.mu.unlock()
 }
 
-// message_layout renvoie la page nettoyée du message ouvert.
+// message_layout returns the sanitized page of the open message.
 fn (mut ui VoodooUI) message_layout(id string) !string {
 	ui.mu.lock()
 	html, remote_images := ui.app.opened_html(id) or {
@@ -626,14 +628,14 @@ fn (mut ui VoodooUI) message_layout(id string) !string {
 	return json2.encode(mail.render_message_document(html, remote_images))
 }
 
-// open_link confie un lien cliqué dans un message au navigateur du système.
+// open_link hands a link clicked in a message to the system browser.
 fn (mut ui VoodooUI) open_link(url string) {
 	view := ui.view or { return }
 	if url.to_lower().starts_with('mailto:') {
 		webview.emit_event(view, 'mail:write', json2.encode(url)) or {}
 		return
 	}
-	open_in_browser(url) or { ui.set_error('Lien non ouvert : ${err}') }
+	open_in_browser(url) or { ui.set_error(i18n.tr('Link not opened: {0}', err.msg())) }
 }
 
 fn open_in_browser(url string) ! {
@@ -650,16 +652,16 @@ struct PickedFiles {
 	failure string
 }
 
-// attach_files ouvre le sélecteur du système et joint les fichiers choisis.
+// attach_files opens the system picker and attaches the chosen files.
 fn (mut ui VoodooUI) attach_files() ! {
 	ui.mu.lock()
 	start_dir := ui.attach_dir
 	ui.mu.unlock()
 	picked := chan PickedFiles{cap: 1}
-	// GTK n'accepte d'ouvrir une fenêtre que depuis le thread principal.
+	// GTK only allows opening a window from the main thread.
 	webview.pick_path_async(webview.DialogOptions{
 		kind:         .open_file
-		title:        'Joindre des fichiers'
+		title:        i18n.tr('Attach files')
 		default_path: start_dir
 		multiple:     true
 	}, fn [picked] (result webview.DialogResult, failure string) {
@@ -683,28 +685,30 @@ fn (mut ui VoodooUI) attach_files() ! {
 }
 
 fn main() {
-	println('Lancement de Voodoo Email Client (Vulpi)...')
-	// `voodoo --demo` montre l'interface avec des données fictives, en mémoire.
+	println('Starting Voodoo Email Client (Vulpi)...')
+	// `voodoo --demo` shows the interface with fictional data, in memory.
 	demo := '--demo' in os.args
-	// Sans la base existante, démarrer à vide ferait croire que tout est perdu.
+	// Without the existing database, starting empty would suggest that everything is
+	// lost.
 	path := if demo {
 		':memory:'
 	} else {
 		storage.user_database_path() or {
-			eprintln("Voodoo n'a pas démarré : ${err}")
+			eprintln('Voodoo did not start: ${err}')
 			exit(1)
 		}
 	}
 	mut application := app.new_application(path) or {
-		eprintln("Voodoo n'a pas démarré, base ${path} : ${err}")
+		eprintln('Voodoo did not start, database ${path}: ${err}')
 		exit(1)
 	}
+	i18n.use(application.state.language)
 	defer {
 		application.close()
 	}
 
 	if demo {
-		application.load_demo() or { eprintln('Données de démonstration : ${err}') }
+		application.load_demo() or { eprintln('Demo data: ${err}') }
 	}
 
 	mut ui := &VoodooUI{
@@ -712,7 +716,7 @@ fn main() {
 	}
 
 	run_window(mut ui) or {
-		eprintln("Erreur d'interface Vulpi: ${err}")
+		eprintln('Vulpi interface error: ${err}')
 	}
 }
 
@@ -791,7 +795,7 @@ fn run_window(mut ui VoodooUI) ! {
 		return ''
 	})
 
-	// Vulpi refuse tout par défaut : seules ces commandes sont ouvertes.
+	// Vulpi denies everything by default: only these commands are open.
 	mut perms := capabilities.new_permission_set()
 	for command in ['ui.event', 'draft.save', 'mail.send', 'mail.sync', 'calendar.sync',
 		'mail.mark_read', 'mail.move', 'mail.download', 'mail.attach', 'mail.html', 'mail.layout',
@@ -805,7 +809,7 @@ fn run_window(mut ui VoodooUI) ! {
 
 	webview.default_protocol_registry().set_csp(content_policy)
 	mut view := webview.create(
-		title:         'Voodoo — Client Email & Calendrier'
+		title:         i18n.tr('Voodoo — Email & Calendar Client')
 		url:           '${app_origin}/index.html'
 		width:         window_width
 		height:        window_height
@@ -825,8 +829,8 @@ fn run_window(mut ui VoodooUI) ! {
 	webview.run_view(view)!
 }
 
-// attach_queue exécute les commandes sur des threads de travail : par défaut,
-// Vulpi les exécute dans le thread de la fenêtre et un envoi la figerait.
+// attach_queue runs the commands on worker threads: by default, Vulpi runs them in
+// the window's thread, and sending would freeze it.
 fn attach_queue(mut view webview.WebView, mut queue ipc.DispatchQueue) ! {
 	$if linux {
 		if mut view is webview.LinuxWebView {
@@ -844,5 +848,5 @@ fn attach_queue(mut view webview.WebView, mut queue ipc.DispatchQueue) ! {
 			return
 		}
 	}
-	return error('exécution en arrière-plan indisponible sur ce système')
+	return error(i18n.tr('background execution unavailable on this system'))
 }

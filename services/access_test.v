@@ -18,7 +18,7 @@ fn (v &Vault) set(key string, secret string) ! {
 }
 
 fn (v &Vault) get(key string) !string {
-	return v.secrets[key] or { error('absent') }
+	return v.secrets[key] or { error('missing') }
 }
 
 fn (v &Vault) delete(key string) ! {
@@ -26,7 +26,7 @@ fn (v &Vault) delete(key string) ! {
 	vault.secrets.delete(key)
 }
 
-// renewals donne un jeton numéroté à chaque demande, et un nouveau jeton durable.
+// renewals gives a numbered token on each request, and a new refresh token.
 fn renewals(mut listener net.TcpListener, asked chan bool) {
 	for n := 1; true; n++ {
 		mut conn := listener.accept() or { return }
@@ -34,7 +34,7 @@ fn renewals(mut listener net.TcpListener, asked chan bool) {
 		conn.read(mut block) or {}
 		asked <- true
 		time.sleep(50 * time.millisecond)
-		body := '{"access_token":"acces${n}","refresh_token":"durable${n}","expires_in":3600}'
+		body := '{"access_token":"access${n}","refresh_token":"refresh${n}","expires_in":3600}'
 		conn.write_string('HTTP/1.1 200 OK\r\nContent-Length: ${body.len}\r\nConnection: close\r\n\r\n${body}') or {}
 		conn.close() or {}
 	}
@@ -47,8 +47,8 @@ fn test_token_is_renewed_once_and_kept() {
 	spawn renewals(mut listener, asked)
 	vault := &Vault{
 		secrets: {
-			'smtp-acc': oauth.Grant{'client', 'secret', 'durable0'}.encode()
-			'smtp-mdp': 'mot de passe'
+			'smtp-acc': oauth.Grant{'client', 'secret', 'refresh0'}.encode()
+			'smtp-pwd': 'password'
 		}
 	}
 	mut access := &Access{
@@ -64,7 +64,7 @@ fn test_token_is_renewed_once_and_kept() {
 		id:       'acc'
 		provider: .google
 	}
-	assert access.secret(domain.Account{ id: 'mdp' })! == 'mot de passe'
+	assert access.secret(domain.Account{ id: 'pwd' })! == 'password'
 
 	mut tasks := []thread !string{}
 	for _ in 0 .. 4 {
@@ -72,21 +72,21 @@ fn test_token_is_renewed_once_and_kept() {
 	}
 	for task in tasks {
 		token := task.wait()!
-		assert token == 'acces1'
+		assert token == 'access1'
 	}
-	assert asked.len == 1, 'une seule demande pour quatre tâches'
-	assert oauth.decode_grant(vault.secrets['smtp-acc'])!.refresh_token == 'durable1'
+	assert asked.len == 1, 'a single request for four tasks'
+	assert oauth.decode_grant(vault.secrets['smtp-acc'])!.refresh_token == 'refresh1'
 
-	// Une panne garde le jeton, un refus du serveur en demande un neuf.
-	access.check(account, error('connexion interrompue'))
-	assert access.secret(account)! == 'acces1'
+	// A failure keeps the token, a refusal by the server asks for a new one.
+	access.check(account, error('connection interrupted'))
+	assert access.secret(account)! == 'access1'
 	access.check(account, wire.TokenRefused{})
-	assert access.secret(account)! == 'acces2'
+	assert access.secret(account)! == 'access2'
 
-	// Un jeton presque fini n'est plus utilisé.
+	// A token about to expire is no longer used.
 	access.keep('acc', oauth.Token{
-		access_token: 'vieux'
+		access_token: 'old'
 		expires_at:   time.now().add(time.minute)
 	})
-	assert access.secret(account)! == 'acces3'
+	assert access.secret(account)! == 'access3'
 }

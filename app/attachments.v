@@ -1,10 +1,11 @@
 module app
 
 import domain
+import i18n
 import os
 
-// attach_files joint des fichiers au brouillon ; tout est refusé si l'un d'eux
-// ne convient pas, pour ne pas laisser croire qu'il est parti.
+// attach_files attaches files to the draft; all are refused if one of them is not
+// suitable, so that nobody believes it was sent.
 pub fn (mut a App) attach_files(paths []string) ! {
 	if a.state.is_busy || a.state.current_view != .compose {
 		return
@@ -29,21 +30,21 @@ fn (mut a App) detach_file(index int) {
 	}
 }
 
-// check_attachments relit les tailles : un fichier peut changer ou disparaître
-// entre son ajout et l'envoi.
+// check_attachments reads the sizes again: a file may change or disappear between
+// the time it is added and the time it is sent.
 fn check_attachments(list []domain.Attachment) ![]domain.Attachment {
 	mut checked := []domain.Attachment{cap: list.len}
 	mut total := i64(0)
 	for attachment in list {
 		if attachment.is_remote() {
-			// Taille annoncée ; la vraie est vérifiée à l'envoi.
+			// Announced size; the real one is checked when sending.
 			total += attachment.size_bytes
 			checked << attachment
 			continue
 		}
 		path := attachment.local_path
 		if !os.is_file(path) || !os.is_readable(path) {
-			return error('Fichier introuvable ou illisible : ${attachment.filename}')
+			return error(i18n.tr('File not found or unreadable: {0}', attachment.filename))
 		}
 		size := i64(os.file_size(path))
 		total += size
@@ -53,7 +54,7 @@ fn check_attachments(list []domain.Attachment) ![]domain.Attachment {
 		}
 	}
 	if total > domain.max_attachments_bytes {
-		return error('Les pièces jointes dépassent 25 Mo au total')
+		return error(i18n.tr('Attachments exceed 25 MB in total'))
 	}
 	return checked
 }

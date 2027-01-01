@@ -13,7 +13,7 @@ pub fn (mut r ContactRepository) list_books() ![]domain.AddressBook {
 	})
 }
 
-// apply_books range les carnets d'un compte tels que le serveur les a renvoyés.
+// apply_books stores an account's address books as the server returned them.
 pub fn (mut r ContactRepository) apply_books(snapshot domain.BooksSnapshot) ! {
 	r.db_contact.transaction('apply_books', fn [mut r, snapshot] () ! {
 		mut versions := map[string]string{}
@@ -32,7 +32,7 @@ pub fn (mut r ContactRepository) apply_books(snapshot domain.BooksSnapshot) ! {
 			versions[update.book.id] = update.book.version
 		}
 		for book in snapshot.books {
-			// Un carnet non relu garde sa version : il le sera la prochaine fois.
+			// A book that was not read again keeps its version: it will be next time.
 			r.db_contact.db.exec_param_many('INSERT OR REPLACE INTO address_books (id, account_id, name, version, can_edit) VALUES (?, ?, ?, ?, ?);', [
 				book.id,
 				book.account_id,
@@ -44,7 +44,7 @@ pub fn (mut r ContactRepository) apply_books(snapshot domain.BooksSnapshot) ! {
 	})!
 }
 
-// delete_account_contacts oublie la copie locale des contacts d'un compte.
+// delete_account_contacts forgets the local copy of an account's contacts.
 pub fn (mut r ContactRepository) delete_account_contacts(account_id string) ! {
 	r.replace_contacts(account_id, [])!
 	r.db_contact.db.exec_param('DELETE FROM address_books WHERE account_id = ?;', account_id)!

@@ -2,7 +2,7 @@ module storage
 
 import domain
 
-// FolderRepository conserve les dossiers et y range ce que dit le serveur.
+// FolderRepository stores the folders and files what the server says in them.
 pub struct FolderRepository {
 pub mut:
 	db &Database
@@ -31,7 +31,7 @@ pub fn (mut r FolderRepository) list_folders() ![]domain.Folder {
 			is_view:      v[9] == '1'
 		}
 	}
-	// Dossiers usuels d'abord, puis les autres par ordre alphabétique.
+	// Usual folders first, then the others in alphabetical order.
 	folders.sort_with_compare(fn (a &domain.Folder, b &domain.Folder) int {
 		if a.folder_type != b.folder_type {
 			return int(a.folder_type) - int(b.folder_type)
@@ -42,7 +42,7 @@ pub fn (mut r FolderRepository) list_folders() ![]domain.Folder {
 }
 
 pub fn (mut r FolderRepository) save_folder(f domain.Folder) ! {
-	// L'état de synchronisation d'un dossier déjà connu est conservé.
+	// The sync state of a folder already known is kept.
 	r.db.db.exec_param_many('INSERT INTO folders (id, account_id, name, folder_type, remote_path, holds_all, is_view) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, folder_type = excluded.folder_type, holds_all = excluded.holds_all, is_view = excluded.is_view;', [
 		f.id,
 		f.account_id,
@@ -54,7 +54,7 @@ pub fn (mut r FolderRepository) save_folder(f domain.Folder) ! {
 	])!
 }
 
-// known renvoie ce que la base contient déjà d'un dossier.
+// known returns what the database already holds of a folder.
 pub fn (mut r FolderRepository) known(folder_id string) !domain.KnownMailbox {
 	rows := r.db.db.exec_param('SELECT uid_validity FROM folders WHERE id = ?;', folder_id)!
 	if rows.len == 0 {
@@ -76,7 +76,7 @@ pub fn (mut r FolderRepository) known(folder_id string) !domain.KnownMailbox {
 	}
 }
 
-// apply_snapshot enregistre une synchronisation, en tout ou rien.
+// apply_snapshot saves a sync, all or nothing.
 pub fn (mut r FolderRepository) apply_snapshot(snapshot domain.AccountSnapshot) ! {
 	r.db.transaction('apply_snapshot', fn [mut r, snapshot] () ! {
 		r.replace_folders(snapshot)!
@@ -101,7 +101,7 @@ fn (mut r FolderRepository) replace_folders(snapshot domain.AccountSnapshot) ! {
 
 fn (mut r FolderRepository) apply_update(update domain.MailboxUpdate) ! {
 	if r.known(update.folder_id)!.uid_validity != update.uid_validity {
-		// Le serveur a renuméroté : les anciens UID ne désignent plus rien.
+		// The server renumbered: the old UIDs no longer point to anything.
 		r.db.db.exec_param('DELETE FROM emails WHERE folder_id = ?;', update.folder_id)!
 	}
 	present := r.save_flags(update.folder_id, update.flags)!
@@ -128,12 +128,12 @@ fn (mut r FolderRepository) delete_message(folder_id string, uid u32) ! {
 	r.db.db.exec_param2('DELETE FROM emails WHERE folder_id = ? AND uid = ?;', folder_id, uid.str())!
 }
 
-// save_flags met à jour l'état des messages et renvoie ceux qui existent encore.
+// save_flags updates the state of the messages and returns those that still exist.
 fn (mut r FolderRepository) save_flags(folder_id string, flags []domain.MessageFlags) !map[u32]bool {
 	mut present := map[u32]bool{}
 	for f in flags {
 		present[f.uid] = true
-		// Un message lu ici le reste, même si le serveur l'ignore.
+		// A message read here stays read, even if the server does not know it.
 		r.db.db.exec_param_many("UPDATE emails SET is_read = max(CAST(? AS INTEGER), read_here), read_here = CASE WHEN ? = '1' THEN 0 ELSE read_here END, is_flagged = ? WHERE folder_id = ? AND uid = ?;", [
 			flag(f.is_read),
 			flag(f.is_read),
@@ -145,7 +145,7 @@ fn (mut r FolderRepository) save_flags(folder_id string, flags []domain.MessageF
 	return present
 }
 
-// apply_found garde les résultats d'une recherche, à part des messages reçus.
+// apply_found keeps the results of a search, apart from received messages.
 pub fn (mut r FolderRepository) apply_found(found domain.FoundMail) ! {
 	r.db.transaction('apply_found', fn [mut r, found] () ! {
 		for mailbox in found.mailboxes {
@@ -158,7 +158,7 @@ fn (mut r FolderRepository) apply_found_mailbox(found domain.FoundMailbox) ! {
 	folder_id := found.folder.id
 	r.save_folder(found.folder)!
 	if r.known(folder_id)!.uid_validity != found.uid_validity {
-		// Dossier encore jamais lu, ou renuméroté : il sera relu à son ouverture.
+		// Folder never read yet, or renumbered: it will be read again when opened.
 		r.db.db.exec_param('DELETE FROM emails WHERE folder_id = ?;', folder_id)!
 		r.db.db.exec_param2('UPDATE folders SET uid_validity = ?, is_synced = 0 WHERE id = ?;',
 			found.uid_validity.str(), folder_id)!
@@ -172,19 +172,19 @@ fn (mut r FolderRepository) apply_found_mailbox(found domain.FoundMailbox) ! {
 	}
 	mut mails := new_mail_repository(r.db)
 	for email in found.emails {
-		// Une réception a pu l'apporter pendant la recherche.
+		// A sync may have brought it in during the search.
 		if email.uid !in known.uids && email.uid !in known.apart {
 			mails.save_email(domain.Email{ ...email, is_apart: true })!
 		}
 	}
 }
 
-// mark_stale fait relire le dossier à sa prochaine ouverture.
+// mark_stale causes the folder to be read again next time it is opened.
 pub fn (mut r FolderRepository) mark_stale(folder_id string) ! {
 	r.db.db.exec_param('UPDATE folders SET is_synced = 0 WHERE id = ?;', folder_id)!
 }
 
-// delete_account_mail oublie la copie locale du courrier d'un compte.
+// delete_account_mail forgets the local copy of an account's mail.
 pub fn (mut r FolderRepository) delete_account_mail(account_id string) ! {
 	r.db.db.exec_param('DELETE FROM emails WHERE account_id = ?;', account_id)!
 	r.db.db.exec_param('DELETE FROM folders WHERE account_id = ?;', account_id)!

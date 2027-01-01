@@ -1,10 +1,11 @@
 module app
 
 import domain
+import i18n
 import storage
 
-// trash_for renvoie la corbeille où part ce message, ou none s'il serait effacé
-// définitivement : il y est déjà, ou le compte n'en a pas.
+// trash_for returns the trash folder this message goes to, or none if it would be
+// erased for good: it is already there, or the account has none.
 pub fn (s AppState) trash_for(email domain.Email) ?domain.Folder {
 	for folder in s.folders {
 		if folder.account_id == email.account_id && folder.folder_type == .trash {
@@ -14,7 +15,7 @@ pub fn (s AppState) trash_for(email domain.Email) ?domain.Folder {
 	return none
 }
 
-// can_move indique si le message peut être déplacé ou supprimé sur un serveur.
+// can_move tells whether the message can be moved or deleted on a server.
 pub fn (s AppState) can_move(email domain.Email) bool {
 	account := s.account(email.account_id) or { return false }
 	return account.incoming.host != ''
@@ -42,15 +43,17 @@ fn (mut a App) move_opened(folder_id string) ! {
 			return
 		}
 	}
-	return error("Ce dossier n'existe plus")
+	return error(i18n.tr('This folder no longer exists'))
 }
 
-// queue_move masque le message et met sa demande en attente. La copie locale
-// n'est effacée qu'une fois le serveur d'accord.
+// queue_move hides the message and queues its request. The local copy is only
+// erased once the server agrees.
 fn (mut a App) queue_move(email domain.Email, target ?domain.Folder) ! {
-	account := a.state.account(email.account_id) or { return error("Ce compte n'existe plus") }
+	account := a.state.account(email.account_id) or {
+		return error(i18n.tr('This account no longer exists'))
+	}
 	if account.incoming.host == '' {
-		return error("Ce compte n'a pas de serveur IMAP")
+		return error(i18n.tr('This account has no IMAP server'))
 	}
 	for folder in a.state.folders {
 		if folder.id == email.folder_id && !a.state.is_moved(email.id) {
@@ -67,7 +70,7 @@ fn (mut a App) queue_move(email domain.Email, target ?domain.Folder) ! {
 	}
 }
 
-// take_moves remet toutes les demandes en attente, un seul lot à la fois.
+// take_moves hands over all the pending requests, one batch at a time.
 pub fn (mut a App) take_moves() []domain.MoveRequest {
 	if !a.state.wants_move() {
 		return []
@@ -76,8 +79,8 @@ pub fn (mut a App) take_moves() []domain.MoveRequest {
 	return a.state.moves.clone()
 }
 
-// finish_moves oublie les messages que le serveur a déplacés ; les autres
-// réapparaissent dans la liste.
+// finish_moves forgets the messages the server has moved; the others reappear in
+// the list.
 pub fn (mut a App) finish_moves(done []string, errors []string) {
 	finished := a.state.moves[..a.state.moving].clone()
 	a.state.moves = a.state.moves[a.state.moving..].clone()
@@ -94,12 +97,12 @@ pub fn (mut a App) finish_moves(done []string, errors []string) {
 		}
 	}
 	if failures.len > 0 {
-		a.state.set_error('Message non déplacé ou non supprimé : ${failures.join(' · ')}')
+		a.state.set_error(i18n.tr('Message not moved or not deleted: {0}', failures.join(' · ')))
 	}
 }
 
-// read_again fait relire un dossier modifié sur le serveur : aussitôt s'il est
-// affiché, sinon à sa prochaine ouverture.
+// read_again has a folder modified on the server read again: at once if it is
+// shown, otherwise the next time it is opened.
 fn (mut a App) read_again(folder_id string) ! {
 	mut repo := storage.new_folder_repository(&a.db)
 	repo.mark_stale(folder_id)!

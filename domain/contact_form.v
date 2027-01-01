@@ -1,15 +1,16 @@
 module domain
 
+import i18n
 import net.mail
 import time
 
-// ContactForm contient la saisie d'une fiche. `id` est vide pour un nouveau contact.
+// ContactForm holds what was typed for a contact. `id` is empty for a new one.
 pub struct ContactForm {
 pub mut:
 	id           string
 	account_id   string
-	book_id      string // carnet CardDAV choisi
-	uid          string // identifiant d'une nouvelle fiche, gardé d'un essai à l'autre
+	book_id      string // chosen CardDAV address book
+	uid          string // identifier of a new contact, kept from one attempt to the next
 	first_name   string
 	last_name    string
 	organization string
@@ -39,8 +40,8 @@ pub fn new_contact_form(c Contact) ContactForm {
 	}
 }
 
-// rebase applique à la version actuelle `now` ce que l'utilisateur a changé depuis
-// `start`, sans annuler ce qui a changé ailleurs pendant la saisie.
+// rebase applies to the current version `now` what the user changed since `start`,
+// without undoing what changed elsewhere while they were typing.
 pub fn (f ContactForm) rebase(start ContactForm, now ContactForm) ContactForm {
 	return ContactForm{
 		...now
@@ -58,7 +59,7 @@ pub fn (f ContactForm) rebase(start ContactForm, now ContactForm) ContactForm {
 	}
 }
 
-// merge retire et ajoute à `now` ce que la saisie a retiré et ajouté à `start`.
+// merge removes from and adds to `now` what the user removed from and added to `start`.
 fn merge[T](typed []T, start []T, now []T) []T {
 	if now == start {
 		return typed
@@ -68,8 +69,8 @@ fn merge[T](typed []T, start []T, now []T) []T {
 	return out
 }
 
-// apply met à jour le contact `base` : ce que le formulaire ne montre pas
-// (adresses postales, surnom...) est conservé.
+// apply updates the `base` contact: what the form does not show (postal
+// addresses, nickname...) is kept.
 pub fn (f ContactForm) apply(base Contact) !Contact {
 	mut emails := []ContactEmail{}
 	for e in f.emails {
@@ -77,10 +78,10 @@ pub fn (f ContactForm) apply(base Contact) !Contact {
 			continue
 		}
 		parsed := mail.parse_address(e.address) or {
-			return error('Adresse e-mail invalide : ${e.address}')
+			return error(i18n.tr('Invalid email address: {0}', e.address))
 		}
 		emails << ContactEmail{
-			label:   e.label.trim_space()
+			label:   stored_label(e.label)
 			address: parsed.address
 		}
 	}
@@ -88,7 +89,7 @@ pub fn (f ContactForm) apply(base Contact) !Contact {
 	for p in f.phones {
 		if p.number.trim_space() != '' {
 			phones << PhoneNumber{
-				label:  p.label.trim_space()
+				label:  stored_label(p.label)
 				number: p.number.trim_space()
 			}
 		}
@@ -106,7 +107,7 @@ pub fn (f ContactForm) apply(base Contact) !Contact {
 	}
 	if contact.first_name == '' && contact.last_name == '' && contact.organization == ''
 		&& emails.len == 0 {
-		return error('Indiquez un nom, une société ou une adresse e-mail')
+		return error(i18n.tr('Enter a name, a company or an email address'))
 	}
 	return contact
 }

@@ -5,7 +5,7 @@ import json2
 
 const draft_key = 'draft'
 
-// save_draft garde l'unique brouillon ; un brouillon vide efface le précédent.
+// save_draft keeps the only draft; an empty draft erases the previous one.
 pub fn (mut d Database) save_draft(draft domain.Draft) ! {
 	d.set_setting(draft_key, if draft.is_empty() { '' } else { json2.encode(draft) })!
 }

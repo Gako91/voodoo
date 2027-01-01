@@ -1,6 +1,7 @@
 module services
 
 import domain
+import i18n
 import os
 import protocols.imap
 import protocols.smtp
@@ -9,22 +10,22 @@ import storage
 import sync_engine
 import time
 
-// Ces serveurs rangent eux-mêmes ce qu'ils envoient : une copie ferait doublon.
+// These servers file what they send themselves: a copy would be a duplicate.
 const self_filing_hosts = ['smtp.gmail.com', 'smtp.googlemail.com', 'smtp.office365.com',
 	'smtp-mail.outlook.com']
 
 const slowest_bytes_per_second = 64 * 1024
 
-// Ces appels sont bloquants : ne pas les exécuter dans le thread de l'interface.
+// These calls are blocking: do not run them in the interface thread.
 
-// SentMail est un message parti, tel qu'il a été transmis.
+// SentMail is a message that has left, as it was transmitted.
 pub struct SentMail {
 pub:
 	email   domain.Email
 	message []u8
 }
 
-// open_mailbox ouvre une session IMAP, à fermer par l'appelant.
+// open_mailbox opens an IMAP session, which the caller must close.
 fn open_mailbox(account domain.Account, timeout time.Duration, mut access Access) !imap.ImapClient {
 	secret := access.secret(account)!
 	mut client := imap.new_imap_client(account.incoming)
@@ -36,13 +37,13 @@ fn open_mailbox(account domain.Account, timeout time.Duration, mut access Access
 	return client
 }
 
-// send_draft envoie le brouillon avec les identifiants gardés au trousseau.
-// `files` sont ses fichiers joints encore sur le serveur.
+// send_draft sends the draft with the credentials kept in the keyring. `files` are
+// its attachments still on the server.
 pub fn send_draft(account domain.Account, draft domain.Draft, files []domain.AttachmentRequest, mut access Access) !SentMail {
 	mut complete := draft
 	if files.len > 0 {
-		// Lisible par l'utilisateur seul. smtp.compose lit encore ces fichiers après
-		// ce bloc : le dossier n'est effacé qu'à la fin de la fonction.
+		// Readable by the user only. smtp.compose still reads these files after this
+		// block: the folder is only removed at the end of the function.
 		dir := os.join_path(os.temp_dir(), 'voodoo-${rand.uuid_v4()}')
 		os.mkdir(dir, mode: 0o700)!
 		defer(fn) {
@@ -55,7 +56,7 @@ pub fn send_draft(account domain.Account, draft domain.Draft, files []domain.Att
 		date:       time.now()
 		message_id: '<${rand.uuid_v4()}@${account.email_address.all_after_last('@')}>'
 	}
-	// Le message est complet avant toute connexion.
+	// The message is complete before any connection.
 	message := smtp.compose(email)!
 	secret := access.secret(account)!
 	mut client := smtp.new_smtp_client(account.outgoing)
@@ -69,8 +70,8 @@ pub fn send_draft(account domain.Account, draft domain.Draft, files []domain.Att
 	}
 }
 
-// fetch_files lit dans `dir` les fichiers d'un message transféré. Ils viennent
-// tous du même message : une seule session suffit.
+// fetch_files reads the files of a forwarded message into `dir`. They all come from
+// the same message: a single session is enough.
 fn fetch_files(attachments []domain.Attachment, files []domain.AttachmentRequest, mut access Access, dir string) ![]domain.Attachment {
 	mut client := open_mailbox(files[0].account, imap.network_timeout, mut access)!
 	defer {
@@ -91,10 +92,11 @@ fn fetch_files(attachments []domain.Attachment, files []domain.AttachmentRequest
 		wanted := files.filter(it.email_id == attachment.from_email
 			&& it.attachment.id == attachment.id)
 		if wanted.len == 0 {
-			return error('fichier introuvable : ${attachment.filename}')
+			return error(i18n.tr('file not found: {0}', attachment.filename))
 		}
 		file := save_attachment(wanted[0], mut client, dir, left) or {
-			return error('« ${attachment.filename} » non lu sur le serveur, rien n’a été envoyé : ${describe(err)}')
+			return error(i18n.tr('"{0}" could not be read from the server, nothing was sent: {1}',
+				attachment.filename, describe(err)))
 		}
 		left -= file.size_bytes
 		ready << file
@@ -108,7 +110,7 @@ fn save_attachment(request domain.AttachmentRequest, mut client imap.ImapClient,
 	name := client.fetch_attachment(request.folder, request.uid, request.attachment, fn [mut download, mut size, limit] (data []u8) ! {
 		size[0] += data.len
 		if size[0] > limit {
-			return error('les pièces jointes dépassent 25 Mo au total')
+			return error(i18n.tr('the attachments exceed 25 MB in total'))
 		}
 		download.write(data)!
 	}) or {
@@ -121,14 +123,14 @@ fn save_attachment(request domain.AttachmentRequest, mut client imap.ImapClient,
 	}
 	return domain.Attachment{
 		...request.attachment
-		// Deux fichiers de même nom sont distingués sur le disque seulement.
+		// Two files with the same name are only told apart on disk.
 		filename:   storage.safe_filename(name)
 		local_path: path
 		size_bytes: i64(os.file_size(path))
 	}
 }
 
-// save_sent_copy range un message parti dans le dossier « Envoyés » du compte.
+// save_sent_copy files a sent message in the account's "Sent" folder.
 pub fn save_sent_copy(account domain.Account, sent SentMail, mut access Access) ! {
 	if account.incoming.host == '' || account.outgoing.host.to_lower() in self_filing_hosts {
 		return
@@ -141,13 +143,13 @@ pub fn save_sent_copy(account domain.Account, sent SentMail, mut access Access) 
 	client.save_sent(message)!
 }
 
-// transfer_timeout laisse le temps de transmettre `size` octets : net.imap
-// applique son délai à l'écriture du message entier.
+// transfer_timeout leaves enough time to transmit `size` bytes: net.imap applies
+// its timeout to writing the whole message.
 fn transfer_timeout(size int) time.Duration {
 	return 30 * time.second + size / slowest_bytes_per_second * time.second
 }
 
-// receive_mail lit le courrier d'un compte, sans rien modifier sur le serveur.
+// receive_mail reads an account's mail, without changing anything on the server.
 pub fn receive_mail(request sync_engine.MailRequest, mut access Access) !domain.AccountSnapshot {
 	mut client := open_mailbox(request.account, imap.network_timeout, mut access)!
 	defer {
@@ -156,7 +158,7 @@ pub fn receive_mail(request sync_engine.MailRequest, mut access Access) !domain.
 	return sync_engine.fetch_mail(request, mut client)!
 }
 
-// search_mail cherche des messages sur le serveur, sans rien y modifier.
+// search_mail looks for messages on the server, without changing anything there.
 pub fn search_mail(request sync_engine.SearchRequest, mut access Access, stopped fn () bool) !domain.FoundMail {
 	mut client := open_mailbox(request.account, imap.search_timeout, mut access)!
 	defer {
@@ -165,7 +167,7 @@ pub fn search_mail(request sync_engine.SearchRequest, mut access Access, stopped
 	return sync_engine.search_mail(request, mut client, stopped)!
 }
 
-// read_html lit la mise en page d'un message, vide s'il n'en a pas.
+// read_html reads the formatted version of a message, empty if it has none.
 pub fn read_html(request domain.HtmlRequest, mut access Access) !string {
 	mut client := open_mailbox(request.account, imap.network_timeout, mut access)!
 	defer {
@@ -174,8 +176,8 @@ pub fn read_html(request domain.HtmlRequest, mut access Access) !string {
 	return client.fetch_html(request.folder, request.uid)!
 }
 
-// mark_read signale des lectures au serveur et renvoie celles qu'il a acceptées ;
-// un dossier refusé n'empêche pas les autres.
+// mark_read reports reads to the server and returns those it accepted; a refused
+// folder does not stop the others.
 pub fn mark_read(request domain.MarkRequest, mut access Access, mut errors []string) ![]domain.ReadMarks {
 	mut client := open_mailbox(request.account, imap.network_timeout, mut access)!
 	defer {
@@ -184,7 +186,7 @@ pub fn mark_read(request domain.MarkRequest, mut access Access, mut errors []str
 	mut sent := []domain.ReadMarks{}
 	for marks in request.marks {
 		client.mark_read(marks) or {
-			errors << '${marks.folder.name} : ${describe(err)}'
+			errors << i18n.tr('{0}: {1}', marks.folder.name, describe(err))
 			continue
 		}
 		sent << marks
@@ -192,8 +194,8 @@ pub fn mark_read(request domain.MarkRequest, mut access Access, mut errors []str
 	return sent
 }
 
-// move_mail déplace ou efface des messages d'un même compte, et renvoie les
-// identifiants de ceux que le serveur a traités.
+// move_mail moves or deletes messages of a single account, and returns the
+// identifiers of those the server processed.
 pub fn move_mail(account domain.Account, requests []domain.MoveRequest, mut access Access, mut errors []string) ![]string {
 	mut client := open_mailbox(account, imap.network_timeout, mut access)!
 	defer {
@@ -203,7 +205,7 @@ pub fn move_mail(account domain.Account, requests []domain.MoveRequest, mut acce
 	for request in requests {
 		client.move_message(request) or {
 			reason := describe(err)
-			// La même panne touche souvent tout le lot.
+			// The same failure often affects the whole batch.
 			if reason !in errors {
 				errors << reason
 			}
@@ -214,13 +216,13 @@ pub fn move_mail(account domain.Account, requests []domain.MoveRequest, mut acce
 	return done
 }
 
-// describe donne un texte à toute erreur : certaines erreurs réseau de V n'en ont pas.
+// describe gives every error a text: some of V's network errors have none.
 pub fn describe(err IError) string {
 	message := err.msg().trim_space()
-	return if message == '' { 'connexion interrompue' } else { message }
+	return if message == '' { i18n.tr('connection interrupted') } else { message }
 }
 
-// download_attachment enregistre un fichier joint dans `dir` et renvoie son chemin.
+// download_attachment saves an attachment in `dir` and returns its path.
 pub fn download_attachment(request domain.AttachmentRequest, mut access Access, dir string) !string {
 	mut client := open_mailbox(request.account, imap.network_timeout, mut access)!
 	defer {

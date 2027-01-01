@@ -13,10 +13,12 @@ fn sample_contact() domain.Contact {
 		first_name:    'Zoé'
 		last_name:     "L'Hôte"
 		nickname:      'Zo'
-		emails:        [domain.ContactEmail{ label: 'pro', address: 'z@example.com' },
-			domain.ContactEmail{ label: 'perso', address: 'zoe@example.com' }]
+		emails:        [
+			domain.ContactEmail{ label: 'work', address: 'z@example.com' },
+			domain.ContactEmail{ label: 'personal', address: 'zoe@example.com' },
+		]
 		phone_numbers: [domain.PhoneNumber{ label: 'mobile', number: '0600000000' }]
-		addresses:     [domain.Address{ label: 'domicile', city: 'Lyon', country: 'France' }]
+		addresses:     [domain.Address{ label: 'home', city: 'Lyon', country: 'France' }]
 		created_at:    stamp
 		updated_at:    stamp
 	}
@@ -36,7 +38,7 @@ fn test_contact_round_trip_update_and_delete() {
 	contact.emails = [contact.emails[1]]
 	repo.save_contact(contact)!
 	assert repo.list_contacts('acc')! == [contact]
-	assert repo.list_contacts('autre')!.len == 0
+	assert repo.list_contacts('other')!.len == 0
 
 	repo.delete_contact('c1')!
 	assert repo.list_contacts('acc')!.len == 0
@@ -51,9 +53,9 @@ fn test_failed_save_changes_nothing() {
 	mut repo := new_contact_repository(&database)
 	contact := sample_contact()
 	repo.save_contact(contact)!
-	database.db.exec("CREATE TRIGGER refus BEFORE INSERT ON contact_addresses BEGIN SELECT RAISE(ABORT, 'refus'); END;")!
+	database.db.exec("CREATE TRIGGER refusal BEFORE INSERT ON contact_addresses BEGIN SELECT RAISE(ABORT, 'refused'); END;")!
 	mut changed := contact
-	changed.first_name = 'Autre'
+	changed.first_name = 'Other'
 	if _ := repo.save_contact(changed) {
 		assert false
 	}
@@ -67,7 +69,7 @@ fn test_old_database_is_migrated() {
 	}
 	mut old := sqlite.connect(path)!
 	old.exec('CREATE TABLE contacts (id TEXT PRIMARY KEY, account_id TEXT, first_name TEXT, last_name TEXT, middle_name TEXT, organization TEXT, job_title TEXT, notes TEXT, avatar_url TEXT, vcard_uid TEXT, created_at TEXT, updated_at TEXT);')!
-	old.exec("INSERT INTO contacts VALUES ('v', 'acc', 'Ancien', '', '', '', '', '', '', '', '', '');")!
+	old.exec("INSERT INTO contacts VALUES ('v', 'acc', 'Old', '', '', '', '', '', '', '', '', '');")!
 	old.close()!
 
 	mut database := open_database(path)!
@@ -75,7 +77,7 @@ fn test_old_database_is_migrated() {
 		database.close()
 	}
 	mut repo := new_contact_repository(&database)
-	assert repo.get_contact('v')!.first_name == 'Ancien'
+	assert repo.get_contact('v')!.first_name == 'Old'
 	repo.save_contact(sample_contact())!
 	assert repo.list_contacts('acc')!.len == 2
 }
@@ -86,8 +88,8 @@ fn test_addresses_are_listed_once_with_a_name() {
 		db.close()
 	}
 	mut repo := new_contact_repository(&db)
-	for i, c in [['Zoé', 'Été', 'Nord', 'zoe@x.fr'], ['', '', 'Atelier', 'info@x.fr'],
-		['Autre', 'Zoé', '', 'ZOE@x.fr'], ['', '', '', 'seul@x.fr'], ['Sans', 'Adresse', '', '']] {
+	for i, c in [['Zoé', 'Été', 'North', 'zoe@x.fr'], ['', '', 'Workshop', 'info@x.fr'],
+		['Other', 'Zoé', '', 'ZOE@x.fr'], ['', '', '', 'single@x.fr'], ['No', 'Address', '', '']] {
 		repo.save_contact(domain.Contact{
 			id:           '${i}'
 			first_name:   c[0]
@@ -100,6 +102,7 @@ fn test_addresses_are_listed_once_with_a_name() {
 	}
 	mut found := repo.list_addresses()!.filter(it.address.to_lower() != 'zoe@x.fr')
 	found.sort(a.address < b.address)
-	assert found == [domain.EmailAddress{'Atelier', 'info@x.fr'}, domain.EmailAddress{'', 'seul@x.fr'}]
+	assert found == [domain.EmailAddress{'Workshop', 'info@x.fr'},
+		domain.EmailAddress{'', 'single@x.fr'}]
 	assert repo.list_addresses()!.len == 3
 }

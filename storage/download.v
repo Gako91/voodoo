@@ -1,12 +1,13 @@
 module storage
 
+import i18n
 import os
 import rand
 
 const max_filename_bytes = 200
 
-// Download écrit un fichier reçu : il n'apparaît sous son nom qu'une fois
-// complet, et ne remplace jamais un fichier existant.
+// Download writes a received file: it only appears under its name once complete,
+// and never replaces an existing file.
 pub struct Download {
 	dir       string
 	part_path string
@@ -32,20 +33,20 @@ pub fn (mut d Download) write(data []u8) ! {
 	}
 }
 
-// commit donne son nom au fichier et renvoie son chemin.
+// commit gives the file its name and returns its path.
 pub fn (mut d Download) commit(filename string) !string {
 	d.file.flush()
 	d.file.close()
-	// Un disque plein peut ne se voir qu'ici.
+	// A full disk may only show up here.
 	if os.file_size(d.part_path) != d.written {
-		return error('écriture incomplète, vérifiez la place sur le disque')
+		return error(i18n.tr('incomplete write, check the space left on the disk'))
 	}
 	name := safe_filename(filename)
 	ext := os.file_ext(name)
 	base := name[..name.len - ext.len]
 	for i in 1 .. 1000 {
 		path := os.join_path(d.dir, if i == 1 { name } else { '${base} (${i})${ext}' })
-		// La création exclusive réserve le nom, même face à un autre programme.
+		// Exclusive creation reserves the name, even against another program.
 		mut reserved := os.open_file(path, 'wx') or {
 			if os.exists(path) || os.is_link(path) {
 				continue
@@ -59,7 +60,7 @@ pub fn (mut d Download) commit(filename string) !string {
 		}
 		return path
 	}
-	return error('trop de fichiers portent déjà le nom ${name}')
+	return error(i18n.tr('too many files are already named {0}', name))
 }
 
 pub fn (mut d Download) discard() {
@@ -67,12 +68,12 @@ pub fn (mut d Download) discard() {
 	os.rm(d.part_path) or {}
 }
 
-// safe_filename réduit un nom choisi par l'expéditeur à un simple nom de
-// fichier, visible et sans caractère trompeur.
+// safe_filename reduces a name chosen by the sender to a plain file name, visible
+// and without misleading characters.
 pub fn safe_filename(raw string) string {
 	mut runes := []rune{}
 	for r in raw.runes() {
-		// Marques invisibles qui inversent l'affichage : « exe.pdf » pour « fdp.exe ».
+		// Invisible marks that reverse the display: "exe.pdf" for "fdp.exe".
 		if r in [rune(0x200b), 0x200e, 0x200f, 0xfeff] || (r >= 0x202a && r <= 0x202e)
 			|| (r >= 0x2066 && r <= 0x2069) {
 			continue
@@ -85,7 +86,7 @@ pub fn safe_filename(raw string) string {
 	}
 	name := runes.string().trim(' .')
 	if name == '' {
-		return 'piece-jointe'
+		return i18n.tr('attachment')
 	}
 	mut ext := os.file_ext(name)
 	if ext.len > 20 {
@@ -98,7 +99,7 @@ pub fn safe_filename(raw string) string {
 	return base.string() + ext
 }
 
-// downloads_dir renvoie le dossier Téléchargements de l'utilisateur.
+// downloads_dir returns the user's Downloads folder.
 pub fn downloads_dir() string {
 	home := os.home_dir()
 	config := os.getenv_opt('XDG_CONFIG_HOME') or { os.join_path(home, '.config') }

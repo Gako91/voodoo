@@ -1,9 +1,12 @@
 module app
 
 import domain
+import i18n
 import storage
 
-const forward_intro = '---------- Message transféré ----------'
+const forward_intro = i18n.mark('---------- Forwarded message ----------')
+
+// Prefixes in every language: the original may come from anywhere.
 const forward_prefixes = ['fwd:', 'fw:', 'tr:', 'tr :']
 
 fn (mut a App) reply() {
@@ -26,7 +29,7 @@ fn (mut a App) start_reply(email domain.Email, to []string, cc []string) {
 	quoted := email.body_text.split_into_lines().map('> ' + it).join('\n')
 	in_reply_to, references := email.thread()
 	author := if email.from.name == '' { email.from.address } else { email.from.name }
-	intro := '${author} a écrit :'
+	intro := i18n.tr('{0} wrote:', author)
 	a.start_draft(domain.Draft{
 		account_id:  email.account_id
 		in_reply_to: in_reply_to
@@ -47,8 +50,8 @@ fn reply_addresses(email domain.Email) []string {
 	}
 }
 
-// reply_all_addresses renvoie les destinataires « À » et « Cc » d'une réponse à
-// tous : chacun une seule fois, sans les adresses de l'utilisateur.
+// reply_all_addresses returns the "To" and "Cc" recipients of a reply to all: each
+// one only once, without the user's own addresses.
 fn (s AppState) reply_all_addresses(email domain.Email) ([]string, []string) {
 	mut taken := s.accounts.map(it.email_address.to_lower())
 	mut to := []string{}
@@ -68,20 +71,20 @@ fn (s AppState) reply_all_addresses(email domain.Email) ([]string, []string) {
 		}
 	}
 	if to.len + cc.len == 0 {
-		// Un message écrit à soi-même.
+		// A message written to oneself.
 		return reply_addresses(email), cc
 	}
 	return to, cc
 }
 
-// can_reply_all : inutile si la réponse simple irait aux mêmes personnes.
+// can_reply_all: pointless if the simple reply would go to the same people.
 pub fn (s AppState) can_reply_all(email domain.Email) bool {
 	to, cc := s.reply_all_addresses(email)
 	return cc.len > 0 || to != reply_addresses(email)
 }
 
-// forward reprend le texte et les fichiers joints. Ces derniers restent sur le
-// serveur jusqu'à l'envoi.
+// forward takes over the text and the attachments. The latter stay on the server
+// until the message is sent.
 fn (mut a App) forward() {
 	email := a.state.opened_email or { return }
 	lower := email.subject.to_lower()
@@ -91,21 +94,23 @@ fn (mut a App) forward() {
 		'Fwd: ${email.subject}'
 	}
 	date := email.date
-	mut lines := ['', '', forward_intro, 'De : ${mailbox(email.from)}',
-		'Date : ${date.day:02}/${int(date.month):02}/${date.year} à ${date.hhmm()}',
-		'Sujet : ${email.subject}']
+	intro := i18n.tr(forward_intro)
+	day, month := '${date.day:02}', '${int(date.month):02}'
+	mut lines := ['', '', intro, i18n.tr('From: {0}', mailbox(email.from))]
+	lines << i18n.tr('Date: {2}-{1}-{0} at {3}', day, month, date.year.str(), date.hhmm())
+	lines << i18n.tr('Subject: {0}', email.subject)
 	if email.to.len > 0 {
-		lines << 'À : ${email.to.map(mailbox(it)).join(', ')}'
+		lines << i18n.tr('To: {0}', email.to.map(mailbox(it)).join(', '))
 	}
 	if email.cc.len > 0 {
-		lines << 'Cc : ${email.cc.map(mailbox(it)).join(', ')}'
+		lines << i18n.tr('Cc: {0}', email.cc.map(mailbox(it)).join(', '))
 	}
 	lines << ['', email.body_text]
 	a.start_draft(domain.Draft{
 		account_id:  email.account_id
 		subject:     subject
 		body:        lines.join('\n')
-		quote_start: forward_intro
+		quote_start: intro
 		attachments: email.attachments.map(domain.Attachment{
 			...it
 			local_path: ''
@@ -118,17 +123,18 @@ fn mailbox(person domain.EmailAddress) string {
 	return if person.name == '' { person.address } else { '${person.name} <${person.address}>' }
 }
 
-// forwarded_files désigne les fichiers du brouillon à lire sur le serveur. Le
-// message d'origine a pu disparaître depuis.
+// forwarded_files lists the files of the draft to read on the server. The original
+// message may have disappeared since.
 fn (mut a App) forwarded_files() ![]domain.AttachmentRequest {
 	mut files := []domain.AttachmentRequest{}
 	mut mails := storage.new_mail_repository(&a.db)
 	for attachment in a.state.draft.attachments.filter(it.is_remote()) {
-		lost := "« ${attachment.filename} » n'est plus accessible : le message d'origine a été déplacé ou supprimé. Retirez ce fichier pour envoyer le reste"
+		lost := i18n.tr('"{0}" is no longer available: the original message was moved or deleted. Remove this file to send the rest',
+			attachment.filename)
 		email := mails.get_email_by_id(attachment.from_email) or { return error(lost) }
 		account := a.state.account(email.account_id) or { return error(lost) }
 		if account.incoming.host == '' {
-			return error("Ce compte n'a pas de serveur IMAP")
+			return error(i18n.tr('This account has no IMAP server'))
 		}
 		folders := a.state.folders.filter(it.id == email.folder_id)
 		if folders.len == 0 {

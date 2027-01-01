@@ -1,10 +1,11 @@
 module imap
 
+import i18n
 import protocols.netimap
 import protocols.mime
 import domain
 
-// TextPart désigne la partie du message qui porte le texte à lire.
+// TextPart identifies the part of the message that carries the text to read.
 struct TextPart {
 	section  string
 	encoding string
@@ -24,11 +25,15 @@ mut:
 fn (p TextPart) decode(raw string) string {
 	decoded := mime.decode_text(raw, p.encoding, p.charset)
 	text := if p.is_html { mime.html_to_text(decoded) } else { decoded.trim_space() }
-	return if p.size > max_text_bytes { '${text}\n\n[Message tronqué]' } else { text }
+	return if p.size > max_text_bytes {
+		'${text}\n\n${i18n.tr('[Message truncated]')}'
+	} else {
+		text
+	}
 }
 
-// inspect choisit le texte à lire et liste les pièces jointes, d'après la
-// seule structure du message : rien d'autre n'est téléchargé.
+// inspect picks the text to read and lists the attachments, from the message's
+// structure alone: nothing else is downloaded.
 fn inspect(structure netimap.BodyStructure) Content {
 	mut content := Content{}
 	walk(structure, '', mut content)
@@ -56,7 +61,7 @@ fn walk(part netimap.BodyStructure, section string, mut content Content) {
 			is_html:  kind == 'text/html'
 			size:     part.size
 		}
-		// Un texte brut vide accompagne parfois le vrai contenu HTML.
+		// An empty plain text sometimes comes with the real HTML content.
 		if text.is_html && content.html == none {
 			content.html = text
 		} else if !text.is_html && content.plain == none && part.size > 2 {
@@ -64,7 +69,7 @@ fn walk(part netimap.BodyStructure, section string, mut content Content) {
 		}
 		return
 	}
-	// Une image sans nom fait partie de la mise en page.
+	// An unnamed image is part of the layout.
 	if filename == '' && kind.starts_with('image/') {
 		return
 	}
@@ -80,7 +85,7 @@ fn walk(part netimap.BodyStructure, section string, mut content Content) {
 	}
 }
 
-// find_part retrouve la partie désignée par `section`, par exemple « 2.1 ».
+// find_part finds the part that `section` refers to, for example "2.1".
 fn find_part(structure netimap.BodyStructure, section string) ?netimap.BodyStructure {
 	if section == '' {
 		return if structure.parts.len == 0 { structure } else { none }

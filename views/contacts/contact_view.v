@@ -2,9 +2,10 @@ module contacts
 
 import app
 import domain
+import i18n
 import views.markup
 
-// render_contact_pane affiche la fiche choisie ou son formulaire.
+// render_contact_pane shows the chosen contact or its form.
 pub fn render_contact_pane(state app.AppState) string {
 	if state.editing_contact {
 		return render_contact_editor(state)
@@ -26,26 +27,34 @@ pub fn render_contact_view(state app.AppState, contact domain.Contact) string {
 	role := [contact.job_title, contact.organization].filter(it != '' && it != name).join(' · ')
 	mut out := '<article class="side card" id="card_${markup.esc(contact.id)}" data-scroll><header class="identity">${markup.avatar(name)}<div><h1>${markup.esc(name)}</h1><p class="muted">${markup.esc(role)}</p></div></header>'
 	if state.is_saving_online() {
-		return out + '<p role="status">Suppression ${state.online_place()}…</p></article>'
+		return out + '<p role="status">${i18n.tr('Deleting {0}…', state.online_place())}</p></article>'
 	}
 	out += '<div class="tools">'
 	if contact.emails.len > 0 {
-		out += '<button class="btn primary" data-event="btn_write_contact">${markup.icon('mail')}<span>Écrire</span></button>'
+		out += '<button class="btn primary" data-event="btn_write_contact">${markup.icon('mail')}<span>${i18n.tr('Write')}</span></button>'
 	}
 	if state.can_edit_contact(contact) {
-		out += '<button class="btn" data-event="btn_edit_contact">${markup.icon('edit')}<span>Modifier</span></button>'
-		out += '<button class="btn quiet danger" data-event="btn_delete_contact" data-confirm="Supprimer ce contact ?">Supprimer</button>'
+		out += '<button class="btn" data-event="btn_edit_contact">${markup.icon('edit')}<span>${i18n.tr('Edit')}</span></button>'
+		out += '<button class="btn quiet danger" data-event="btn_delete_contact" data-confirm="${i18n.tr('Delete this contact?')}">${i18n.tr('Delete')}</button>'
 	}
 	out += '</div><dl>'
 	for email in contact.emails {
-		out += row(if email.label == '' { 'E-mail' } else { email.label }, email.address)
+		out += row(if email.label == '' {
+			i18n.tr('Email')
+		} else {
+			domain.shown_label(email.label)
+		}, email.address)
 	}
 	for phone in contact.phone_numbers {
-		out += row(if phone.label == '' { 'Téléphone' } else { phone.label }, phone.number)
+		out += row(if phone.label == '' {
+			i18n.tr('Phone')
+		} else {
+			domain.shown_label(phone.label)
+		}, phone.number)
 	}
 	for a in contact.addresses {
 		lines := [a.street, '${a.postal_code} ${a.city}'.trim_space(), a.state, a.country]
-		out += row(if a.label == '' { 'Adresse' } else { a.label }, lines.filter(it != '').join('\n'))
+		out += row(if a.label == '' { i18n.tr('Address') } else { domain.shown_label(a.label) }, lines.filter(it != '').join('\n'))
 	}
 	if account := state.account(contact.account_id) {
 		mut book := 'Outlook'
@@ -54,7 +63,7 @@ pub fn render_contact_view(state app.AppState, contact domain.Contact) string {
 				book = b.name
 			}
 		}
-		out += row('Carnet', '${book} (${account.email_address})')
+		out += row(i18n.tr('Address book'), '${book} (${account.email_address})')
 	}
-	return out + row('Notes', contact.notes) + '</dl></article>'
+	return out + row(i18n.tr('Notes'), contact.notes) + '</dl></article>'
 }

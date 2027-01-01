@@ -14,12 +14,12 @@ fn (c EmptyPassword) get(_ string) !string {
 
 fn (c EmptyPassword) delete(_ string) ! {}
 
-// serve_idle annonce un message par lecture de `arrivals`, sur une connexion.
+// serve_idle announces one message per read of `arrivals`, on one connection.
 fn serve_idle(mut listener net.TcpListener, capabilities string, connected chan bool, arrivals chan bool) {
 	for {
 		mut conn := listener.accept() or { return }
 		connected <- true
-		conn.write_string('* OK pret\r\n') or {}
+		conn.write_string('* OK ready\r\n') or {}
 		for {
 			line := conn.read_line().trim_space()
 			if line == '' {
@@ -29,12 +29,12 @@ fn serve_idle(mut listener net.TcpListener, capabilities string, connected chan 
 			if line.ends_with('CAPABILITY') {
 				conn.write_string('* CAPABILITY ${capabilities}\r\n') or {}
 			} else if line.ends_with('IDLE') {
-				conn.write_string('+ attente\r\n') or {}
+				conn.write_string('+ idling\r\n') or {}
 				_ := <-arrivals or { break }
 				conn.write_string('* 1 EXISTS\r\n') or {}
 				continue
 			}
-			conn.write_string('${tag} OK fini\r\n') or {}
+			conn.write_string('${tag} OK done\r\n') or {}
 		}
 		conn.close() or {}
 	}
@@ -76,16 +76,16 @@ fn test_watch_reports_arrivals_with_one_connection() {
 	watch.follow(account)
 	watch.follow(account)
 	assert received(connected, 3 * time.second)
-	assert received(changes, 3 * time.second), 'un message a pu arriver avant la connexion'
+	assert received(changes, 3 * time.second), 'a message may have arrived before the connection'
 	assert !received(changes, 100 * time.millisecond)
 	arrivals <- true
 	assert received(changes, 3 * time.second)
 	watch.follow(account)
-	assert !received(connected, 200 * time.millisecond), 'une seule connexion par compte'
+	assert !received(connected, 200 * time.millisecond), 'a single connection per account'
 	watch.reset()
 	watch.follow(account)
 	assert !watch.is_current(0)
-	assert watch.states['acc'].is_active, 'un compte modifié est suivi à nouveau'
+	assert watch.states['acc'].is_active, 'a modified account is watched again'
 }
 
 fn test_failures_are_not_retried_at_once() {
@@ -104,7 +104,7 @@ fn test_failures_are_not_retried_at_once() {
 	assert !received(changes, 10 * time.millisecond)
 
 	other := domain.Account{
-		id:       'injoignable'
+		id:       'unreachable'
 		incoming: domain.ServerConfig{
 			host: '127.0.0.1'
 			port: 1
@@ -112,12 +112,12 @@ fn test_failures_are_not_retried_at_once() {
 	}
 	watch.follow(other)
 	for _ in 0 .. 100 {
-		if !watch.states['injoignable'].is_active {
+		if !watch.states['unreachable'].is_active {
 			break
 		}
 		time.sleep(20 * time.millisecond)
 	}
-	state := watch.states['injoignable']
+	state := watch.states['unreachable']
 	assert !state.is_active && !state.is_useless
 	assert state.retry_at > time.now().add(3 * time.minute)
 }

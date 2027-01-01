@@ -1,8 +1,9 @@
 module caldav
 
 import encoding.xml
+import i18n
 
-// local_name retire le préfixe d'espace de noms, que chaque serveur choisit.
+// local_name removes the namespace prefix, which each server chooses.
 fn local_name(node xml.XMLNode) string {
 	return node.name.all_after_last(':')
 }
@@ -19,7 +20,7 @@ fn children(node xml.XMLNode, name string) []xml.XMLNode {
 	return found
 }
 
-// descend suit un chemin de balises et renvoie la première qui convient.
+// descend follows a path of tags and returns the first match.
 fn descend(node xml.XMLNode, path ...string) ?xml.XMLNode {
 	mut current := node
 	for name in path {
@@ -45,7 +46,7 @@ fn text_at(node xml.XMLNode, path ...string) string {
 	return text(found).trim_space()
 }
 
-// Resource est un élément d'une réponse 207, avec ses propriétés accordées.
+// Resource is an item of a 207 response, with the properties it was granted.
 struct Resource {
 	href  string
 	props xml.XMLNode
@@ -53,10 +54,10 @@ struct Resource {
 
 fn parse_multistatus(body string) ![]Resource {
 	doc := xml.XMLDocument.from_string(body) or {
-		return error('réponse illisible du serveur')
+		return error(i18n.tr('unreadable response from the server'))
 	}
 	if local_name(doc.root) != 'multistatus' {
-		return error("cette adresse n'est pas celle d'un serveur CalDAV ou CardDAV")
+		return error(i18n.tr('this address does not belong to a CalDAV or CardDAV server'))
 	}
 	mut resources := []Resource{}
 	for response in children(doc.root, 'response') {

@@ -1,10 +1,11 @@
 module sync_engine
 
 import domain
+import i18n
 import protocols.caldav
 
-// fetch_address_books lit les carnets CardDAV d'un compte sans toucher à la base.
-// Un carnet en échec n'empêche pas les autres : sa copie locale est gardée.
+// fetch_address_books reads an account's CardDAV address books without touching the
+// database. A book that fails does not stop the others: its local copy is kept.
 pub fn fetch_address_books(request CalendarRequest, secret string, mut errors []string) !domain.BooksSnapshot {
 	account := request.account
 	client := caldav.new_carddav_client(account.carddav_url, account.outgoing.username, secret)
@@ -16,7 +17,7 @@ pub fn fetch_address_books(request CalendarRequest, secret string, mut errors []
 			continue
 		}
 		contacts := client.fetch_contacts(book) or {
-			errors << '${book.name} : ${err}'
+			errors << i18n.tr('{0}: {1}', book.name, err.str())
 			continue
 		}
 		updates << domain.BookUpdate{

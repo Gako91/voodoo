@@ -1,6 +1,7 @@
 module graph
 
 import domain
+import i18n
 import json2
 import net.http
 
@@ -41,7 +42,7 @@ struct RemoteContact {
 	other_address    PostalAddress  @[json: otherAddress]
 }
 
-// fetch_contacts lit le dossier principal, puis ceux que l'utilisateur a créés.
+// fetch_contacts reads the main folder, then those the user created.
 pub fn (c Client) fetch_contacts(account_id string) ![]domain.Contact {
 	query := '?$' + 'select=${contact_fields}&$' + 'top=250'
 	mut found := c.list[RemoteContact]('/contacts${query}')!
@@ -96,9 +97,9 @@ fn (r RemoteContact) contact(account_id string) domain.Contact {
 		}
 	}
 	for label, address in {
-		'Travail':  r.business_address
-		'Domicile': r.home_address
-		'Autre':    r.other_address
+		domain.phone_work:  r.business_address
+		domain.phone_home:  r.home_address
+		domain.label_other: r.other_address
 	} {
 		if address != PostalAddress{} {
 			contact.addresses << domain.Address{
@@ -114,7 +115,7 @@ fn (r RemoteContact) contact(account_id string) domain.Contact {
 	return contact
 }
 
-// save_contact crée la fiche ou envoie ses seuls changements.
+// save_contact creates the contact or sends only its changes.
 pub fn (c Client) save_contact(before domain.Contact, contact domain.Contact) !domain.Contact {
 	fields := contact_changes(before, contact)!
 	if fields.len == 0 {
@@ -126,7 +127,9 @@ pub fn (c Client) save_contact(before domain.Contact, contact domain.Contact) !d
 		http.Method.patch, '/contacts/${segment(contact.id)}'
 	}
 	body := c.request(method, c.base + path, json2.encode(fields))!
-	remote := json2.decode[RemoteContact](body) or { return error('réponse d’Outlook incomprise') }
+	remote := json2.decode[RemoteContact](body) or {
+		return error(i18n.tr('response from Outlook not understood'))
+	}
 	return remote.contact(contact.account_id)
 }
 
@@ -165,7 +168,7 @@ fn contact_changes(before domain.Contact, contact domain.Contact) !map[string]js
 			}
 		}
 		if mobile.len > 1 {
-			return error('Outlook n’accepte qu’un seul numéro de mobile')
+			return error(i18n.tr('Outlook only accepts one mobile number'))
 		}
 		fields['mobilePhone'] = json2.Any(mobile[0] or { '' })
 		fields['businessPhones'] = json2.Any(work)

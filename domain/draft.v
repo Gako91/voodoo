@@ -1,11 +1,12 @@
 module domain
 
+import i18n
 import net.mail
 
-// Au-delà, la plupart des serveurs refusent le message.
+// Beyond this, most servers refuse the message.
 pub const max_attachments_bytes = i64(25 * 1024 * 1024)
 
-// Draft est un message en cours de rédaction, tel que saisi.
+// Draft is a message being written, as typed.
 pub struct Draft {
 pub mut:
 	account_id string
@@ -14,30 +15,30 @@ pub mut:
 	bcc        string
 	subject    string
 	body       string
-	// Fichiers lus à l'envoi, à l'emplacement `local_path` ou dans le message transféré.
+	// Files read on sending, from `local_path` or from the forwarded message.
 	attachments []Attachment
-	// Réponse : identifiants du message d'origine et de ceux qui le précèdent.
+	// Reply: identifiers of the original message and of those before it.
 	in_reply_to string
 	references  []string
-	// Signature telle qu'écrite dans `body`, et première ligne du message cité.
+	// Signature as written in `body`, and first line of the quoted message.
 	signature   string
 	quote_start string
 }
 
-// is_empty ignore ce que l'utilisateur n'a pas écrit : le compte, le message
-// d'origine et la signature.
+// is_empty ignores what the user did not write: the account, the original
+// message and the signature.
 pub fn (d Draft) is_empty() bool {
 	return d.to == '' && d.cc == '' && d.bcc == '' && d.subject == ''
 		&& d.body.trim_space() in ['', d.signature.trim_space()] && d.attachments.len == 0
 }
 
-// to_email valide le brouillon et le convertit en e-mail envoyé par `account`.
+// to_email validates the draft and turns it into an email sent by `account`.
 pub fn (d Draft) to_email(account Account) !Email {
-	to := parse_addresses('À', d.to)!
-	cc := parse_addresses('Cc', d.cc)!
-	bcc := parse_addresses('Cci', d.bcc)!
+	to := parse_addresses(d.to, i18n.mark('Invalid address in the To field'))!
+	cc := parse_addresses(d.cc, i18n.mark('Invalid address in the Cc field'))!
+	bcc := parse_addresses(d.bcc, i18n.mark('Invalid address in the Bcc field'))!
 	if to.len + cc.len + bcc.len == 0 {
-		return error('Indiquez au moins un destinataire')
+		return error(i18n.tr('Enter at least one recipient'))
 	}
 	return Email{
 		account_id:  account.id
@@ -56,15 +57,13 @@ pub fn (d Draft) to_email(account Account) !Email {
 	}
 }
 
-// parse_addresses lit une liste séparée par des virgules, noms affichés compris.
-fn parse_addresses(field string, raw string) ![]EmailAddress {
+// parse_addresses reads a comma-separated list, display names included.
+fn parse_addresses(raw string, failure string) ![]EmailAddress {
 	list := raw.trim(' ,\t\r\n')
 	if list == '' {
 		return []
 	}
-	parsed := mail.parse_address_list(list) or {
-		return error('Adresse invalide dans le champ ${field}')
-	}
+	parsed := mail.parse_address_list(list) or { return error(i18n.tr(failure)) }
 	return parsed.map(EmailAddress{
 		name:    it.name
 		address: it.address

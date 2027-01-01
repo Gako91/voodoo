@@ -2,6 +2,7 @@ module views
 
 import app
 import domain
+import i18n
 import views.mail
 
 const hostile = '"><img src=x onerror="alert(1)">'
@@ -81,7 +82,7 @@ fn test_sign_in_escapes_external_text() {
 		}
 		editor := render_shell(state)
 		assert !editor.contains('<img') && editor.contains('&lt;img')
-		assert !editor.contains('account_password'), 'aucun mot de passe à saisir'
+		assert !editor.contains('account_password'), 'no password to enter'
 	}
 }
 
@@ -102,10 +103,10 @@ fn test_every_view_escapes_external_text() {
 fn test_empty_views_render() {
 	mut state := app.new_app_state()
 	for mode, expected in {
-		'mail':     'Bienvenue'
-		'calendar': 'Rien de prévu'
-		'contacts': 'Aucun contact'
-		'settings': 'Ajoutez un compte'
+		'mail':     'Welcome'
+		'calendar': 'Nothing planned'
+		'contacts': 'No contacts'
+		'settings': 'Add an account'
 	} {
 		state.set_view(app.ViewMode.from_string(mode) or { panic(mode) })
 		assert render_shell(state).contains(expected)
@@ -116,7 +117,7 @@ fn test_compose_is_frozen_while_sending() {
 	mut state := app.new_app_state()
 	state.set_view(.compose)
 	state.is_busy = true
-	assert render_shell(state).contains('title="Ctrl+Entrée" disabled')
+	assert render_shell(state).contains('title="Ctrl+Enter" disabled')
 }
 
 fn test_folder_tabs_follow_the_selected_account() {
@@ -126,9 +127,9 @@ fn test_folder_tabs_follow_the_selected_account() {
 	state.folders = [
 		domain.Folder{ id: 'a/in', account_id: 'a', folder_type: .inbox },
 		domain.Folder{ id: 'b/in', account_id: 'b', folder_type: .inbox },
-		domain.Folder{ id: 'b/perso', account_id: 'b', name: 'Perso', folder_type: .custom },
+		domain.Folder{ id: 'b/personal', account_id: 'b', name: 'Personal', folder_type: .custom },
 	]
-	state.selected_folder_id = 'b/perso'
+	state.selected_folder_id = 'b/personal'
 	state.unread = {
 		'a/in': 2
 		'b/in': 3
@@ -136,19 +137,19 @@ fn test_folder_tabs_follow_the_selected_account() {
 	out := render_shell(state)
 	assert out.contains('id="tab_b/in"')
 	assert !out.contains('id="tab_a/in"')
-	assert out.contains('id="choice_b/perso"')
-	assert out.contains('aria-label="Réception, 3 non lus"')
-	assert out.contains('<span class="tip" aria-hidden="true">Réception</span>')
-	assert out.contains('Compte affiché : b@x.fr')
+	assert out.contains('id="choice_b/personal"')
+	assert out.contains('aria-label="Inbox, 3 unread"')
+	assert out.contains('<span class="tip" aria-hidden="true">Inbox</span>')
+	assert out.contains('Shown account: b@x.fr')
 	assert out.contains('id="account_a" data-event="folder_a/in"')
-	assert out.contains('2 non lus dans les autres comptes')
+	assert out.contains('2 unread in the other accounts')
 	assert out.contains('id="account_b" data-event="folder_b/in" aria-current="true"')
 	state.accounts = state.accounts[1..]
-	assert !render_shell(state).contains('id="account_menu"'), 'inutile avec un seul compte'
+	assert !render_shell(state).contains('id="account_menu"'), 'useless with a single account'
 	assert out.contains('<span class="badge">5<')
 }
 
-// Sans ligne bornée, un long message sort de la fenêtre et rien ne défile.
+// Without a bounded row, a long message overflows the window and nothing scrolls.
 fn test_shell_height_is_bounded_by_the_window() {
 	rule := style_css.all_after('.shell {').all_before('}')
 	assert rule.contains('grid-template: minmax(0, 1fr) /')
@@ -164,7 +165,7 @@ fn test_attachments_come_before_recipients() {
 		}]
 		attachments: [domain.Attachment{
 			id:       '2'
-			filename: 'devis.pdf'
+			filename: 'quote.pdf'
 		}]
 	}
 	html := render_shell(state)
@@ -179,17 +180,17 @@ fn test_permanent_deletion_asks_for_confirmation() {
 	state.folders = [
 		domain.Folder{ id: 'a/in', account_id: 'a', folder_type: .inbox },
 		domain.Folder{ id: 'a/trash', account_id: 'a', folder_type: .trash },
-		domain.Folder{ id: 'b/perso', account_id: 'b', folder_type: .custom },
+		domain.Folder{ id: 'b/personal', account_id: 'b', folder_type: .custom },
 	]
 	state.opened_email = domain.Email{ id: 'm', account_id: 'a', folder_id: 'a/in' }
 	mut out := render_shell(state)
 	assert out.contains('data-event="btn_delete_mail" aria-label')
 	assert out.contains('data-event="move_a/trash"')
 	assert !out.contains('data-event="move_a/in"')
-	assert !out.contains('data-event="move_b/perso"')
+	assert !out.contains('data-event="move_b/personal"')
 	state.opened_email = domain.Email{ id: 'm', account_id: 'a', folder_id: 'a/trash' }
 	out = render_shell(state)
-	assert out.contains('data-event="btn_delete_mail" data-confirm="Supprimer définitivement')
+	assert out.contains('data-event="btn_delete_mail" data-confirm="Permanently delete')
 }
 
 fn test_load_more_is_offered_only_when_useful() {
@@ -200,9 +201,9 @@ fn test_load_more_is_offered_only_when_useful() {
 	state.emails = [domain.Email{ id: 'm', account_id: 'a', folder_id: 'a/in' }]
 	assert !render_shell(state).contains('btn_load_more')
 	state.folders[0].has_older = true
-	assert render_shell(state).contains('data-event="btn_load_more">Charger')
+	assert render_shell(state).contains('data-event="btn_load_more">Load older')
 	state.older_folder = 'a/in'
-	assert render_shell(state).contains('data-event="btn_load_more" disabled>Chargement')
+	assert render_shell(state).contains('data-event="btn_load_more" disabled>Loading')
 }
 
 fn test_online_event_is_read_only_and_escaped() {
@@ -212,23 +213,23 @@ fn test_online_event_is_read_only_and_escaped() {
 	state.events << state.viewed_event or { panic('') }
 	out := render_shell(state)
 	assert !out.contains('<img')
-	assert out.contains('Lecture seule')
+	assert out.contains('Read-only')
 	assert !out.contains('btn_save_event')
 	assert !out.contains('btn_delete_event')
 }
 
 fn test_server_search_is_offered_then_followed() {
 	mut state := hostile_state()
-	state.search = 'devis'
-	assert render_shell(state).contains('Chercher aussi sur le serveur')
+	state.search = 'quote'
+	assert render_shell(state).contains('Also search the server')
 	state.server_search = .wanted
 	busy := render_shell(state)
-	assert busy.contains(' data-remote') && busy.contains('Recherche sur le serveur…')
+	assert busy.contains(' data-remote') && busy.contains('Searching the server…')
 	state.server_search = .done
 	state.server_failure = hostile
 	done := render_shell(state)
-	assert done.contains('Chercher à nouveau') && !done.contains(' data-remote')
-	assert !done.contains('<img') && done.contains('Recherche incomplète')
+	assert done.contains('Search the server again') && !done.contains(' data-remote')
+	assert !done.contains('<img') && done.contains('Incomplete search')
 }
 
 fn test_search_results_name_their_folder() {
@@ -242,7 +243,7 @@ fn test_search_results_name_their_folder() {
 	state.opened_email = none
 	state.emails = []
 	empty := render_shell(state)
-	assert empty.contains('Aucun résultat')
+	assert empty.contains('No results')
 	assert empty.contains('id="btn_close_search" data-event="btn_close_search" data-cancel')
 }
 
@@ -281,9 +282,9 @@ fn test_outlook_editors_offer_a_destination_and_freeze() {
 	state.editing_contact = true
 	out = render_shell(state)
 	assert !out.contains('<img')
-	assert out.contains('Actualisation incomplète')
-	assert out.contains('contacts_in_local') && out.contains('<option>Domicile</option>')
-	assert !out.contains('contact_email_label_0'), 'Outlook ne garde pas ce libellé'
+	assert out.contains('Incomplete refresh')
+	assert out.contains('contacts_in_local') && out.contains('<option value="Home">Home</option>')
+	assert !out.contains('contact_email_label_0'), 'Outlook does not keep this label'
 
 	state.online_edit = domain.OnlineEdit{}
 	out = render_shell(state)
@@ -308,8 +309,8 @@ fn test_common_inbox_names_the_account_of_each_message() {
 	assert !out.contains('<img')
 	assert out.contains('title="b@x.fr">x.fr</span>')
 	state.accounts << domain.Account{ id: 'c', email_address: 'c@x.fr' }
-	assert render_shell(state).contains('title="b@x.fr">b@x.fr</span>'), 'même domaine : adresse entière'
-	assert out.contains('Réceptions de tous les comptes')
+	assert render_shell(state).contains('title="b@x.fr">b@x.fr</span>'), 'same domain: whole address'
+	assert out.contains('Inboxes of all accounts')
 	assert out.contains('id="account_all" data-event="folder_*" aria-current="true"')
 }
 
@@ -321,16 +322,16 @@ fn test_unread_list_names_folders_and_follows_the_server() {
 	mut out := render_shell(state)
 	assert !out.contains('<img')
 	assert out.contains('<span class="folder">')
-	assert out.contains('id="tab_unread" data-event="btn_unread" aria-label="Tous les non lus" aria-current="true"')
-	assert out.count('aria-current="true"') == 2, 'la liste et le message ouvert, pas le dossier'
-	assert out.contains(' data-remote') && out.contains('Recherche sur le serveur…')
-	assert !out.contains('Tout est lu')
+	assert out.contains('id="tab_unread" data-event="btn_unread" aria-label="All unread" aria-current="true"')
+	assert out.count('aria-current="true"') == 2, 'the list and the open message, not the folder'
+	assert out.contains(' data-remote') && out.contains('Searching the server…')
+	assert !out.contains('All read')
 	state.emails = []
-	assert !render_shell(state).contains('Tout est lu'), 'le serveur n’a pas encore répondu'
+	assert !render_shell(state).contains('All read'), 'the server has not answered yet'
 	state.server_search = .done
-	assert render_shell(state).contains('Tout est lu')
+	assert render_shell(state).contains('All read')
 	state.server_has_more = true
-	assert render_shell(state).contains('lire la suite')
+	assert render_shell(state).contains('read more')
 }
 
 fn test_tour_covers_the_page() {
@@ -368,4 +369,18 @@ fn test_sender_bubble_escapes_the_address() {
 	out := render_shell(state)
 	assert !out.contains('<img') && out.contains('data-sender="&')
 	assert out.contains('data-sender="Zoe@x.fr" data-known>')
+}
+
+fn test_shell_follows_the_language() {
+	defer {
+		i18n.use('en')
+	}
+	mut state := app.new_app_state()
+	state.set_view(.settings)
+	assert render_shell(state).contains(' data-lang="en"')
+	i18n.use('fr')
+	out := render_shell(state)
+	assert out.contains(' data-lang="fr"') && out.contains('>Langue<')
+	texts := out.all_after(' data-texts="').all_before('"')
+	assert texts.starts_with('{&') && texts.contains('Add to contacts')
 }

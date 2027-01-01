@@ -1,16 +1,17 @@
-// Module wire : connexion par lignes, chiffrée ou non, commune aux protocoles
-// que la bibliothèque de V ne couvre pas entièrement.
+// Module wire: a line-based connection, encrypted or not, shared by the protocols
+// that V's library does not fully cover.
 module wire
 
 import domain
+import i18n
 import net
 import net.ssl
 import protocols.tls
 import time
 
-// Une réponse plus longue ne vient pas d'un serveur de courrier.
+// A longer response does not come from a mail server.
 const max_line = 64 * 1024
-// Le délai d'écriture vaut pour un bloc : un gros message peut être lent.
+// The write timeout applies to one block: a large message may be slow.
 const block_bytes = 16 * 1024
 
 @[heap]
@@ -19,16 +20,16 @@ pub struct Connection {
 mut:
 	tcp     &net.TcpConn
 	secure  &ssl.SSLConn = unsafe { nil }
-	pending []u8 // reçu, pas encore lu
+	pending []u8 // received, not read yet
 	closed  bool
 }
 
-// open se connecte au serveur ; seul STARTTLS reste à négocier par l'appelant.
+// open connects to the server; only STARTTLS is left for the caller to negotiate.
 pub fn open(config domain.ServerConfig, timeout time.Duration) !&Connection {
 	mut c := &Connection{
 		host: config.host
 		tcp:  net.dial_tcp('${config.host}:${config.port}') or {
-			return error('serveur injoignable (${config.host}:${config.port})')
+			return error(i18n.tr('server unreachable ({0}:{1})', config.host, config.port.str()))
 		}
 	}
 	c.set_timeout(timeout)
@@ -41,11 +42,11 @@ pub fn open(config domain.ServerConfig, timeout time.Duration) !&Connection {
 	return c
 }
 
-// start_tls chiffre la connexion et vérifie le certificat du serveur.
+// start_tls encrypts the connection and checks the server's certificate.
 pub fn (mut c Connection) start_tls() ! {
-	// Du texte reçu avant le chiffrement a pu être ajouté par un tiers.
+	// Text received before encryption may have been added by a third party.
 	if c.pending.len > 0 {
-		return error('réponse inattendue avant le chiffrement')
+		return error(i18n.tr('unexpected response before encryption'))
 	}
 	mut secure := ssl.new_ssl_conn(
 		validate:               true
@@ -54,9 +55,9 @@ pub fn (mut c Connection) start_tls() ! {
 	)!
 	secure.connect(mut c.tcp, c.host) or {
 		return error(if err.msg().contains('certificate') {
-			'le certificat du serveur ${c.host} n’est pas valable'
+			i18n.tr('the certificate of server {0} is not valid', c.host)
 		} else {
-			'chiffrement impossible, vérifiez le port et le type de sécurité'
+			i18n.tr('encryption failed, check the port and the security type')
 		})
 	}
 	c.secure = secure
@@ -75,8 +76,8 @@ pub fn (mut c Connection) set_timeout(timeout time.Duration) {
 	}
 }
 
-// read_line renvoie la ligne suivante, sans sa fin. Après un délai dépassé, ce
-// qui était déjà reçu reste disponible pour la lecture suivante.
+// read_line returns the next line, without its ending. After a timeout, what
+// was already received stays available for the next read.
 pub fn (mut c Connection) read_line() !string {
 	mut searched := 0
 	for {
@@ -88,17 +89,17 @@ pub fn (mut c Connection) read_line() !string {
 		}
 		searched = c.pending.len
 		if searched > max_line {
-			return error('réponse du serveur trop longue')
+			return error(i18n.tr('server response too long'))
 		}
 		mut block := []u8{len: 4096}
 		received := c.receive(mut block) or {
 			if is_timeout(err) {
-				return error_with_code('le serveur ne répond pas', net.err_timed_out_code)
+				return error_with_code(i18n.tr('the server is not responding'), net.err_timed_out_code)
 			}
-			return error('connexion interrompue')
+			return error(i18n.tr('connection interrupted'))
 		}
 		if received <= 0 {
-			return error('connexion fermée par le serveur')
+			return error(i18n.tr('connection closed by the server'))
 		}
 		c.pending << block[..received]
 	}
@@ -109,7 +110,7 @@ fn (mut c Connection) receive(mut block []u8) !int {
 	return if c.is_secure() { c.secure.read(mut block)! } else { c.tcp.read(mut block)! }
 }
 
-// is_timeout distingue un serveur silencieux d'une connexion perdue.
+// is_timeout tells a silent server from a lost connection.
 pub fn is_timeout(err IError) bool {
 	return err.code() == net.err_timed_out_code
 }
@@ -134,10 +135,10 @@ pub fn (mut c Connection) write(bytes []u8) ! {
 	}
 }
 
-// write_line refuse un texte qui contiendrait une seconde commande.
+// write_line refuses a text that would contain a second command.
 pub fn (mut c Connection) write_line(line string) ! {
 	if line.contains_any('\r\n\0') {
-		return error('commande invalide')
+		return error(i18n.tr('invalid command'))
 	}
 	c.write('${line}\r\n'.bytes())!
 }

@@ -1,19 +1,20 @@
-// Module oauth : connexion d'un compte dans le navigateur (OAuth 2.0 avec PKCE,
-// RFC 8252), puis échange et renouvellement des jetons.
+// Module oauth: signing in to an account in the browser (OAuth 2.0 with PKCE,
+// RFC 8252), then exchanging and renewing tokens.
 module oauth
 
 import domain
+import i18n
 import net.urllib
 
-// Provider décrit un service ; `scopes` ne demande que ce que Voodoo utilise.
+// Provider describes a service; `scopes` only asks for what Voodoo uses.
 pub struct Provider {
 pub:
 	kind      domain.OAuthProvider
 	auth_url  string
 	token_url string
-	redirect  string // hôte de retour, sans le port
+	redirect  string // return host, without the port
 	scopes    []string
-	// Agendas et contacts de Microsoft : un autre service, donc un autre jeton.
+	// Microsoft calendars and contacts: another service, hence another token.
 	graph_scopes []string
 	needs_secret bool
 }
@@ -25,12 +26,12 @@ const google_calendar_scope = 'https://www.googleapis.com/auth/calendar'
 pub fn provider(kind domain.OAuthProvider) !Provider {
 	return match kind {
 		.none {
-			error('ce compte utilise un mot de passe')
+			error(i18n.tr('this account uses a password'))
 		}
 		.google {
 			Provider{
 				kind:         kind
-				// Sans « consent », Google peut ne pas redonner de jeton durable.
+				// Without "consent", Google may not give a long-lived token again.
 				auth_url:     'https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&prompt=consent'
 				token_url:    'https://oauth2.googleapis.com/token'
 				redirect:     'http://127.0.0.1'
@@ -43,7 +44,7 @@ pub fn provider(kind domain.OAuthProvider) !Provider {
 				kind:         kind
 				auth_url:     'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?prompt=select_account'
 				token_url:    'https://login.microsoftonline.com/common/oauth2/v2.0/token'
-				// Seul « localhost » peut être déclaré avec un port libre.
+				// Only "localhost" can be registered with an arbitrary port.
 				redirect:     'http://localhost'
 				scopes:       ['openid', 'email', 'profile', 'offline_access',
 					'https://outlook.office.com/IMAP.AccessAsUser.All',
@@ -57,7 +58,7 @@ pub fn provider(kind domain.OAuthProvider) !Provider {
 	}
 }
 
-// configure applique à un compte les serveurs du fournisseur.
+// configure applies the provider's servers to an account.
 pub fn configure(base domain.Account, kind domain.OAuthProvider, session Session) domain.Account {
 	imap_host, smtp_host, smtp_port, smtp_security := if kind == .google {
 		'imap.gmail.com', 'smtp.gmail.com', 465, domain.SecurityType.ssl_tls

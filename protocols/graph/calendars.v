@@ -2,6 +2,7 @@ module graph
 
 import domain
 import hash.fnv1a
+import i18n
 import json2
 import net.http
 import os
@@ -62,7 +63,7 @@ pub fn (c Client) fetch_calendars(account_id string) ![]domain.Calendar {
 	})
 }
 
-// clean_color ne garde que « #RRVVBB » : la valeur finit dans la page.
+// clean_color only keeps "#RRGGBB": the value ends up in the page.
 fn clean_color(raw string) string {
 	if raw.len != 7 || raw[0] != `#` || !raw[1..].bytes().all(it.is_hex_digit()) {
 		return ''
@@ -70,16 +71,16 @@ fn clean_color(raw string) string {
 	return raw.to_lower()
 }
 
-// Unreadable : un agenda partagé que les droits de Voodoo n'ouvrent pas.
+// Unreadable: a shared calendar that Voodoo's permissions do not open.
 pub struct Unreadable {
 	Error
 }
 
 pub fn (e Unreadable) msg() string {
-	return 'agenda partagé non lisible'
+	return i18n.tr('shared calendar not readable')
 }
 
-// fetch_events lit chaque date des événements de la période.
+// fetch_events reads every occurrence of the events in the period.
 pub fn (c Client) fetch_events(calendar domain.Calendar, from time.Time, to time.Time) ![]domain.Event {
 	path := '/calendars/${segment(calendar.id)}/calendarView?startDateTime=${from.ymmdd()}T00:00:00Z&endDateTime=${to.ymmdd()}T00:00:00Z&$' +
 		'select=${event_fields}&$' + 'top=500'
@@ -98,14 +99,14 @@ pub fn (c Client) fetch_events(calendar domain.Calendar, from time.Time, to time
 	return events
 }
 
-// version résume le contenu d'un agenda, que Graph ne date pas.
+// version summarizes the content of a calendar, which Graph does not date.
 pub fn version(events []domain.Event) string {
 	return fnv1a.sum64_string(json2.encode(events)).hex()
 }
 
 fn (r RemoteEvent) event(calendar_id string) !domain.Event {
 	start, end := if r.is_all_day {
-		// La fin annoncée est le lendemain ; Voodoo garde le dernier jour.
+		// The announced end is the next day; Voodoo keeps the last day.
 		first, last := day_of(r.start)!, day_of(r.end)!.add_days(-1)
 		first, (if last < first { first } else { last }).add(23 * time.hour + 59 * time.minute)
 	} else {
@@ -127,37 +128,37 @@ fn (r RemoteEvent) event(calendar_id string) !domain.Event {
 			domain.EventStatus.confirmed
 		}
 		recurrence:  if r.series == '' { '' } else { 'outlook' }
-		// Modifier ou supprimer une réunion écrirait à tous ses invités.
+		// Editing or deleting a meeting would write to all its guests.
 		is_meeting:  r.attendees.len > 0 || !r.is_organizer
 	}
 }
 
-// instant lit une date en temps universel, comme `2026-12-26T09:00:00.0000000`.
+// instant reads a date in universal time, such as `2026-12-26T09:00:00.0000000`.
 fn instant(m Moment) !i64 {
 	raw := m.date_time
 	if raw.len < 19 {
-		return error('date d’Outlook incomprise')
+		return error(i18n.tr('date from Outlook not understood'))
 	}
 	t := time.parse(raw[..10] + ' ' + raw[11..19]) or {
-		return error('date d’Outlook incomprise')
+		return error(i18n.tr('date from Outlook not understood'))
 	}
 	return written_seconds(t)
 }
 
-// written_seconds compte une date telle qu'écrite, quel que soit son fuseau.
+// written_seconds counts a date as written, whatever its time zone.
 fn written_seconds(t time.Time) i64 {
 	return i64(time.days_from_unix_epoch(t.year, t.month, t.day)) * 86400 + t.hour * 3600 +
 		t.minute * 60 + t.second
 }
 
-// day_of arrondit au minuit le plus proche : selon l'agenda, une journée
-// entière commence à minuit en temps universel ou dans son propre fuseau.
+// day_of rounds to the nearest midnight: depending on the calendar, an all-day
+// event starts at midnight in universal time or in its own time zone.
 fn day_of(m Moment) !time.Time {
 	date := time.date_from_days_after_unix_epoch(int((instant(m)! + half_day) / 86400))
 	return time.new(year: date.year, month: date.month, day: date.day)
 }
 
-// local_time donne l'heure affichée par cet ordinateur, sans fuseau attaché.
+// local_time gives the time shown by this computer, with no time zone attached.
 fn local_time(seconds i64) time.Time {
 	t := time.unix(seconds).local()
 	return time.new(
@@ -170,7 +171,7 @@ fn local_time(seconds i64) time.Time {
 	)
 }
 
-// save_event crée l'événement ou envoie ses seuls changements.
+// save_event creates the event or sends only its changes.
 pub fn (c Client) save_event(before domain.Event, event domain.Event) !domain.Event {
 	is_new := before.id == ''
 	for zone in all_day_zones(event) {
@@ -184,26 +185,26 @@ pub fn (c Client) save_event(before domain.Event, event domain.Event) !domain.Ev
 			http.Method.patch, '/events/${segment(event.id)}'
 		}
 		body := c.request(method, c.base + path, json2.encode(fields)) or {
-			// Outlook ne connaît pas tous les noms de fuseau.
+			// Outlook does not know every time zone name.
 			if err is HttpError && err.status == 400 && zone != 'UTC' {
 				continue
 			}
 			return err
 		}
 		remote := json2.decode[RemoteEvent](body) or {
-			return error('réponse d’Outlook incomprise')
+			return error(i18n.tr('response from Outlook not understood'))
 		}
 		return remote.event(event.calendar_id)!
 	}
-	return error('événement refusé par Outlook')
+	return error(i18n.tr('event refused by Outlook'))
 }
 
 pub fn (c Client) delete_event(event domain.Event) ! {
 	c.remove('/events/${segment(event.id)}')!
 }
 
-// all_day_zones donne les fuseaux à essayer. Une journée entière garde celui de
-// l'ordinateur : en temps universel, elle pourrait déborder sur la veille.
+// all_day_zones gives the time zones to try. An all-day event keeps the
+// computer's: in universal time, it could spill over into the previous day.
 fn all_day_zones(event domain.Event) []string {
 	if !event.is_all_day {
 		return ['UTC']
@@ -216,14 +217,14 @@ fn event_changes(before domain.Event, event domain.Event, zone string) map[strin
 	is_new := before.id == ''
 	mut fields := map[string]json2.Any{}
 	if is_new {
-		// Une création répétée après une coupure ne fait pas de doublon.
+		// A creation repeated after a lost connection does not make a duplicate.
 		fields['transactionId'] = json2.Any(event.uid)
 	}
 	if is_new || event.title != before.title {
 		fields['subject'] = json2.Any(event.title)
 	}
-	// Le texte peut porter le lien d'une réunion en ligne : intact, il n'est
-	// jamais renvoyé.
+	// The text may carry the link of an online meeting: untouched, it is never
+	// sent back.
 	if event.description.trim_space() != before.description.trim_space() {
 		fields['body'] = json2.Any({
 			'contentType': json2.Any('text')
@@ -257,11 +258,11 @@ fn moment(date string, zone string) json2.Any {
 	})
 }
 
-// universal convertit une heure de cet ordinateur en temps universel. time.Time
-// ne le fait qu'avec le décalage du jour, faux après un changement d'heure.
+// universal converts a time of this computer to universal time. time.Time only
+// does so with today's offset, wrong after a daylight saving change.
 fn universal(t time.Time) string {
 	written := written_seconds(t)
-	// Deux passes suffisent, même près d'un changement d'heure.
+	// Two passes are enough, even close to a daylight saving change.
 	offset := local_offset(written - local_offset(written))
 	return time.unix(written - offset).format_ss().replace(' ', 'T')
 }

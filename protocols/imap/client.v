@@ -1,6 +1,7 @@
 module imap
 
 import arrays
+import i18n
 import protocols.netimap
 import protocols.mime
 import protocols.tls
@@ -9,25 +10,25 @@ import time
 import domain
 
 pub const network_timeout = 30 * time.second
-// Au-delà, le texte est tronqué : un e-mail lisible est bien plus court.
+// Beyond this, the text is truncated: a readable email is much shorter.
 const chunk_bytes = 512 * 1024
 const max_text_bytes = 256 * 1024
-// Nouveaux messages lus par dossier à chaque réception, et par commande.
+// New messages read per folder on each sync, and per command.
 const max_new_messages = 200
 const messages_per_batch = 50
-// La mise en page des messages qui arrivent est lue d'avance, sauf s'ils sont nombreux.
+// The layout of incoming messages is read ahead, unless there are many of them.
 const max_prefetched = 20
 
-// ImapClient lit une boîte sans la modifier : les dossiers sont ouverts par
-// EXAMINE et les corps lus par BODY.PEEK. Seuls mark_read, save_sent et
-// move_message écrivent sur le serveur.
+// ImapClient reads a mailbox without changing it: folders are opened with
+// EXAMINE and bodies read with BODY.PEEK. Only mark_read, save_sent and
+// move_message write to the server.
 pub struct ImapClient {
 pub mut:
 	config  domain.ServerConfig
 	timeout time.Duration = network_timeout
 mut:
 	session &netimap.Client = unsafe { nil }
-	// Ce serveur a refusé une recherche en UTF-8.
+	// This server refused a UTF-8 search.
 	ascii_search bool
 }
 
@@ -37,17 +38,17 @@ pub fn new_imap_client(config domain.ServerConfig) ImapClient {
 	}
 }
 
-// connect ouvre la session ; `secret` est le mot de passe, ou un jeton OAuth2.
+// connect opens the session; `secret` is the password, or an OAuth2 token.
 pub fn (mut c ImapClient) connect(secret string) ! {
 	use_tls := c.config.security != .none
 	uses_token := c.config.uses_token
 	if uses_token && !use_tls {
-		return error('jeton non envoyé : la connexion à ce serveur n’est pas chiffrée')
+		return error(i18n.tr('token not sent: the connection to this server is not encrypted'))
 	}
 	c.session = netimap.new_client(
 		server:                 c.config.host
 		port:                   c.config.port
-		// net.imap ne connaît pas XOAUTH2 : la session s'ouvre alors sans identifiant.
+		// net.imap does not know XOAUTH2: the session then opens without a username.
 		username:               if uses_token { '' } else { c.config.username }
 		password:               if uses_token { '' } else { secret }
 		ssl:                    c.config.security == .ssl_tls
@@ -60,7 +61,7 @@ pub fn (mut c ImapClient) connect(secret string) ! {
 		c.session.command('AUTHENTICATE XOAUTH2 ${wire.xoauth2(c.config.username, secret)}') or {
 			c.disconnect()
 			message := err.msg().to_lower()
-			// Un refus est annoncé par « + », que net.imap n'attend pas, ou par « NO ».
+			// A refusal is announced by "+", which net.imap does not expect, or by "NO".
 			if message.contains('asked to continue') || message.starts_with('imap: no ') {
 				return wire.TokenRefused{}
 			}
@@ -69,15 +70,15 @@ pub fn (mut c ImapClient) connect(secret string) ! {
 	}
 }
 
-// explain traduit les échecs de connexion les plus courants.
+// explain rewords the most common connection failures.
 fn explain(message string, config domain.ServerConfig) string {
 	text := message.to_lower()
 	if text.contains('dial_tcp') || text.contains('resolve') || text.contains('timed out') {
-		return 'serveur injoignable (${config.host}:${config.port})'
+		return i18n.tr('server unreachable ({0}:{1})', config.host, config.port.str())
 	}
-	// Le serveur a répondu « NO » : à la connexion, c'est presque toujours LOGIN.
+	// The server answered "NO": when connecting, it is almost always LOGIN.
 	if text.starts_with('imap: no ') {
-		return "connexion refusée, vérifiez l'identifiant et le mot de passe (${message['imap: no '.len..]})"
+		return i18n.tr('sign-in refused, check the username and password ({0})', message['imap: no '.len..])
 	}
 	return message
 }
@@ -88,12 +89,12 @@ pub fn (mut c ImapClient) disconnect() {
 	}
 }
 
-// is_connected dit si la session peut encore servir après une erreur.
+// is_connected tells whether the session can still be used after an error.
 pub fn (c &ImapClient) is_connected() bool {
 	return c.session != unsafe { nil } && c.session.is_open
 }
 
-// fetch_folders liste les dossiers qui peuvent contenir des messages.
+// fetch_folders lists the folders that can hold messages.
 pub fn (mut c ImapClient) fetch_folders(account_id string) ![]domain.Folder {
 	boxes := c.session.list_mailboxes('', '*')!
 	mut folders := []domain.Folder{}
@@ -117,7 +118,7 @@ pub fn (mut c ImapClient) fetch_folders(account_id string) ![]domain.Folder {
 			is_view:     '\\flagged' in attributes || '\\important' in attributes
 		}
 	}
-	// Sans indication du serveur, le nom habituel du dossier fait foi.
+	// Without a hint from the server, the folder's usual name decides.
 	for mut folder in folders {
 		kind := guess_type(folder.name)
 		if folder.folder_type == .custom && kind !in taken {
@@ -163,7 +164,7 @@ fn guess_type(name string) domain.FolderType {
 	}
 }
 
-// display_name retire le préfixe INBOX que certains serveurs imposent.
+// display_name removes the INBOX prefix that some servers impose.
 fn display_name(path string, delimiter string) string {
 	if delimiter == '' {
 		return path
@@ -173,9 +174,9 @@ fn display_name(path string, delimiter string) string {
 	return name.split(delimiter).join(' / ')
 }
 
-// fetch_mailbox lit l'état des `limit` derniers messages du dossier et de tous
-// ceux que `known` contient, puis le contenu des messages encore inconnus.
-// `older` demande en plus autant de messages précédant tous ceux-là.
+// fetch_mailbox reads the state of the folder's last `limit` messages and of all
+// those in `known`, then the content of the messages still unknown.
+// `older` also asks for that many messages preceding all of these.
 pub fn (mut c ImapClient) fetch_mailbox(folder domain.Folder, known domain.KnownMailbox, limit int, older int) !domain.MailboxUpdate {
 	box := c.session.examine_mailbox(folder.remote_path)!
 	mut flags := []domain.MessageFlags{}
@@ -191,16 +192,16 @@ pub fn (mut c ImapClient) fetch_mailbox(folder domain.Folder, known domain.Known
 		flags << read_flags(c.session.fetch(netimap.seq_range(first, box.exists), '(UID FLAGS)')!)
 		if first > 1 && flags.len > 0 {
 			first_uid = lowest(flags.map(it.uid))
-			// Les messages plus anciens ont pu être lus ou supprimés ailleurs, et
-			// d'autres sont peut-être arrivés entre eux et les derniers.
+			// Older messages may have been read or deleted elsewhere, and others
+			// may have arrived between them and the latest ones.
 			oldest := lowest(have.keys())
 			if oldest > 0 && oldest < first_uid {
 				between := netimap.seq_range(oldest, first_uid - 1)
 				flags << read_flags(c.session.uid_fetch(between, '(UID FLAGS)')!)
 				first_uid = oldest
 			}
-			// `flags` couvre tout depuis first_uid : le reste occupe les
-			// premières positions du dossier.
+			// `flags` covers everything from first_uid on: the rest takes up
+			// the folder's first positions.
 			rest := int(box.exists) - flags.len
 			if older > 0 && rest > 0 {
 				start := if rest > older { rest - older + 1 } else { 1 }
@@ -234,7 +235,7 @@ fn read_flags(messages []netimap.Message) []domain.MessageFlags {
 	})
 }
 
-// lowest renvoie le plus petit UID, ou 0 si la liste est vide.
+// lowest returns the smallest UID, or 0 if the list is empty.
 fn lowest(uids []u32) u32 {
 	mut found := u32(0)
 	for uid in uids {
@@ -245,8 +246,8 @@ fn lowest(uids []u32) u32 {
 	return found
 }
 
-// batches répartit les messages à lire, les plus récents d'abord. Après une
-// longue absence, le surplus est laissé aux réceptions suivantes.
+// batches splits up the messages to read, most recent first. After a long
+// absence, the excess is left to the following syncs.
 fn batches(missing []u32) [][]u32 {
 	mut uids := missing.clone()
 	uids.sort(a > b)
@@ -294,7 +295,7 @@ fn (mut c ImapClient) fetch_emails(folder domain.Folder, uids []u32, with_html b
 		}
 		emails << email
 	}
-	// Les messages de même structure sont demandés ensemble.
+	// Messages with the same structure are requested together.
 	mut texts := map[u32]string{}
 	for section, group in by_section {
 		for m in c.session.uid_fetch(netimap.seq_set(group), '(UID BODY.PEEK[${section}]<0.${max_text_bytes}>)')! {
@@ -313,39 +314,39 @@ fn (mut c ImapClient) fetch_emails(folder domain.Folder, uids []u32, with_html b
 	return emails
 }
 
-// mark_read ajoute l'indicateur « lu » aux messages, et ne change rien d'autre.
+// mark_read adds the "read" flag to the messages, and changes nothing else.
 pub fn (mut c ImapClient) mark_read(marks domain.ReadMarks) ! {
 	box := c.session.select_mailbox(marks.folder.remote_path)!
 	if box.uid_validity != marks.folder.uid_validity {
-		return error('le dossier a changé sur le serveur, actualisez-le')
+		return error(i18n.tr('the folder has changed on the server, refresh it'))
 	}
 	if box.read_only {
-		return error('le dossier est en lecture seule')
+		return error(i18n.tr('the folder is read-only'))
 	}
-	// Par UID : mark_seen de net.imap désigne les messages par leur position,
-	// qui change dès qu'un autre est supprimé.
+	// By UID: net.imap's mark_seen refers to messages by their position, which
+	// changes as soon as another one is deleted.
 	c.session.uid_store(netimap.seq_set(marks.uids), '+FLAGS.SILENT', ['\\Seen'])!
 }
 
-// move_message déplace un message, ou l'efface définitivement sans `target`.
+// move_message moves a message, or deletes it permanently without a `target`.
 pub fn (mut c ImapClient) move_message(request domain.MoveRequest) ! {
 	box := c.session.select_mailbox(request.folder.remote_path)!
 	if box.uid_validity != request.folder.uid_validity {
-		return error('le dossier a changé sur le serveur, actualisez-le')
+		return error(i18n.tr('the folder has changed on the server, refresh it'))
 	}
 	if box.read_only {
-		return error('le dossier est en lecture seule')
+		return error(i18n.tr('the folder is read-only'))
 	}
 	set := netimap.seq_set([request.uid])
 	can_move := request.target != none && c.session.supports('MOVE')!
-	// EXPUNGE seul effacerait aussi les messages marqués par un autre logiciel :
-	// sans UIDPLUS, mieux vaut ne rien changer.
+	// EXPUNGE alone would also erase the messages marked by another program:
+	// without UIDPLUS, it is better to change nothing.
 	if !can_move && !c.session.supports('UIDPLUS')! {
-		return error('ce serveur ne permet pas de retirer un seul message')
+		return error(i18n.tr('this server does not allow removing a single message'))
 	}
 	if target := request.target {
 		if request.is_read {
-			// La lecture n'a peut-être pas encore été signalée.
+			// The server may not have been told yet that it was read.
 			c.session.uid_store(set, '+FLAGS.SILENT', ['\\Seen'])!
 		}
 		if can_move {
@@ -358,24 +359,24 @@ pub fn (mut c ImapClient) move_message(request domain.MoveRequest) ! {
 	c.session.command('UID EXPUNGE ${request.uid}')!
 }
 
-// save_sent ajoute un message, déjà lu, au dossier des messages envoyés.
+// save_sent adds a message, already read, to the sent messages folder.
 pub fn (mut c ImapClient) save_sent(message []u8) ! {
 	for folder in c.fetch_folders('')! {
 		if folder.folder_type == .sent {
-			// Sans date, le serveur retient l'heure du dépôt.
+			// Without a date, the server uses the time of the upload.
 			c.session.append(folder.remote_path, ['\\Seen'], time.Time{}, message)!
 			return
 		}
 	}
-	return error('aucun dossier « Envoyés » sur le serveur')
+	return error(i18n.tr('no "Sent" folder on the server'))
 }
 
-// fetch_attachment lit un fichier joint par morceaux, remis décodés à `sink`,
-// et renvoie son nom.
+// fetch_attachment reads an attachment in chunks, handed decoded to `sink`,
+// and returns its name.
 pub fn (mut c ImapClient) fetch_attachment(folder domain.Folder, uid u32, attachment domain.Attachment, sink fn ([]u8) !) !string {
 	box := c.session.examine_mailbox(folder.remote_path)!
 	if box.uid_validity != folder.uid_validity {
-		return error('le dossier a changé sur le serveur, actualisez-le')
+		return error(i18n.tr('the folder has changed on the server, refresh it'))
 	}
 	set := netimap.seq_set([uid])
 	mut part := netimap.BodyStructure{}
@@ -389,16 +390,20 @@ pub fn (mut c ImapClient) fetch_attachment(folder domain.Folder, uid u32, attach
 		}
 	}
 	if !found {
-		return error("ce message n'est plus sur le serveur")
+		return error(i18n.tr('this message is no longer on the server'))
 	}
 	section := if attachment.id == '' { '1' } else { attachment.id }
 	mut name := attachment.filename
 	if name == part.mime_type() {
-		// Le nom n'est parfois donné que par Content-Disposition.
+		// Sometimes only Content-Disposition gives the name.
 		headers := if attachment.id == '' { 'HEADER' } else { '${section}.MIME' }
 		name = mime.filename(c.fetch_section(set, uid, headers, '')!)
 		if name == '' {
-			name = if part.mime_type() == 'message/rfc822' { 'message.eml' } else { 'piece-jointe' }
+			name = if part.mime_type() == 'message/rfc822' {
+				'message.eml'
+			} else {
+				i18n.tr('attachment')
+			}
 		}
 	}
 	mut decoder := mime.new_stream_decoder(part.encoding)
@@ -407,13 +412,13 @@ pub fn (mut c ImapClient) fetch_attachment(folder domain.Folder, uid u32, attach
 		chunk := c.fetch_section(set, uid, section, '<${offset}.${chunk_bytes}>')!
 		sink(decoder.write(chunk))!
 		offset += u64(chunk.len)
-		// La taille annoncée est parfois fausse : seul un morceau vide prouve la fin.
+		// The announced size is sometimes wrong: only an empty chunk proves the end.
 		if chunk.len == 0 || (chunk.len < chunk_bytes && offset >= part.size) {
 			break
 		}
 	}
 	if offset == 0 && part.size > 0 {
-		return error("le serveur n'a pas envoyé le fichier")
+		return error(i18n.tr('the server did not send the file'))
 	}
 	sink(decoder.finish())!
 	return name
@@ -425,7 +430,7 @@ fn (mut c ImapClient) fetch_section(set netimap.SeqSet, uid u32, section string,
 			return m.body()
 		}
 	}
-	return error("ce message n'est plus sur le serveur")
+	return error(i18n.tr('this message is no longer on the server'))
 }
 
 fn fill_envelope(mut email domain.Email, e netimap.Envelope) {
@@ -439,7 +444,7 @@ fn fill_envelope(mut email domain.Email, e netimap.Envelope) {
 	email.reply_to = addresses(e.reply_to)
 	email.message_id = e.message_id
 	email.in_reply_to = e.in_reply_to
-	// Une date illisible laisse place à celle de réception.
+	// An unreadable date gives way to the date of receipt.
 	if sent := time.parse_rfc2822(e.date.trim_space()) {
 		email.date = sent.local()
 	}

@@ -7,7 +7,7 @@ import time
 fn new_test_app() !App {
 	mut a := new_application(':memory:')!
 	form := domain.AccountForm{
-		email:     'moi@example.com'
+		email:     'me@example.com'
 		host:      'smtp.example.com'
 		imap_host: 'imap.example.com'
 	}
@@ -24,7 +24,7 @@ fn mail(uid int, is_read bool) domain.Email {
 		subject:     'Message ${uid}'
 		body_text:   'x'.repeat(1000)
 		to:          [domain.EmailAddress{'Zoé', 'zoe@example.com'}]
-		reply_to:    [domain.EmailAddress{'', 'liste@example.com'}]
+		reply_to:    [domain.EmailAddress{'', 'list@example.com'}]
 		attachments: [domain.Attachment{ filename: 'été.pdf', size_bytes: 2048 }]
 		date:        time.unix(1_700_000_000 + uid)
 		created_at:  time.now()
@@ -37,11 +37,11 @@ fn snapshot(validity int, first_uid int, flags []domain.MessageFlags, emails []d
 		account_id: 'acc'
 		source:     domain.ServerConfig{
 			host:     'imap.example.com'
-			username: 'moi@example.com'
+			username: 'me@example.com'
 		}
 		folders:    [
 			domain.Folder{ id: 'acc/INBOX', account_id: 'acc', name: 'INBOX', folder_type: .inbox, remote_path: 'INBOX' },
-			domain.Folder{ id: 'acc/Projets', account_id: 'acc', name: 'Projets', folder_type: .custom, remote_path: 'Projets' },
+			domain.Folder{ id: 'acc/Projects', account_id: 'acc', name: 'Projects', folder_type: .custom, remote_path: 'Projects' },
 		]
 		updates:    [
 			domain.MailboxUpdate{ folder_id: 'acc/INBOX', uid_validity: u32(validity), first_uid: u32(first_uid), flags: flags, emails: emails },
@@ -53,7 +53,7 @@ fn sync(mut a App, s domain.AccountSnapshot) ! {
 	a.request_sync()
 	assert a.take_sync_requests()!.len == 1
 	a.request_sync()
-	assert a.take_sync_requests()!.len == 0, 'une seule réception à la fois'
+	assert a.take_sync_requests()!.len == 0, 'one sync at a time'
 	a.state.sync_pending = false
 	a.finish_sync([s], [])
 	assert a.state.sync_error == ''
@@ -70,13 +70,13 @@ fn test_messages_follow_the_server() {
 	assert a.state.unread['acc/INBOX'] == 2
 
 	a.handle('email_acc/INBOX#1')
-	opened := a.state.opened_email or { panic('message attendu') }
+	opened := a.state.opened_email or { panic('expected a message') }
 	assert opened.body_text.len == 1000
 	assert opened.to[0].name == 'Zoé'
 	assert opened.attachments[0].filename == 'été.pdf'
 	assert a.state.unread['acc/INBOX'] == 1
 
-	// Lu ici mais pas sur le serveur : il reste lu. 2 est supprimé, 3 redevient non lu.
+	// Read here but not on the server: it stays read. 2 is deleted, 3 turns back to unread.
 	a.request_sync()
 	requests := a.take_sync_requests()!
 	assert requests[0].known['acc/INBOX'].uid_validity == 1
@@ -86,14 +86,14 @@ fn test_messages_follow_the_server() {
 	assert a.state.emails.map(it.uid) == [u32(3), 1]
 	assert a.state.emails.map(it.is_read) == [false, true]
 
-	// Hors de la fenêtre lue, un ancien message est conservé.
+	// Outside the window that was read, an old message is kept.
 	sync(mut a, snapshot(1, 3, [domain.MessageFlags{ uid: 3 }], []))!
 	assert a.state.emails.len == 2
 
 	a.handle('btn_reply')
-	assert a.state.draft.to == 'liste@example.com'
+	assert a.state.draft.to == 'list@example.com'
 
-	// Dossier renuméroté : tout est relu.
+	// Renumbered folder: everything is read again.
 	sync(mut a, snapshot(2, 1, [domain.MessageFlags{ uid: 1 }], [mail(1, false)]))!
 	a.handle('nav_mail')
 	assert a.state.emails.len == 1
@@ -105,9 +105,9 @@ fn test_failed_sync_keeps_mail() {
 	sync(mut a, snapshot(1, 1, [domain.MessageFlags{ uid: 1 }], [mail(1, false)]))!
 	a.request_sync()
 	a.take_sync_requests()!
-	a.finish_sync([], ['panne'])
+	a.finish_sync([], ['outage'])
 	a.handle('refresh')
-	assert a.state.sync_error == 'panne'
+	assert a.state.sync_error == 'outage'
 	assert !a.state.is_syncing
 	assert a.state.emails.len == 1
 }
@@ -117,9 +117,9 @@ fn test_unread_folder_is_requested_when_opened() {
 	sync(mut a, snapshot(1, 1, [], []))!
 	a.handle('folder_acc/INBOX')
 	assert !a.state.sync_pending
-	a.handle('folder_acc/Projets')
+	a.handle('folder_acc/Projects')
 	assert a.state.sync_pending
-	assert a.take_sync_requests()![0].folder_id == 'acc/Projets'
+	assert a.take_sync_requests()![0].folder_id == 'acc/Projects'
 }
 
 fn test_account_changes_drop_local_mail() {
@@ -127,11 +127,11 @@ fn test_account_changes_drop_local_mail() {
 	sync(mut a, snapshot(1, 1, [domain.MessageFlags{ uid: 1 }], [mail(1, false)]))!
 	a.handle('edit_account_acc')
 	assert a.state.account_form.imap_host == 'imap.example.com'
-	a.state.account_form.name = 'Moi'
+	a.state.account_form.name = 'Me'
 	account := a.state.accounts[0]
 	a.save_account(a.state.account_form.apply(account)!)!
 	a.handle('refresh')
-	assert a.state.emails.len == 1, 'changer de nom ne perd rien'
+	assert a.state.emails.len == 1, 'changing the name loses nothing'
 
 	a.request_sync()
 	a.take_sync_requests()!
@@ -139,7 +139,7 @@ fn test_account_changes_drop_local_mail() {
 	a.finish_sync([snapshot(1, 1, [domain.MessageFlags{ uid: 1 }], [mail(1, false)])], [])
 	a.handle('refresh')
 	assert a.state.emails.len == 0
-	assert a.state.folders.len == 0, 'un compte supprimé ne revient pas'
+	assert a.state.folders.len == 0, 'a deleted account does not come back'
 }
 
 fn test_mail_from_a_replaced_server_is_dropped() {
@@ -147,15 +147,15 @@ fn test_mail_from_a_replaced_server_is_dropped() {
 	late := snapshot(1, 1, [domain.MessageFlags{ uid: 1 }], [mail(1, false)])
 	a.request_sync()
 	assert a.take_sync_requests()!.len == 1
-	// Le compte change de serveur pendant la réception.
+	// The account changes servers during the sync.
 	a.handle('edit_account_acc')
-	a.state.account_form.imap_host = 'imap.autre.example'
+	a.state.account_form.imap_host = 'imap.other.example'
 	a.save_account(a.state.account_form.apply(a.state.accounts[0])!)!
 	a.finish_sync([late], [])
 	a.handle('refresh')
-	assert a.state.emails.len == 0, "l'ancienne boîte ne se mélange pas à la nouvelle"
+	assert a.state.emails.len == 0, 'the old mailbox does not mix with the new one'
 	assert a.state.folders.len == 0
-	assert a.state.wants_sync(), 'la nouvelle boîte est lue ensuite'
+	assert a.state.wants_sync(), 'the new mailbox is read next'
 }
 
 fn test_port_change_during_sync_keeps_mail() {
@@ -175,14 +175,14 @@ fn test_port_change_during_sync_keeps_mail() {
 fn test_sync_error_cleared_only_when_no_receiving_account_remains() {
 	mut a := new_test_app()!
 	form := domain.AccountForm{
-		email:     'autre@example.com'
+		email:     'other@example.com'
 		host:      'smtp.example.com'
 		imap_host: 'imap.example.com'
 	}
 	a.save_account(form.apply(domain.Account{ id: 'acc2' })!)!
-	a.state.sync_error = 'panne'
+	a.state.sync_error = 'outage'
 	a.remove_account('acc')!
-	assert a.state.sync_error == 'panne', 'un autre compte IMAP existe encore'
+	assert a.state.sync_error == 'outage', 'another IMAP account still exists'
 	a.remove_account('acc2')!
 	assert a.state.sync_error == ''
 }
@@ -191,19 +191,19 @@ fn test_attachment_downloads_are_queued() {
 	mut a := new_test_app()!
 	sync(mut a, snapshot(1, 1, [domain.MessageFlags{ uid: 1 }], [mail(1, false)]))!
 	a.handle('download_0')
-	assert a.state.downloads.len == 0, 'aucun message ouvert'
+	assert a.state.downloads.len == 0, 'no message is open'
 	a.handle('email_acc/INBOX#1')
 	a.handle('download_7')
 	assert a.state.downloads.len == 0
 	a.handle('download_0')
 	a.handle('download_0')
 	assert a.state.downloads.len == 1
-	request := a.take_download() or { panic('téléchargement attendu') }
+	request := a.take_download() or { panic('expected a download') }
 	assert request.uid == 1
 	assert request.folder.uid_validity == 1
 	assert request.attachment.filename == 'été.pdf'
 	assert a.take_download() == none
-	a.finish_download('', 'panne')
+	a.finish_download('', 'outage')
 	assert a.state.status_kind == .error
 	assert a.state.downloads.len == 0
 }
@@ -226,7 +226,7 @@ fn test_reading_is_reported_once() {
 	assert requests[0].marks[0].uids == [u32(1)]
 	assert requests[0].marks[0].folder.uid_validity == 1
 
-	// Pendant l'envoi : ni réception ni second envoi, mais la lecture continue.
+	// While sending: no sync and no second report, but reading goes on.
 	a.request_sync()
 	assert !a.state.wants_sync()
 	assert a.take_sync_requests()!.len == 0
@@ -239,9 +239,9 @@ fn test_reading_is_reported_once() {
 	assert next[0].marks[0].uids == [u32(2)]
 	a.finish_marks(next[0].marks, [])
 	a.handle('email_acc/INBOX#1')
-	assert !a.state.wants_mark(), 'un message déjà lu ne demande rien'
+	assert !a.state.wants_mark(), 'a message already read requests nothing'
 
-	// Remis « non lu » depuis un autre appareil : Voodoo suit le serveur.
+	// Marked "unread" again from another device: Voodoo follows the server.
 	sync(mut a, snapshot(1, 1, [domain.MessageFlags{ uid: 1 },
 		domain.MessageFlags{ uid: 2, is_read: true }],
 		[]))!
@@ -252,17 +252,17 @@ fn test_reading_is_reported_once() {
 fn test_failed_report_is_retried_after_next_sync() {
 	mut a := opened_mail()!
 	a.take_marks()!
-	a.finish_marks([], ['panne'])
+	a.finish_marks([], ['outage'])
 	assert a.state.status_kind == .error
-	assert !a.state.wants_mark(), 'pas de nouvel essai en boucle'
+	assert !a.state.wants_mark(), 'no endless retries'
 	a.state.set_status('')
 
 	sync(mut a, snapshot(1, 1, [domain.MessageFlags{ uid: 1 }, domain.MessageFlags{ uid: 2 }],
 		[]))!
-	assert a.state.unread['acc/INBOX'] == 1, 'le message reste lu ici'
+	assert a.state.unread['acc/INBOX'] == 1, 'the message stays read here'
 	assert a.take_marks()![0].marks[0].uids == [u32(1)]
-	a.finish_marks([], ['panne'])
-	assert a.state.status_message == '', 'le même échec n est annoncé qu une fois'
+	a.finish_marks([], ['outage'])
+	assert a.state.status_message == '', 'the same failure is announced only once'
 }
 
 fn test_no_report_during_reception() {
@@ -271,7 +271,7 @@ fn test_no_report_during_reception() {
 	a.take_sync_requests()!
 	assert !a.state.wants_mark()
 	assert a.take_marks()!.len == 0
-	a.finish_sync([], ['panne'])
+	a.finish_sync([], ['outage'])
 	assert a.state.wants_mark()
 }
 
@@ -294,17 +294,17 @@ fn test_sent_folder_is_read_again_after_a_copy() {
 	a.finish_copy('acc', '')
 	assert !a.state.sync_pending
 	a.handle('folder_acc/Sent')
-	assert a.state.sync_pending, 'la copie doit apparaître'
+	assert a.state.sync_pending, 'the copy must appear'
 
-	// Dossier déjà affiché : il est relu aussitôt.
+	// Folder already shown: it is read again at once.
 	sync(mut a, sent)!
 	assert !a.state.sync_pending
 	a.finish_copy('acc', '')
 	assert a.state.sync_pending
 
-	a.finish_copy('acc', 'panne')
+	a.finish_copy('acc', 'outage')
 	assert a.state.status_kind == .error
-	assert a.state.status_message.starts_with('Message bien envoyé')
+	assert a.state.status_message.starts_with('Message sent, but not copied')
 }
 
 fn test_load_more_shows_local_mail_then_asks_the_server() {
@@ -321,9 +321,9 @@ fn test_load_more_shows_local_mail_then_asks_the_server() {
 
 	a.handle('btn_load_more')
 	assert a.state.emails.len == count
-	assert !a.state.sync_pending, 'la base suffisait'
+	assert !a.state.sync_pending, 'the database was enough'
 
-	// Demandé pendant une réception : la suivante s'en charge.
+	// Requested during a sync: the next one takes care of it.
 	a.request_sync()
 	assert !a.take_sync_requests()![0].load_older
 	a.handle('btn_load_more')
@@ -351,7 +351,7 @@ fn test_load_more_shows_local_mail_then_asks_the_server() {
 	a.handle('refresh')
 	assert !a.state.is_loading_older()
 	assert a.state.emails.len == count + 100
-	assert !a.state.can_load_more(), 'tout est chargé'
+	assert !a.state.can_load_more(), 'everything is loaded'
 
 	a.handle('folder_acc/INBOX')
 	assert a.state.emails.len == emails_per_page
@@ -361,13 +361,13 @@ fn test_search_covers_every_folder_then_returns() {
 	mut a := new_test_app()!
 	other := domain.Email{
 		...mail(9, false)
-		id:        'acc/Projets#9'
-		folder_id: 'acc/Projets'
-		body_text: 'x '.repeat(400) + 'Devis été'
+		id:        'acc/Projects#9'
+		folder_id: 'acc/Projects'
+		body_text: 'x '.repeat(400) + 'Quote été'
 	}
 	received := snapshot(1, 1, [domain.MessageFlags{ uid: 1 }], [mail(1, false)])
 	project := domain.MailboxUpdate{
-		folder_id:    'acc/Projets'
+		folder_id:    'acc/Projects'
 		uid_validity: 1
 		first_uid:    1
 		flags:        [domain.MessageFlags{ uid: 9 }]
@@ -379,25 +379,25 @@ fn test_search_covers_every_folder_then_returns() {
 	})!
 	assert a.state.emails.map(it.uid) == [u32(1)]
 
-	a.handle('find_ ete devis ')
-	assert a.state.search == 'ete devis'
-	assert a.state.emails.map(it.id) == ['acc/Projets#9']
+	a.handle('find_ ete quote ')
+	assert a.state.search == 'ete quote'
+	assert a.state.emails.map(it.id) == ['acc/Projects#9']
 	assert !a.state.can_load_more()
 
-	// Un résultat s'ouvre et se supprime comme dans son dossier.
-	a.handle('email_acc/Projets#9')
+	// A result opens and is deleted as in its own folder.
+	a.handle('email_acc/Projects#9')
 	assert a.state.opened_email != none
 	assert a.state.selected_folder_id == 'acc/INBOX'
 	a.handle('btn_delete_mail')
 	assert a.state.moves.len == 1
-	assert a.state.moves[0].folder.id == 'acc/Projets'
+	assert a.state.moves[0].folder.id == 'acc/Projects'
 	assert a.state.emails.len == 0
 
 	a.handle('btn_close_search')
 	assert !a.state.is_searching()
 	assert a.state.emails.map(it.uid) == [u32(1)]
 	a.handle('find_message')
-	a.handle('folder_acc/Projets')
+	a.handle('folder_acc/Projects')
 	assert !a.state.is_searching()
 	a.handle('find_')
 	assert !a.state.is_searching()
@@ -408,14 +408,14 @@ fn test_server_search_leaves_no_gap_in_the_folder() {
 	mut a := new_test_app()!
 	sync(mut a, snapshot(1, 50, [domain.MessageFlags{ uid: 50 }], [mail(50, false)]))!
 	a.handle('btn_search_server')
-	assert !a.state.wants_server_search(), 'aucune recherche en cours'
+	assert !a.state.wants_server_search(), 'no search in progress'
 	a.handle('find_message')
 	a.handle('btn_search_server')
 	job := a.take_search()!
 	assert job.requests.len == 1
 	assert job.requests[0].query.words == ['message']
 	assert job.requests[0].known['acc/INBOX'].uids == [u32(50)]
-	assert a.take_search()!.requests.len == 0, 'une seule recherche à la fois'
+	assert a.take_search()!.requests.len == 0, 'one search at a time'
 
 	found := domain.FoundMail{
 		account_id: 'acc'
@@ -425,9 +425,9 @@ fn test_server_search_leaves_no_gap_in_the_folder() {
 			domain.FoundMailbox{
 				folder:       snapshot(1, 1, [], []).folders[0]
 				uid_validity: 1
-				// Le mot n'est que dans ce que Voodoo ne lit pas.
+				// The word is only in what Voodoo does not read.
 				emails:       [
-					domain.Email{ ...mail(7, false), subject: 'Autre', body_text: 'x' },
+					domain.Email{ ...mail(7, false), subject: 'Other', body_text: 'x' },
 					mail(50, true),
 				]
 				matches:      [
@@ -438,7 +438,7 @@ fn test_server_search_leaves_no_gap_in_the_folder() {
 			domain.FoundMailbox{
 				folder:       snapshot(1, 1, [], []).folders[1]
 				uid_validity: 9
-				emails:       [domain.Email{ ...mail(3, false), id: 'acc/Projets#3', folder_id: 'acc/Projets' }]
+				emails:       [domain.Email{ ...mail(3, false), id: 'acc/Projects#3', folder_id: 'acc/Projects' }]
 				matches:      [u32(3)]
 			},
 		]
@@ -446,24 +446,24 @@ fn test_server_search_leaves_no_gap_in_the_folder() {
 	a.finish_search(job.number, [found], [])
 	a.handle('refresh')
 	assert a.state.emails.map(it.uid) == [u32(50), 7, 3]
-	assert a.state.can_search_server(), 'la suite peut être demandée'
+	assert a.state.can_search_server(), 'the rest can be requested'
 	assert a.state.unread['acc/INBOX'] == 1
 
-	// Ouvrir un résultat suffit pour le lire, le déplacer ou le supprimer.
-	a.handle('email_acc/Projets#3')
-	assert a.state.folders.filter(it.id == 'acc/Projets')[0].uid_validity == 9
+	// Opening a result is enough to read it, move it or delete it.
+	a.handle('email_acc/Projects#3')
+	assert a.state.folders.filter(it.id == 'acc/Projects')[0].uid_validity == 9
 	a.handle('btn_close_search')
-	assert a.state.emails.map(it.uid) == [u32(50)], 'la liste du dossier reste continue'
+	assert a.state.emails.map(it.uid) == [u32(50)], 'the list of the folder has no gap'
 	mut repo := storage.new_folder_repository(&a.db)
 	known := repo.known('acc/INBOX')!
 	assert known.uids == [u32(50)] && known.apart == [u32(7)]
 
-	// « Charger plus » finit par atteindre le message : il rejoint les autres.
+	// "Load more" eventually reaches the message: it joins the others.
 	sync(mut a, snapshot(1, 7, [domain.MessageFlags{ uid: 7 }, domain.MessageFlags{ uid: 50 }],
 		[mail(7, false)]))!
 	assert a.state.emails.map(it.uid) == [u32(50), 7]
 
-	// Une recherche quittée n'affiche plus rien, et un message effacé disparaît.
+	// A search that was left shows nothing more, and an erased message disappears.
 	a.handle('find_message')
 	a.handle('btn_search_server')
 	late := a.take_search()!
@@ -480,16 +480,16 @@ fn test_server_search_leaves_no_gap_in_the_folder() {
 				},
 			]
 		},
-	], ['panne'])
+	], ['outage'])
 	assert a.state.server_failure == ''
-	assert repo.known('acc/Projets')!.apart == []
+	assert repo.known('acc/Projects')!.apart == []
 	a.close()
 }
 
 fn test_reply_uses_the_receiving_account_and_thread() {
 	mut a := new_test_app()!
 	other := domain.AccountForm{
-		email: 'autre@example.com'
+		email: 'other@example.com'
 		host:  'smtp.example.com'
 	}
 	a.save_account(other.apply(domain.Account{ id: 'aaa' })!)!
@@ -503,14 +503,14 @@ fn test_reply_uses_the_receiving_account_and_thread() {
 	a.handle('btn_reply')
 	assert a.state.draft.account_id == 'acc'
 	a.handle('btn_send_mail')
-	job := a.take_send_job() or { panic('envoi attendu') }
+	job := a.take_send_job() or { panic('expected a request') }
 	assert job.account.id == 'acc'
 	email := job.draft.to_email(job.account)!
 	assert email.in_reply_to == '<b@x>'
 	assert email.references == ['<a@x>', '<b@x>']
-	a.finish_send('réseau')
+	a.finish_send('network down')
 
-	// Vidée de son contenu, la réponse ne suit plus la conversation.
+	// Emptied of its content, the reply no longer follows the conversation.
 	a.apply_fields({
 		'compose_to':      ''
 		'compose_subject': ''
@@ -527,39 +527,39 @@ fn test_only_real_arrivals_are_announced() {
 	mut a := new_test_app()!
 	flags := [domain.MessageFlags{ uid: 5 }, domain.MessageFlags{ uid: 6 }]
 	sync(mut a, snapshot(1, 5, flags, [mail(5, false), mail(6, false)]))!
-	assert a.take_notice() == none, 'première lecture du dossier'
+	assert a.take_notice() == none, 'first reading of the folder'
 
-	// Anciens messages chargés à la demande, et message déjà lu ailleurs.
+	// Older messages loaded on demand, and a message already read elsewhere.
 	sync(mut a, snapshot(1, 1, flags, [mail(2, false), mail(7, true)]))!
 	assert a.take_notice() == none
 
 	hostile := domain.Email{
 		...mail(8, false)
-		subject: 'Un\r\n deux\0'
+		subject: 'One\r\n two\0'
 		from:    domain.EmailAddress{'', 'zoe@example.com'}
 	}
 	sync(mut a, snapshot(1, 5, flags, [hostile]))!
-	one := a.take_notice() or { panic('annonce attendue') }
-	assert one == MailNotice{'acc/INBOX#8', 'zoe@example.com', 'Un deux'}
-	assert a.take_notice() == none, 'une seule fois'
+	one := a.take_notice() or { panic('expected a notice') }
+	assert one == MailNotice{'acc/INBOX#8', 'zoe@example.com', 'One two'}
+	assert a.take_notice() == none, 'only once'
 
 	a.handle('nav_calendar')
 	a.handle('show_mail_' + one.email_id)
-	opened := a.state.opened_email or { panic('message attendu') }
+	opened := a.state.opened_email or { panic('expected a message') }
 	assert opened.uid == 8 && opened.is_read
 	assert a.state.current_view == .mail
 	a.state.mark_pending = false
 
 	sync(mut a, snapshot(1, 5, flags, [9, 10, 11, 12, 13].map(mail(it, false))))!
-	several := a.take_notice() or { panic('annonce attendue') }
-	assert several.title == '5 nouveaux messages'
+	several := a.take_notice() or { panic('expected a notice') }
+	assert several.title == '5 new messages'
 	assert several.email_id == ''
 	assert several.body.split_into_lines().len == 5
-	assert several.body.starts_with('Nouveau message : Message 13\n')
+	assert several.body.starts_with('New message: Message 13\n')
 	a.handle('show_mail_')
 	assert a.state.selected_folder_id == 'acc/INBOX'
 
-	// Le serveur a renuméroté : rien n'est vraiment nouveau.
+	// The server has renumbered: nothing is really new.
 	sync(mut a, snapshot(2, 1, [domain.MessageFlags{ uid: 20 }], [mail(20, false)]))!
 	assert a.take_notice() == none
 
@@ -568,7 +568,7 @@ fn test_only_real_arrivals_are_announced() {
 	assert a.take_notice() == none
 	assert a.db.get_setting('notifications')! == 'off'
 	a.handle('notify_on')
-	assert a.take_notice() == none, 'les messages passés sous silence le restent'
+	assert a.take_notice() == none, 'messages that went unannounced stay so'
 	a.close()
 }
 
@@ -576,27 +576,27 @@ fn test_layout_is_read_once_then_shown() {
 	mut a := new_test_app()!
 	sync(mut a, snapshot(1, 1, [domain.MessageFlags{ uid: 1 }, domain.MessageFlags{ uid: 2 }],
 		[mail(1, true), mail(2, true)]))!
-	assert a.take_html() == none, 'aucun message ouvert'
+	assert a.take_html() == none, 'no message is open'
 	a.handle('email_acc/INBOX#1')
 	assert a.state.wants_html() && !a.state.shows_html()
-	request := a.take_html() or { panic('lecture attendue') }
+	request := a.take_html() or { panic('expected a request') }
 	assert request.uid == 1 && request.folder.id == 'acc/INBOX'
-	assert a.take_html() == none, 'une seule à la fois'
+	assert a.take_html() == none, 'one at a time'
 
-	// Le message fermé entre-temps garde quand même sa mise en page.
+	// The message closed in the meantime still keeps its layout.
 	a.handle('email_acc/INBOX#2')
-	a.finish_html('acc/INBOX#1', '<p>un</p>', '')
+	a.finish_html('acc/INBOX#1', '<p>one</p>', '')
 	a.handle('refresh')
 	assert !a.state.shows_html()
-	a.take_html() or { panic('lecture attendue') }
-	a.finish_html('acc/INBOX#2', '', 'panne')
+	a.take_html() or { panic('expected a request') }
+	a.finish_html('acc/INBOX#2', '', 'outage')
 	a.handle('refresh')
-	assert !a.state.wants_html(), 'pas de nouvel essai en boucle'
+	assert !a.state.wants_html(), 'no endless retries'
 
 	a.handle('email_acc/INBOX#1')
 	assert a.state.shows_html() && !a.state.wants_html()
 	html, images := a.opened_html('acc/INBOX#1')!
-	assert html == '<p>un</p>' && !images
+	assert html == '<p>one</p>' && !images
 	if _, _ := a.opened_html('acc/INBOX#2') {
 		assert false
 	}
@@ -606,15 +606,15 @@ fn test_layout_is_read_once_then_shown() {
 	a.handle('btn_plain_text')
 	assert !a.state.shows_html()
 	a.handle('email_acc/INBOX#2')
-	assert a.state.wants_html(), 'rouvert : nouvel essai'
+	assert a.state.wants_html(), 'reopened: another attempt'
 	a.handle('email_acc/INBOX#1')
-	assert a.state.shows_html() && !a.state.remote_images, 'accord donné pour une seule ouverture'
+	assert a.state.shows_html() && !a.state.remote_images, 'consent given for a single opening'
 	a.close()
 }
 
 fn test_mail_links_start_a_draft() {
 	mut a := new_test_app()!
-	a.handle('mailto:zoe%2Bvoodoo@example.com?cc=intrus@x&Subject=D%C3%A9sinscription%0D%0ABcc:x')
+	a.handle('mailto:zoe%2Bvoodoo@example.com?cc=intruder@x&Subject=D%C3%A9sinscription%0D%0ABcc:x')
 	assert a.state.current_view == .compose
 	assert a.state.draft.to == 'zoe+voodoo@example.com'
 	assert a.state.draft.subject == 'Désinscription  Bcc:x'

@@ -6,21 +6,21 @@ import protocols.netimap
 
 fn test_criteria() {
 	assert ascii_search(['a"b\\c']) == 'OR OR OR OR SUBJECT "a\\"b\\\\c" FROM "a\\"b\\\\c" TO "a\\"b\\\\c" CC "a\\"b\\\\c" BODY "a\\"b\\\\c"'
-	approached := ascii_search(['Réunion'])
-	assert approached.contains('SUBJECT "reunion"') && approached.contains('SUBJECT "union"')
-	assert approached.count('OR ') == 9
+	approximate := ascii_search(['Réunion'])
+	assert approximate.contains('SUBJECT "reunion"') && approximate.contains('SUBJECT "union"')
+	assert approximate.count('OR ') == 9
 	assert ascii_search(['日本']) == ''
-	text, literals := exact_search(['devis', 'été', 'août'])
+	text, literals := exact_search(['quote', 'été', 'août'])
 	assert literals.map(it.bytestr()) == ['été', 'août']
 	assert text.len == 3 && text[0].starts_with('CHARSET UTF-8 OR ') && text[0].ends_with(' TEXT ')
 	assert text[1] == ' TEXT ' && text[2] == ''
-	assert domain.search_words(' devis\r\nA1  LOGOUT - devis ') == ['devis', 'A1', 'LOGOUT']
+	assert domain.search_words(' quote\r\nA1  LOGOUT - quote ') == ['quote', 'A1', 'LOGOUT']
 }
 
-// search_server connaît les messages 1 à 5 et trouve toujours 1, 3, 4 et 5.
+// search_server knows messages 1 to 5 and always finds 1, 3, 4 and 5.
 fn search_server(mut listener net.TcpListener, refuses_utf8 bool, commands chan string) {
 	mut conn := listener.accept() or { return }
-	conn.write_string('* OK pret\r\n') or {}
+	conn.write_string('* OK ready\r\n') or {}
 	for {
 		line := conn.read_line().trim_space()
 		if line == '' {
@@ -34,10 +34,10 @@ fn search_server(mut listener net.TcpListener, refuses_utf8 bool, commands chan 
 			out = '* 5 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n'
 		} else if command.starts_with('UID SEARCH CHARSET') {
 			if refuses_utf8 {
-				conn.write_string('${tag} NO [BADCHARSET (US-ASCII)] refus\r\n') or {}
+				conn.write_string('${tag} NO [BADCHARSET (US-ASCII)] refused\r\n') or {}
 				continue
 			}
-			conn.write_string('+ suite\r\n') or {}
+			conn.write_string('+ continue\r\n') or {}
 			commands <- conn.read_line().trim_space()
 			out = '* SEARCH 1 3 4 5\r\n'
 		} else if command.starts_with('UID SEARCH') {
@@ -47,10 +47,10 @@ fn search_server(mut listener net.TcpListener, refuses_utf8 bool, commands chan 
 		} else if command.contains('ENVELOPE') {
 			asked := netimap.parse_seq_set(command.all_after('UID FETCH ').all_before(' ')) or { return }
 			for uid in asked.numbers() or { return } {
-				out += '* ${uid} FETCH (UID ${uid} FLAGS () ENVELOPE (NIL "Sujet ${uid}" NIL NIL NIL NIL NIL NIL NIL "<${uid}@x>"))\r\n'
+				out += '* ${uid} FETCH (UID ${uid} FLAGS () ENVELOPE (NIL "Subject ${uid}" NIL NIL NIL NIL NIL NIL NIL "<${uid}@x>"))\r\n'
 			}
 		}
-		conn.write_string('${out}${tag} OK fini\r\n') or {}
+		conn.write_string('${out}${tag} OK done\r\n') or {}
 	}
 }
 
@@ -82,16 +82,16 @@ fn test_only_unknown_results_are_read() {
 		uids:         [u32(5)]
 		apart:        [u32(1), 2]
 	}
-	result, commands := found(inbox, domain.MailQuery{ words: ['devis'] }, known, 1, false)!
-	assert result.emails.map(it.uid) == [u32(4)], 'le plus récent des inconnus'
-	assert result.has_more, 'le message 3 reste à lire'
+	result, commands := found(inbox, domain.MailQuery{ words: ['quote'] }, known, 1, false)!
+	assert result.emails.map(it.uid) == [u32(4)], 'the most recent of the unknown ones'
+	assert result.has_more, 'message 3 is still to be read'
 	assert result.matches == [u32(5), 4, 1]
 	assert result.checked == [u32(1), 2]
-	assert result.flags.map(it.uid) == [u32(2)], 'le message 1 a disparu du serveur'
+	assert result.flags.map(it.uid) == [u32(2)], 'message 1 is gone from the server'
 	assert commands.any(it == 'UID FETCH 1:2 (UID FLAGS)'), commands.str()
 	assert !commands.any(it.contains('STORE') || it.starts_with('SELECT'))
 
-	renumbered, _ := found(inbox, domain.MailQuery{ words: ['devis'] }, domain.KnownMailbox{ ...known, uid_validity: 6 }, 10,
+	renumbered, _ := found(inbox, domain.MailQuery{ words: ['quote'] }, domain.KnownMailbox{ ...known, uid_validity: 6 }, 10,
 		false)!
 	assert renumbered.emails.len == 4
 	assert renumbered.checked == []
@@ -106,8 +106,8 @@ fn test_unread_messages_are_listed() {
 	result, commands := found(inbox, domain.MailQuery{ is_unread: true }, known, 2, false)!
 	assert 'UID SEARCH UNSEEN' in commands
 	assert result.emails.map(it.uid).sorted() == [u32(3), 4]
-	assert result.has_more, 'le message 1 reste à lire'
-	assert result.checked.sorted() == [u32(2), 5], 'un message déjà reçu a pu être lu ailleurs'
+	assert result.has_more, 'message 1 is still to be read'
+	assert result.checked.sorted() == [u32(2), 5], 'a message already received may have been read elsewhere'
 	assert !commands.any(it.contains('STORE') || it.starts_with('SELECT'))
 }
 
@@ -118,7 +118,7 @@ fn test_accents() {
 	refused, retried := found(inbox, domain.MailQuery{ words: ['réunion'] }, domain.KnownMailbox{}, 10, true)!
 	assert retried.any(it.starts_with('UID SEARCH OR') && it.contains('"reunion"')), retried.str()
 	assert refused.emails.len == 4
-	assert refused.matches == [], 'une recherche approchée ne prouve rien'
+	assert refused.matches == [], 'an approximate search proves nothing'
 }
 
 fn test_copies_are_skipped() {
@@ -126,9 +126,9 @@ fn test_copies_are_skipped() {
 		...inbox
 		holds_all: true
 	}
-	result, _ := found(all, domain.MailQuery{ words: ['devis'] }, domain.KnownMailbox{}, 2, false)!
+	result, _ := found(all, domain.MailQuery{ words: ['quote'] }, domain.KnownMailbox{}, 2, false)!
 	mut uids := result.emails.map(it.uid)
 	uids.sort()
-	assert uids == [u32(3), 4], 'le message 5 est déjà dans un autre dossier'
+	assert uids == [u32(3), 4], 'message 5 is already in another folder'
 	assert result.has_more
 }

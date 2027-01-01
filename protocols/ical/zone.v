@@ -2,15 +2,15 @@ module ical
 
 import time
 
-// Zone convertit une heure écrite en instant réel.
+// Zone converts a written time into a real instant.
 struct Zone {
 	fixed    bool // UTC
 	location ?&time.Location
-	custom   ?Component // VTIMEZONE du fichier, si son nom est inconnu du système
+	custom   ?Component // VTIMEZONE from the file, if the system does not know its name
 }
 
-// find_zone cherche le fuseau d'une date. Sans fuseau, l'heure est « flottante » :
-// elle vaut telle quelle, où que l'on soit.
+// find_zone looks for the time zone of a date. Without one, the time is
+// "floating": it applies as is, wherever you are.
 fn find_zone(p Property, calendar Component) ?Zone {
 	if p.value.trim_space().to_upper().ends_with('Z') {
 		return Zone{
@@ -18,7 +18,7 @@ fn find_zone(p Property, calendar Component) ?Zone {
 		}
 	}
 	name := p.params['TZID'] or { return none }
-	// Certains logiciels préfixent le nom : /mozilla.org/20050126_1/Europe/Paris.
+	// Some programs prefix the name: /mozilla.org/20050126_1/Europe/Paris.
 	parts := name.trim('/').split('/')
 	for candidate in [name, parts#[-2..].join('/')] {
 		if location := load_location(candidate) {
@@ -38,14 +38,14 @@ fn find_zone(p Property, calendar Component) ?Zone {
 }
 
 fn load_location(name string) ?&time.Location {
-	// Le nom vient du serveur et désigne un fichier.
+	// The name comes from the server and refers to a file.
 	if name == '' || name.contains('..') || name.starts_with('/') {
 		return none
 	}
 	return time.load_location(name) or { return none }
 }
 
-// instant renvoie l'instant réel, en secondes depuis 1970.
+// instant returns the real instant, in seconds since 1970.
 fn (z Zone) instant(m Moment) i64 {
 	if z.fixed {
 		return m.flat()
@@ -54,13 +54,13 @@ fn (z Zone) instant(m Moment) i64 {
 		return m.flat() - custom_offset(custom, m)
 	}
 	location := z.location or { return m.flat() }
-	// Deux passes suffisent, même près d'un changement d'heure.
+	// Two passes are enough, even close to a clock change.
 	mut offset := location.offset_at(m.flat()) or { 0 }
 	offset = location.offset_at(m.flat() - offset) or { offset }
 	return m.flat() - offset
 }
 
-// custom_offset applique le dernier changement d'heure décrit par le fichier.
+// custom_offset applies the last clock change described by the file.
 fn custom_offset(zone Component, m Moment) int {
 	mut best := i64(min_i64)
 	mut offset := 0
@@ -77,7 +77,7 @@ fn custom_offset(zone Component, m Moment) int {
 			}
 		}
 		for onset in onsets {
-			// Avant le tout premier changement, le plus ancien fait foi.
+			// Before the very first change, the oldest one prevails.
 			if (onset.flat() <= m.flat() && onset.flat() > best) || best == min_i64 {
 				if onset.flat() <= m.flat() {
 					best = onset.flat()
@@ -89,8 +89,8 @@ fn custom_offset(zone Component, m Moment) int {
 	return offset
 }
 
-// recent_onset évite de recalculer chaque année depuis 1601, date habituelle de
-// ces règles.
+// recent_onset avoids computing every year since 1601, the usual date of these
+// rules.
 fn recent_onset(rule Rule, start Moment, m Moment) Moment {
 	year, month, _ := start.date()
 	current, _, _ := m.date()
@@ -101,7 +101,7 @@ fn recent_onset(rule Rule, start Moment, m Moment) Moment {
 	return if days.len > 0 { Moment{days[0], start.seconds} } else { start }
 }
 
-// parse_offset lit un décalage comme `+0530`, en secondes.
+// parse_offset reads an offset such as `+0530`, in seconds.
 fn parse_offset(raw string) int {
 	digits := raw.trim_left('+-')
 	if digits.len < 4 {

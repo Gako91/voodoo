@@ -2,6 +2,7 @@ module storage
 
 import db.sqlite
 import domain
+import i18n
 import time
 
 const contact_columns = 'id, account_id, first_name, last_name, middle_name, nickname, organization, job_title, notes, avatar_url, vcard_uid, created_at, updated_at, book_id, etag'
@@ -22,7 +23,7 @@ pub fn (mut r ContactRepository) get_contact(id string) !domain.Contact {
 	rows := r.db_contact.db.exec_param('SELECT ${contact_columns} FROM contacts WHERE id = ?;',
 		id)!
 	if rows.len == 0 {
-		return error('Contact non trouvé avec id: ${id}')
+		return error(i18n.tr('Contact not found with id: {0}', id))
 	}
 	return r.contact_from_row(rows[0])!
 }
@@ -33,14 +34,14 @@ pub fn (mut r ContactRepository) list_contacts(account_id string) ![]domain.Cont
 	return r.contacts_from_rows(rows)!
 }
 
-// list_all renvoie les contacts de cet ordinateur et ceux des comptes en ligne.
+// list_all returns the contacts of this computer and those of online accounts.
 pub fn (mut r ContactRepository) list_all() ![]domain.Contact {
 	rows := r.db_contact.db.exec('SELECT ${contact_columns} FROM contacts ORDER BY last_name, first_name;')!
 	return r.contacts_from_rows(rows)!
 }
 
-// list_addresses renvoie chaque adresse e-mail une seule fois, avec le nom ou la
-// société de son contact.
+// list_addresses returns each email address only once, with the name or the company
+// of its contact.
 pub fn (mut r ContactRepository) list_addresses() ![]domain.EmailAddress {
 	rows := r.db_contact.db.exec("SELECT trim(coalesce(c.first_name, '') || ' ' || coalesce(c.last_name, '')), coalesce(c.organization, ''), e.address FROM contact_emails e JOIN contacts c ON c.id = e.contact_id WHERE e.address <> '' ORDER BY c.last_name, c.first_name, e.position;")!
 	mut taken := map[string]bool{}
@@ -59,7 +60,7 @@ pub fn (mut r ContactRepository) list_addresses() ![]domain.EmailAddress {
 	return list
 }
 
-// known_addresses renvoie les adresses e-mail de tous les contacts, en minuscules.
+// known_addresses returns the email addresses of all contacts, in lower case.
 pub fn (mut r ContactRepository) known_addresses() !map[string]bool {
 	rows := r.db_contact.db.exec('SELECT DISTINCT lower(address) FROM contact_emails;')!
 	mut known := map[string]bool{}
@@ -69,7 +70,7 @@ pub fn (mut r ContactRepository) known_addresses() !map[string]bool {
 	return known
 }
 
-// replace_contacts enregistre les contacts lus sur un serveur, en tout ou rien.
+// replace_contacts saves the contacts read from a server, all or nothing.
 pub fn (mut r ContactRepository) replace_contacts(account_id string, contacts []domain.Contact) ! {
 	old := r.list_contacts(account_id)!
 	r.db_contact.transaction('replace_contacts', fn [mut r, old, contacts] () ! {
@@ -77,14 +78,14 @@ pub fn (mut r ContactRepository) replace_contacts(account_id string, contacts []
 	})!
 }
 
-// swap_contacts n'écrit que les fiches qui diffèrent.
+// swap_contacts only writes the contacts that differ.
 fn (mut r ContactRepository) swap_contacts(old []domain.Contact, contacts []domain.Contact) ! {
 	mut known := map[string]domain.Contact{}
 	for contact in old {
 		known[contact.id] = contact
 	}
 	for contact in contacts {
-		// Les dates ne disent que le moment de l'enregistrement local.
+		// The dates only tell when the contact was saved locally.
 		same := known[contact.id] or { domain.Contact{} }
 		if domain.Contact{ ...same, created_at: contact.created_at, updated_at: contact.updated_at } != contact {
 			r.write_contact(contact)!
@@ -151,10 +152,10 @@ fn (mut r ContactRepository) contact_from_row(row sqlite.Row) !domain.Contact {
 	return contact
 }
 
-// save_contact crée ou remplace le contact et ses coordonnées, en tout ou rien.
+// save_contact creates or replaces the contact and its details, all or nothing.
 pub fn (mut r ContactRepository) save_contact(contact domain.Contact) ! {
 	if contact.id == '' {
-		return error('Contact sans identifiant')
+		return error(i18n.tr('Contact without an identifier'))
 	}
 	r.db_contact.db.savepoint('save_contact')!
 	r.write_contact(contact) or {

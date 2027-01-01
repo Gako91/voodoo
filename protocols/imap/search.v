@@ -2,14 +2,15 @@ module imap
 
 import arrays
 import domain
+import i18n
 import protocols.netimap
 
-// Un corps de message cherché sans index peut demander du temps au serveur.
+// Searching message bodies without an index can take the server some time.
 pub const search_timeout = 2 * network_timeout
-// Messages dont l'identité est comparée d'un coup dans un dossier de copies.
+// Messages whose identity is compared at once in a folder of copies.
 const copies_per_batch = 200
 const min_fragment = 3
-// Une commande plus longue serait refusée par certains serveurs.
+// Some servers would refuse a longer command.
 const uids_per_command = 500
 const accents = {
 	`à`: 'a'
@@ -42,9 +43,9 @@ const accents = {
 	`æ`: 'ae'
 }
 
-// search_mailbox cherche les messages qui répondent à `query`, puis lit les
-// `limit` plus récents que `known` ne contient pas. `seen` donne les Message-ID
-// déjà connus du compte, pour écarter les copies d'un dossier qui réunit tout.
+// search_mailbox searches for the messages matching `query`, then reads the
+// `limit` most recent ones that `known` does not contain. `seen` gives the
+// Message-IDs the account already knows, to skip copies in a folder that holds all.
 pub fn (mut c ImapClient) search_mailbox(folder domain.Folder, query domain.MailQuery, known domain.KnownMailbox, limit int, seen map[string]bool) !domain.FoundMailbox {
 	box := c.session.examine_mailbox(folder.remote_path)!
 	is_known := box.uid_validity == known.uid_validity
@@ -57,9 +58,9 @@ pub fn (mut c ImapClient) search_mailbox(folder domain.Folder, query domain.Mail
 			have[uid] = true
 		}
 	}
-	// La réception ne suit pas les messages mis à part : leur état est relu ici.
-	// Pour les non lus, celui des autres compte aussi : leur dossier n'a pas
-	// forcément été ouvert depuis longtemps.
+	// Syncing does not follow the messages set apart: their state is read again
+	// here. For unread ones, the state of the others matters too: their folder may
+	// not have been opened for a long time.
 	mut checked := []u32{}
 	if is_known {
 		checked << known.apart
@@ -101,14 +102,14 @@ pub fn (mut c ImapClient) search_mailbox(folder domain.Folder, query domain.Mail
 		checked:      checked
 		flags:        flags
 		emails:       emails
-		// Une recherche approchée ne prouve rien : le texte reçu décidera.
+		// An approximate search proves nothing: the received text will decide.
 		matches:      if is_exact { uids.filter(it in have || it in missing) } else { []u32{} }
 		has_more:     has_more
 	}
 }
 
-// without_copies garde, parmi `uids`, les `limit` premiers messages que le compte
-// n'a pas déjà dans un autre dossier.
+// without_copies keeps, among `uids`, the first `limit` messages that the account
+// does not already have in another folder.
 fn (mut c ImapClient) without_copies(uids []u32, limit int, seen map[string]bool) !([]u32, bool) {
 	mut kept := []u32{}
 	for batch in arrays.chunk(uids, copies_per_batch) {
@@ -130,8 +131,8 @@ fn (mut c ImapClient) without_copies(uids []u32, limit int, seen map[string]bool
 	return kept, false
 }
 
-// search_words renvoie les UID trouvés, et si la recherche était exacte. Exchange
-// n'accepte que l'ASCII : les mots accentués y sont alors cherchés sans accents.
+// search_words returns the UIDs found, and whether the search was exact. Exchange
+// only accepts ASCII: accented words are then searched without their accents.
 fn (mut c ImapClient) search_words(words []string) !([]u32, bool) {
 	if !c.ascii_search && !words.all(it.is_ascii()) {
 		text, literals := exact_search(words)
@@ -147,13 +148,13 @@ fn (mut c ImapClient) search_words(words []string) !([]u32, bool) {
 	}
 	criteria := ascii_search(words)
 	if criteria == '' {
-		return error('ce serveur ne sait pas chercher ces caractères')
+		return error(i18n.tr('this server cannot search for these characters'))
 	}
 	return c.session.uid_search(criteria)!.numbers()!, words.all(it.is_ascii())
 }
 
-// exact_search compose la commande autour de ses « littéraux », seule forme qui
-// accepte des caractères accentués.
+// exact_search builds the command around its "literals", the only form that
+// accepts accented characters.
 fn exact_search(words []string) ([]string, [][]u8) {
 	mut text := ['CHARSET UTF-8']
 	mut literals := [][]u8{}
@@ -161,7 +162,7 @@ fn exact_search(words []string) ([]string, [][]u8) {
 		if word.is_ascii() {
 			text[text.len - 1] += ' ' + word_keys([word])
 		} else {
-			// TEXT évite un aller-retour par champ.
+			// TEXT avoids one round trip per field.
 			text[text.len - 1] += ' TEXT '
 			literals << word.bytes()
 			text << ''
@@ -190,8 +191,8 @@ fn ascii_search(words []string) string {
 	return keys.join(' ')
 }
 
-// word_keys cherche une des formes dans les champs que Voodoo indexe aussi. TEXT
-// trouverait en plus les en-têtes techniques, présents dans tous les messages.
+// word_keys searches for one of the forms in the fields that Voodoo also indexes.
+// TEXT would also match the technical headers, present in every message.
 fn word_keys(forms []string) string {
 	mut keys := []string{}
 	for form in forms {

@@ -35,8 +35,8 @@ fn test_nothing_active_survives() {
 
 fn test_links() {
 	for url in ['javascript:alert(1)', ' java\nscript:alert(1)', '&#106;avascript:alert(1)',
-		'data:text/html,x', 'vbscript:x', 'file:///etc/passwd', 'vulpi://app/index.html', '#haut',
-		'relatif', '\x01javascript:x'] {
+		'data:text/html,x', 'vbscript:x', 'file:///etc/passwd', 'vulpi://app/index.html', '#top',
+		'relative', '\x01javascript:x'] {
 		assert clean('<a href="${url}">a</a>') == '<a>a</a>', url
 	}
 	assert clean('<a href="https://x.fr/?a=1&amp;b=2">a</a>') == '<a href="https://x.fr/?a=1&amp;b=2" target="_blank" rel="noreferrer" title="https://x.fr/?a=1&amp;b=2">a</a>'
@@ -44,7 +44,7 @@ fn test_links() {
 }
 
 fn test_remote_images_are_shown_only_on_demand() {
-	source := '<img src="http://x.fr/a.png" width=100><img src="//x.fr/b.png"><img src="https://x.fr/suivi.gif" width="1" height="1"><td background="https://x.fr/c.png"><p style="background:url( \'https://x.fr/d.png\')"><style>a{background:URL(//x.fr/e)}</style><img src="data:image/png;base64,AAAA"><img src="data:image/svg+xml;base64,AAAA"><img src="cid:absente">'
+	source := '<img src="http://x.fr/a.png" width=100><img src="//x.fr/b.png"><img src="https://x.fr/tracker.gif" width="1" height="1"><td background="https://x.fr/c.png"><p style="background:url( \'https://x.fr/d.png\')"><style>a{background:URL(//x.fr/e)}</style><img src="data:image/png;base64,AAAA"><img src="data:image/svg+xml;base64,AAAA"><img src="cid:missing">'
 	hidden := sanitize_html(source, false)
 	assert hidden.blocked == 5
 	assert !hidden.html.contains('x.fr')
@@ -54,7 +54,7 @@ fn test_remote_images_are_shown_only_on_demand() {
 	assert shown.blocked == 0
 	assert shown.html.contains('src="https://x.fr/a.png"') && shown.html.contains('src="https://x.fr/b.png"')
 	assert shown.html.contains('background="https://x.fr/c.png"')
-	assert !shown.html.contains('suivi.gif'), 'un pixel espion ne sert à rien d’autre'
+	assert !shown.html.contains('tracker.gif'), 'a spy pixel serves no other purpose'
 	assert !shown.html.contains('http://')
 }
 

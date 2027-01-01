@@ -2,19 +2,19 @@ module mail
 
 import protocols.mime
 
-// Styles par défaut : beaucoup de messages supposent un fond blanc.
+// Default styles: many messages assume a white background.
 const message_css = 'html{color-scheme:light;background:#fff;color:#15181e;font:14px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}body{margin:0;padding:12px;height:auto!important}img{max-width:100%;object-fit:contain}pre{white-space:pre-wrap}blockquote{margin:0 0 0 8px;padding-left:12px;border-left:2px solid #c3cad6}'
 
-// MessageDocument est la page complète à écrire dans le cadre isolé.
+// MessageDocument is the complete page to write into the isolated frame.
 pub struct MessageDocument {
 pub:
 	html    string
-	blocked int // images distantes non affichées
+	blocked int // remote images not shown
 }
 
-// render_message_document protège de trois façons : le message est réécrit sans
-// rien d'actif, sa politique n'autorise ni script ni requête, et le cadre qui le
-// reçoit interdit les scripts.
+// render_message_document protects in three ways: the message is rewritten without
+// anything active, its policy allows neither scripts nor requests, and the frame that
+// receives it forbids scripts.
 pub fn render_message_document(source string, remote_images bool) MessageDocument {
 	safe := mime.sanitize_html(source, remote_images)
 	images := if remote_images { 'data: https:' } else { 'data:' }

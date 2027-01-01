@@ -7,11 +7,11 @@ import security
 import sync
 import time
 
-// Un jeton n'est plus utilisé peu avant sa fin, le temps d'une connexion.
+// A token is no longer used shortly before it expires, to leave time to connect.
 const token_margin = 2 * time.minute
 
-// Access donne le secret qui ouvre les serveurs d'un compte : son mot de passe,
-// ou un jeton OAuth2 renouvelé à temps. Les jetons d'accès restent en mémoire.
+// Access gives the secret that opens an account's servers: its password, or an
+// OAuth2 token renewed in time. Access tokens stay in memory.
 @[heap]
 pub struct Access {
 	credentials security.CredentialStore
@@ -28,7 +28,7 @@ pub fn new_access(credentials security.CredentialStore) &Access {
 	}
 }
 
-// secret peut attendre le trousseau ou le réseau : jamais sous un verrou.
+// secret may wait for the keyring or the network: never call it under a lock.
 pub fn (mut a Access) secret(account domain.Account) !string {
 	if account.provider == .none {
 		return a.credentials.get(security.account_key(account.id))!
@@ -36,7 +36,7 @@ pub fn (mut a Access) secret(account domain.Account) !string {
 	return a.token(account, account.id, oauth.Provider.renew)!
 }
 
-// graph_token ouvre les agendas et les contacts d'un compte Microsoft.
+// graph_token opens the calendars and contacts of a Microsoft account.
 pub fn (mut a Access) graph_token(account domain.Account) !string {
 	return a.token(account, graph_key(account.id), oauth.Provider.renew_graph)!
 }
@@ -45,13 +45,13 @@ fn graph_key(account_id string) string {
 	return '${account_id}|graph'
 }
 
-// token renvoie le jeton rangé sous `slot`, renouvelé au besoin.
+// token returns the token stored under `slot`, renewed if needed.
 fn (mut a Access) token(account domain.Account, slot string, renew fn (oauth.Provider, oauth.Grant) !oauth.Token) !string {
 	key := security.account_key(account.id)
 	if token := a.valid_token(slot) {
 		return token
 	}
-	// Une seule demande, même si plusieurs tâches attendent le même jeton.
+	// A single request, even if several tasks wait for the same token.
 	a.renewing.lock()
 	defer {
 		a.renewing.unlock()
@@ -64,7 +64,7 @@ fn (mut a Access) token(account domain.Account, slot string, renew fn (oauth.Pro
 	provider := a.provider_of(account.provider)!
 	token := renew(provider, grant)!
 	if token.refresh_token !in ['', grant.refresh_token] {
-		// Le compte a pu être supprimé ou reconnecté pendant la demande.
+		// The account may have been deleted or signed in again during the request.
 		if a.credentials.get(key) or { '' } == saved {
 			renewed := oauth.Grant{
 				...grant
@@ -89,7 +89,7 @@ fn (mut a Access) valid_token(slot string) ?string {
 	return token.access_token
 }
 
-// keep_session retient les jetons tout juste obtenus.
+// keep_session remembers the tokens just obtained.
 pub fn (mut a Access) keep_session(account_id string, session oauth.Session) {
 	a.forget(account_id)
 	a.keep(account_id, session.token)
@@ -111,7 +111,7 @@ pub fn (mut a Access) forget(account_id string) {
 	a.mu.unlock()
 }
 
-// check oublie un jeton que le serveur refuse : le prochain essai en prendra un neuf.
+// check forgets a token the server refuses: the next attempt will get a new one.
 fn (mut a Access) check(account domain.Account, failure IError) {
 	if failure is wire.TokenRefused {
 		a.forget(account.id)

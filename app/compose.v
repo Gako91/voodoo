@@ -1,21 +1,22 @@
 module app
 
 import domain
+import i18n
 
-// SendJob est une copie autonome de ce qu'il faut envoyer.
+// SendJob is a self-contained copy of what must be sent.
 pub struct SendJob {
 pub:
 	account domain.Account
 	draft   domain.Draft
-	files   []domain.AttachmentRequest // à lire d'abord dans le message transféré
+	files   []domain.AttachmentRequest // to read first from the forwarded message
 }
 
-// apply_fields mémorise les champs saisis dans la page.
+// apply_fields stores the fields typed in the page.
 pub fn (mut a App) apply_fields(fields map[string]string) {
 	previous := a.state.draft.account_id
 	for name, value in fields {
 		if name.starts_with('compose_') {
-			// Le message est figé pendant son envoi.
+			// The message is frozen while it is being sent.
 			if !a.state.is_busy {
 				a.apply_draft_field(name, value)
 			}
@@ -27,7 +28,7 @@ pub fn (mut a App) apply_fields(fields map[string]string) {
 			a.apply_event_field(name, value)
 		}
 	}
-	// Après tous les champs : le texte reçu contient encore l'ancienne signature.
+	// After all the fields: the text received still contains the old signature.
 	if a.state.draft.account_id != previous {
 		a.sign_draft()
 	}
@@ -77,7 +78,7 @@ fn (mut a App) apply_contact_field(name string, value string) {
 		'contact_job_title' { a.state.contact_form.job_title = value }
 		'contact_notes' { a.state.contact_form.notes = value }
 		else {
-			// Lignes répétées : contact_email_0, contact_email_label_0...
+			// Repeated rows: contact_email_0, contact_email_label_0...
 			i := name.all_after_last('_').int()
 			kind := name.all_before_last('_')
 			if kind == 'contact_email' && i < a.state.contact_form.emails.len {
@@ -112,11 +113,11 @@ pub fn (mut a App) open_compose() {
 	if a.state.accounts.len == 0 {
 		a.state.set_view(.settings)
 		a.state.adding_account = true
-		a.state.set_status("Ajoutez d'abord un compte pour envoyer des messages")
+		a.state.set_status(i18n.tr('Add an account first to send messages'))
 		return
 	}
 	if a.state.draft.is_empty() {
-		// Une réponse vidée de son contenu devient un nouveau message.
+		// A reply emptied of its content becomes a new message.
 		a.state.draft = domain.Draft{
 			account_id: a.state.shown_account()
 		}
@@ -125,21 +126,21 @@ pub fn (mut a App) open_compose() {
 	a.state.set_view(.compose)
 }
 
-// shown_account est le compte du dossier affiché : un nouveau message en part.
+// shown_account is the account of the folder shown: a new message is sent from it.
 fn (s AppState) shown_account() string {
 	if folder := s.selected_folder() {
 		return folder.account_id
 	}
-	// Dans la vue commune, seul un message ouvert désigne un compte.
+	// In the common view, only an open message points to an account.
 	email := s.opened_email or { return '' }
 	return email.account_id
 }
 
-// start_draft ouvre `draft`, sans jamais écraser un brouillon commencé.
+// start_draft opens `draft`, without ever overwriting a draft already started.
 fn (mut a App) start_draft(draft domain.Draft) {
 	if a.state.is_busy || !a.state.draft.is_empty() {
 		a.open_compose()
-		a.state.set_status("Terminez ou supprimez d'abord ce brouillon")
+		a.state.set_status(i18n.tr('Finish or delete this draft first'))
 		return
 	}
 	a.state.draft = draft
@@ -150,7 +151,7 @@ fn (mut a App) start_draft(draft domain.Draft) {
 	a.open_compose()
 }
 
-// sign_draft met dans le brouillon la signature du compte d'envoi.
+// sign_draft puts the signature of the sending account in the draft.
 fn (mut a App) sign_draft() {
 	account := a.draft_account() or { return }
 	a.state.draft.sign(account.signature)
@@ -162,12 +163,12 @@ pub fn (mut a App) discard_draft() {
 	}
 	a.state.draft = domain.Draft{}
 	a.state.set_view(.mail)
-	a.state.set_status('Brouillon supprimé')
+	a.state.set_status(i18n.tr('Draft deleted'))
 }
 
 fn (a &App) draft_account() !domain.Account {
 	if a.state.accounts.len == 0 {
-		return error('Aucun compte configuré')
+		return error(i18n.tr('No account configured'))
 	}
 	if a.state.draft.account_id == '' {
 		return a.state.accounts[0]
@@ -177,13 +178,13 @@ fn (a &App) draft_account() !domain.Account {
 			return account
 		}
 	}
-	return error("Le compte d'envoi n'existe plus")
+	return error(i18n.tr('The sending account no longer exists'))
 }
 
-// queue_send valide le brouillon et le met en attente d'envoi.
+// queue_send validates the draft and queues it for sending.
 pub fn (mut a App) queue_send() ! {
 	if a.state.is_busy {
-		return error('Un envoi est déjà en cours')
+		return error(i18n.tr('A message is already being sent'))
 	}
 	account := a.draft_account()!
 	a.state.draft.to_email(account)!
@@ -193,7 +194,7 @@ pub fn (mut a App) queue_send() ! {
 	a.state.send_pending = true
 }
 
-// take_send_job remet l'envoi en attente, une seule fois.
+// take_send_job hands over the pending message, only once.
 pub fn (mut a App) take_send_job() ?SendJob {
 	if !a.state.send_pending {
 		return none
@@ -214,31 +215,33 @@ pub fn (mut a App) take_send_job() ?SendJob {
 	}
 }
 
-// finish_send enregistre le résultat ; en cas d'échec le brouillon est gardé.
+// finish_send records the result; after a failure the draft is kept.
 pub fn (mut a App) finish_send(error_message string) {
 	a.state.is_busy = false
 	if error_message != '' {
-		a.state.set_error("Échec de l'envoi : ${error_message}")
+		a.state.set_error(i18n.tr('Sending failed: {0}', error_message))
 		return
 	}
 	a.state.draft = domain.Draft{}
 	if a.state.current_view == .compose {
 		a.state.set_view(.mail)
 	}
-	a.state.set_success('Message envoyé')
-	// Sans attendre l'événement suivant : un message parti ne doit pas revenir.
-	a.save_draft() or { a.state.set_error('Message envoyé. ${err}') }
+	a.state.set_success(i18n.tr('Message sent'))
+	// Without waiting for the next event: a message that was sent must not come back.
+	a.save_draft() or { a.state.set_error(i18n.tr('Message sent. {0}', err.str())) }
 }
 
-// finish_copy fait relire « Envoyés », ou annonce que la copie a échoué.
+// finish_copy has "Sent" read again, or announces that the copy failed.
 pub fn (mut a App) finish_copy(account_id string, failure string) {
 	if failure != '' {
-		a.state.set_error('Message bien envoyé, mais non copié dans « Envoyés » : ${failure}')
+		a.state.set_error(i18n.tr('Message sent, but not copied to "Sent": {0}', failure))
 		return
 	}
 	for folder in a.state.folders {
 		if folder.account_id == account_id && folder.folder_type == .sent {
-			a.read_again(folder.id) or { a.state.set_error('Message envoyé. ${err}') }
+			a.read_again(folder.id) or {
+				a.state.set_error(i18n.tr('Message sent. {0}', err.str()))
+			}
 		}
 	}
 }

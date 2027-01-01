@@ -1,16 +1,16 @@
-Copie du module `net.imap` de V (commit a98c06c657, licence MIT ci-jointe).
+Copy of V's `net.imap` module (commit a98c06c657, MIT license attached).
 
-Exchange et Outlook ne suivent pas la norme sur deux points que `net.imap`
-refuse, ce qui bloque toute la réception. Changements, dans `response.v` :
+Exchange and Outlook depart from the standard on two points that `net.imap`
+refuses, which blocks all syncing. Changes, in `response.v`:
 
-- une espace est admise entre deux adresses (`read_address_list`) ;
-- `NIL` est admis pour l'encodage et la valeur d'un paramètre (`read_body_structure`,
+- a space is allowed between two addresses (`read_address_list`);
+- `NIL` is allowed for the encoding and for a parameter's value (`read_body_structure`,
   `read_param_list`).
 
-Dans `imap.v`, `uid_search_literals` cherche des mots accentués, que `uid_search`
-ne peut pas transmettre.
+In `imap.v`, `uid_search_literals` searches for accented words, which `uid_search`
+cannot send.
 
-`decoder_over`, qui ne sert qu'aux tests, est passée de `wire.v` à `exchange_test.v`.
+`decoder_over`, only used by the tests, moved from `wire.v` to `exchange_test.v`.
 
-À supprimer si V offre tout cela un jour : il suffira de remplacer
-`import protocols.netimap` par `import net.imap as netimap`.
+To be removed if V offers all this one day: just replace
+`import protocols.netimap` with `import net.imap as netimap`.

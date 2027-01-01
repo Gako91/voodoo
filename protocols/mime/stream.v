@@ -1,10 +1,10 @@
 module mime
 
-// StreamDecoder décode un fichier joint reçu par morceaux.
+// StreamDecoder decodes an attachment received in chunks.
 pub struct StreamDecoder {
 	encoding string
 mut:
-	rest []u8 // octets reçus mais pas encore décodables
+	rest []u8 // bytes received but not yet decodable
 }
 
 pub fn new_stream_decoder(encoding string) StreamDecoder {
@@ -24,7 +24,7 @@ pub fn (mut d StreamDecoder) write(chunk string) []u8 {
 			return d.take(d.rest.len - d.rest.len % 4)
 		}
 		'quoted-printable' {
-			// Une séquence `=XX` ne traverse jamais une fin de ligne.
+			// An `=XX` sequence never crosses a line end.
 			d.rest << chunk.bytes()
 			return d.take(d.rest.last_index(`\n`) + 1)
 		}

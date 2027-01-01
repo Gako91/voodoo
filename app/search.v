@@ -6,11 +6,11 @@ import sync_engine
 
 pub enum ServerSearch {
 	idle
-	wanted // demandée, ou en cours
+	wanted // requested, or in progress
 	done
 }
 
-// SearchJob est une recherche à mener ; `number` la distingue d'une plus récente.
+// SearchJob is a search to run; `number` tells it apart from a more recent one.
 pub struct SearchJob {
 pub:
 	number   int
@@ -21,7 +21,8 @@ pub fn (s AppState) is_searching() bool {
 	return s.search != ''
 }
 
-// find_mail cherche dans tous les dossiers déjà reçus ; un texte vide revient à la liste.
+// find_mail searches all the folders already received; an empty text returns to the
+// list.
 fn (mut a App) find_mail(text string) {
 	a.state.set_view(.mail)
 	a.leave_search()
@@ -40,7 +41,7 @@ fn (mut a App) leave_search() {
 	a.state.found_ids = []
 }
 
-// can_search_server indique s'il reste quelque chose à demander au serveur.
+// can_search_server tells whether there is anything left to ask the server.
 pub fn (s AppState) can_search_server() bool {
 	has_query := s.shows_unread() || domain.search_words(s.search).len > 0
 	return has_query && s.receives_mail()
@@ -54,12 +55,12 @@ fn (mut a App) search_server() {
 	}
 }
 
-// wants_server_search attend, comme wants_sync, la fin d'un marquage.
+// wants_server_search waits, like wants_sync, for the end of a marking.
 pub fn (s AppState) wants_server_search() bool {
 	return s.server_search == .wanted && !s.is_searching_server && !s.is_marking
 }
 
-// expects_search dit si cette recherche est toujours affichée.
+// expects_search tells whether this search is still shown.
 pub fn (s AppState) expects_search(number int) bool {
 	return s.server_search == .wanted && s.search_number == number
 }
@@ -104,7 +105,7 @@ pub fn (mut a App) take_search() !SearchJob {
 	}
 }
 
-// finish_search garde les messages trouvés, même si la recherche a été quittée.
+// finish_search keeps the messages found, even if the search was left.
 pub fn (mut a App) finish_search(number int, results []domain.FoundMail, errors []string) {
 	a.state.is_searching_server = false
 	mut failures := errors.clone()
@@ -112,7 +113,7 @@ pub fn (mut a App) finish_search(number int, results []domain.FoundMail, errors 
 	mut has_more := false
 	mut repo := storage.new_folder_repository(&a.db)
 	for found in results {
-		// Le compte a pu être supprimé, ou changer de boîte, entre-temps.
+		// The account may have been deleted, or changed mailboxes, in the meantime.
 		account := a.state.account(found.account_id) or { continue }
 		if !account.incoming.same_mailbox(found.source) {
 			continue

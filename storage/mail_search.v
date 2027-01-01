@@ -6,9 +6,9 @@ import json2
 
 const indexed_columns = 'subject, from_name, from_address, to_list, cc_list, body_text'
 
-// create_mail_search prépare l'index plein texte du courrier. Il ne garde pas le
-// texte lui-même : pour retirer un message, FTS5 a besoin des valeurs indexées.
-// Des déclencheurs le tiennent à jour, quelle que soit la requête qui écrit.
+// create_mail_search prepares the full-text index of the mail. It does not keep the
+// text itself: to remove a message, FTS5 needs the indexed values. Triggers keep it
+// up to date, whichever query does the writing.
 fn create_mail_search(db sqlite.DB) ! {
 	exists := db.exec("SELECT 1 FROM sqlite_master WHERE name = 'mail_search';")!.len > 0
 	if !exists {
@@ -22,8 +22,8 @@ fn create_mail_search(db sqlite.DB) ! {
 	db.exec('CREATE TRIGGER IF NOT EXISTS mail_search_update AFTER UPDATE OF ${indexed_columns} ON emails BEGIN ${remove} ${insert} END;')!
 }
 
-// forget_search_index retire l'index d'une base recopiée par VACUUM, qui peut
-// renuméroter les lignes ; open_database le reconstruit.
+// forget_search_index removes the index from a database copied by VACUUM, which may
+// renumber the rows; open_database rebuilds it.
 fn forget_search_index(path string) ! {
 	mut db := sqlite.connect(path)!
 	defer {
@@ -35,26 +35,26 @@ fn forget_search_index(path string) ! {
 	db.exec('DROP TABLE IF EXISTS mail_search;')!
 }
 
-// indexed_values donne, pour la ligne `row`, son numéro et ses textes indexés.
+// indexed_values gives, for the row `row`, its number and its indexed texts.
 fn indexed_values(row string) string {
 	return '${row}.rowid, ${row}.subject, ${row}.from_name, ${row}.from_address, ${people(row, 'to_list')}, ${people(row, 'cc_list')}, ${row}.body_text'
 }
 
-// people extrait noms et adresses : les clés du JSON ne doivent pas être trouvées.
+// people extracts names and addresses: the JSON keys must not be found.
 fn people(row string, column string) string {
 	list := '${row}.${column}'
 	return "(SELECT group_concat(coalesce(json_extract(value, '$.name'), '') || ' ' || coalesce(json_extract(value, '$.address'), ''), ' ') FROM json_each(CASE WHEN json_valid(${list}) THEN ${list} ELSE '[]' END))"
 }
 
-// match_query cherche chaque mot saisi, ou son début. Entre guillemets, aucun
-// signe n'est pris pour un opérateur de FTS5.
+// match_query looks for each typed word, or its beginning. Within quotes, no sign is
+// taken for an FTS5 operator.
 fn match_query(text string) string {
 	return domain.search_words(text).map('"' + it.replace('"', '""') + '"*').join(' ')
 }
 
-// search_emails renvoie, tous dossiers confondus, les `limit` messages les plus
-// récents qui contiennent tous les mots de `text`, sans tenir compte des accents,
-// ou que le serveur a trouvés (`found`) : il cherche aussi dans ce que Voodoo n'a pas lu.
+// search_emails returns, across all folders, the `limit` most recent messages that
+// contain all the words of `text`, ignoring accents, or that the server found
+// (`found`): it also searches what Voodoo has not read.
 pub fn (mut r MailRepository) search_emails(text string, found []string, limit int) ![]domain.Email {
 	query := match_query(text)
 	if query == '' {

@@ -1,9 +1,10 @@
 module app
 
 import domain
+import i18n
 import storage
 
-// take_marks remet, par compte, les lectures à signaler au serveur.
+// take_marks hands over, per account, the reads to report to the server.
 pub fn (mut a App) take_marks() ![]domain.MarkRequest {
 	if !a.state.wants_mark() {
 		return []
@@ -25,8 +26,8 @@ pub fn (mut a App) take_marks() ![]domain.MarkRequest {
 	return requests
 }
 
-// finish_marks retient ce que le serveur a accepté. Le reste sera retenté
-// après la prochaine réception ; un échec répété n'est annoncé qu'une fois.
+// finish_marks records what the server accepted. The rest will be tried again after
+// the next sync; a repeated failure is announced only once.
 pub fn (mut a App) finish_marks(sent []domain.ReadMarks, errors []string) {
 	a.state.is_marking = false
 	mut failures := errors.clone()
@@ -35,7 +36,8 @@ pub fn (mut a App) finish_marks(sent []domain.ReadMarks, errors []string) {
 		mails.reads_sent(marks) or { failures << err.msg() }
 	}
 	if failures.len > 0 && !a.state.mark_failed {
-		a.state.set_error('Lecture non signalée au serveur, nouvel essai plus tard : ${failures.join(' · ')}')
+		a.state.set_error(i18n.tr('Read status not sent to the server, will try again later: {0}',
+			failures.join(' · ')))
 	}
 	a.state.mark_failed = failures.len > 0
 }

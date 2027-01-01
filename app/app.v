@@ -1,10 +1,11 @@
 module app
 
 import domain
+import i18n
 import storage
 import time
 
-// local_id rattache les contacts et événements créés dans Voodoo.
+// local_id owns the contacts and events created in Voodoo.
 pub const local_id = 'local'
 
 pub struct App {
@@ -12,7 +13,7 @@ pub mut:
 	state AppState
 	db    storage.Database
 mut:
-	// Dernier brouillon écrit dans la base.
+	// Last draft written to the database.
 	saved_draft domain.Draft
 }
 
@@ -24,9 +25,10 @@ pub fn new_application(db_path string) !App {
 		db:    db
 	}
 	application.state.notifies = db.get_setting('notifications')! != 'off'
+	application.state.language = db.get_setting('language')!
 	application.state.theme = Theme.from_string(theme) or { Theme.system }
 	application.state.draft = db.load_draft() or {
-		eprintln('Brouillon illisible : ${err}')
+		eprintln('Unreadable draft: ${err}')
 		domain.Draft{}
 	}
 	application.saved_draft = application.state.draft
@@ -38,7 +40,7 @@ pub fn new_application(db_path string) !App {
 	return application
 }
 
-// reload_view relit dans la base ce que la vue courante affiche.
+// reload_view reads again from the database what the current view shows.
 pub fn (mut a App) reload_view() ! {
 	mut mails := storage.new_mail_repository(&a.db)
 	a.reload_folders()!
@@ -61,7 +63,7 @@ pub fn (mut a App) reload_view() ! {
 			mut contacts := storage.new_contact_repository(&a.db)
 			a.state.known_addresses = contacts.known_addresses()!
 			a.state.emails = emails.filter(!a.state.is_moved(it.id))
-			// Le message ouvert a pu disparaître du serveur.
+			// The open message may have disappeared from the server.
 			a.state.opened_email = none
 			if a.state.selected_email_id != '' {
 				if email := mails.get_email_by_id(a.state.selected_email_id) {
@@ -73,7 +75,7 @@ pub fn (mut a App) reload_view() ! {
 		}
 		.calendar {
 			mut events := storage.new_calendar_repository(&a.db)
-			// La grille déborde du mois de six jours au plus.
+			// The grid extends at most six days beyond the month.
 			first := time.new(year: a.state.month.year, month: a.state.month.month, day: 1)
 			a.state.events = events.list_events(first.add_days(-7), first.add_days(38))!
 			now := time.now()
@@ -90,10 +92,12 @@ pub fn (mut a App) reload_view() ! {
 	}
 }
 
-// save_draft enregistre le brouillon s'il a changé.
+// save_draft saves the draft if it has changed.
 pub fn (mut a App) save_draft() ! {
 	if a.state.draft != a.saved_draft {
-		a.db.save_draft(a.state.draft) or { return error('Brouillon non enregistré : ${err}') }
+		a.db.save_draft(a.state.draft) or {
+			return error(i18n.tr('Draft not saved: {0}', err.str()))
+		}
 		a.saved_draft = a.state.draft
 	}
 }

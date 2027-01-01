@@ -1,26 +1,27 @@
 module sync_engine
 
 import domain
+import i18n
 import protocols.imap
 
-// Messages lus par recherche : au plus par dossier, et pour tout le compte.
+// Messages read per search: at most per folder, and for the whole account.
 const max_found_per_folder = 50
 const max_found = 200
 
-// SearchRequest décrit une recherche à faire sur le serveur d'un compte.
+// SearchRequest describes a search to run on an account's server.
 pub struct SearchRequest {
 pub:
 	account     domain.Account
 	query       domain.MailQuery
 	known       map[string]domain.KnownMailbox
-	message_ids map[string]bool // messages que le compte a déjà
+	message_ids map[string]bool // messages the account already has
 }
 
-// search_mail cherche dans les dossiers du compte, sans toucher à la base. `stopped`
-// est consulté entre deux dossiers ; ce qui est déjà trouvé est alors renvoyé.
+// search_mail searches the account's folders, without touching the database.
+// `stopped` is checked between folders; what was already found is then returned.
 pub fn search_mail(request SearchRequest, mut client imap.ImapClient, stopped fn () bool) !domain.FoundMail {
 	mut folders := client.fetch_folders(request.account.id)!.filter(request.query.searches(it))
-	// Un dossier qui réunit tout vient en dernier : ses copies sont alors connues.
+	// A folder that holds everything comes last: its copies are known by then.
 	mut last := folders.filter(it.holds_all)
 	folders = folders.filter(!it.holds_all)
 	folders << last
@@ -39,7 +40,7 @@ pub fn search_mail(request SearchRequest, mut client imap.ImapClient, stopped fn
 			if !client.is_connected() {
 				return err
 			}
-			failures << '${folder.name} : ${err}'
+			failures << i18n.tr('{0}: {1}', folder.name, err.str())
 			continue
 		}
 		for email in found.emails {

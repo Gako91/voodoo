@@ -3,25 +3,25 @@ module sync_engine
 import domain
 import protocols.imap
 
-// Nombre de messages récents lus dans un dossier encore inconnu ; ceux que la
-// base contient déjà restent suivis au-delà.
+// Number of recent messages read in a folder not known yet; those the database
+// already holds are still tracked beyond it.
 const messages_per_folder = 50
-// Nombre de messages ajoutés par « Charger plus ».
+// Number of messages added by "Load more".
 const older_messages = 100
 
-// MailRequest décrit ce qu'il faut lire pour un compte.
+// MailRequest describes what to read for an account.
 pub struct MailRequest {
 pub:
 	account domain.Account
-	// folder_id est le dossier affiché ; la réception est toujours lue.
+	// folder_id is the folder on screen; the inbox is always read.
 	folder_id string
-	// load_older demande aussi des messages plus anciens dans ce dossier.
+	// load_older also asks for older messages in that folder.
 	load_older bool
 	known      map[string]domain.KnownMailbox
 }
 
-// fetch_mail lit le serveur sans toucher à la base : l'appel est long et ne
-// doit retenir aucun verrou.
+// fetch_mail reads the server without touching the database: the call is long and
+// must not hold any lock.
 pub fn fetch_mail(request MailRequest, mut client imap.ImapClient) !domain.AccountSnapshot {
 	folders := client.fetch_folders(request.account.id)!
 	mut updates := []domain.MailboxUpdate{}

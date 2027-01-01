@@ -1,11 +1,12 @@
 module app
 
 import domain
+import i18n
 import storage
 
 const max_listed_arrivals = 4
 
-// MailNotice annonce des messages arrivés ; `email_id` est vide s'il y en a plusieurs.
+// MailNotice announces new messages; `email_id` is empty if there are several.
 pub struct MailNotice {
 pub:
 	email_id string
@@ -13,15 +14,15 @@ pub:
 	body     string
 }
 
-// arrivals renvoie les messages non lus que ce relevé ajoute à une réception
-// déjà connue. À appeler avant de l'enregistrer.
+// arrivals returns the unread messages this reading adds to an inbox already known.
+// Call it before saving the reading.
 fn (mut a App) arrivals(snapshot domain.AccountSnapshot) ![]domain.Email {
 	inboxes := snapshot.folders.filter(it.folder_type == .inbox).map(it.id)
 	mut repo := storage.new_folder_repository(&a.db)
 	mut found := []domain.Email{}
 	for update in snapshot.updates {
 		known := repo.known(update.folder_id)!
-		// À la première lecture, tout serait « nouveau ».
+		// On the first reading, everything would be "new".
 		if update.folder_id !in inboxes || known.uid_validity != update.uid_validity {
 			continue
 		}
@@ -34,7 +35,7 @@ fn (mut a App) arrivals(snapshot domain.AccountSnapshot) ![]domain.Email {
 	return found
 }
 
-// take_notice remet une seule fois l'annonce des derniers messages arrivés.
+// take_notice hands over the announcement of the latest messages, only once.
 pub fn (mut a App) take_notice() ?MailNotice {
 	mut emails := a.state.arrivals.clone()
 	a.state.arrivals = []
@@ -45,32 +46,33 @@ pub fn (mut a App) take_notice() ?MailNotice {
 		return MailNotice{
 			email_id: emails[0].id
 			title:    sender(emails[0])
-			body:     one_line(emails[0].subject, '(sans sujet)')
+			body:     one_line(emails[0].subject, i18n.tr('(no subject)'))
 		}
 	}
 	emails.sort(a.date > b.date)
-	mut lines := emails#[..max_listed_arrivals].map('${sender(it)} : ${one_line(it.subject, '(sans sujet)')}')
+	mut lines := emails#[..max_listed_arrivals].map(i18n.tr('{0}: {1}', sender(it), one_line(it.subject,
+		i18n.tr('(no subject)'))))
 	if emails.len > max_listed_arrivals {
 		lines << '…'
 	}
 	return MailNotice{
-		title: '${emails.len} nouveaux messages'
+		title: i18n.trn(emails.len, '{0} new message', '{0} new messages')
 		body:  lines.join('\n')
 	}
 }
 
 fn sender(email domain.Email) string {
-	return one_line(email.from.name, one_line(email.from.address, 'Nouveau message'))
+	return one_line(email.from.name, one_line(email.from.address, i18n.tr('New message')))
 }
 
 fn one_line(text string, fallback string) string {
-	// fields() ne coupe pas au retour chariot.
+	// fields() does not split on carriage returns.
 	line := text.replace_each(['\0', ' ', '\r', ' ']).fields().join(' ')
 	return if line == '' { fallback } else { line }
 }
 
-// show_mail ouvre le message d'une notification, ou les réceptions s'il y en a
-// plusieurs à montrer.
+// show_mail opens the message of a notification, or the inboxes if there are
+// several to show.
 fn (mut a App) show_mail(id string) ! {
 	mut mails := storage.new_mail_repository(&a.db)
 	if email := mails.get_email_by_id(id) {

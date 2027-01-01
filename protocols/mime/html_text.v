@@ -1,6 +1,7 @@
 module mime
 
 import encoding.html
+import i18n
 import strings
 
 const hidden_tags = ['script', 'style', 'head', 'title', 'template', 'svg']
@@ -8,8 +9,8 @@ const line_tags = ['div', 'tr', 'table', 'section', 'article', 'header', 'footer
 	'hr', 'center']
 const paragraph_tags = ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre']
 
-// html_to_text extrait le texte lisible d'un e-mail HTML. Rien n'est exécuté
-// ni téléchargé ; les liens sont numérotés et rappelés à la fin.
+// html_to_text extracts the readable text of an HTML email. Nothing is executed
+// or downloaded; links are numbered and listed at the end.
 pub fn html_to_text(source string) string {
 	mut out := strings.new_builder(source.len / 2)
 	mut links := []string{}
@@ -22,14 +23,14 @@ pub fn html_to_text(source string) string {
 			i = end
 			continue
 		}
-		// Sans découper `source` : une copie par balise rendrait la durée quadratique.
+		// Without slicing `source`: one copy per tag would make the time quadratic.
 		if i + 3 < source.len && source[i + 1] == `!` && source[i + 2] == `-`
 			&& source[i + 3] == `-` {
 			end := source.index_after('-->', i + 4) or { break }
 			i = end + 3
 			continue
 		}
-		// `a < b` n'est pas une balise.
+		// `a < b` is not a tag.
 		if i + 1 >= source.len || !(source[i + 1].is_letter() || source[i + 1] in [
 			`/`,
 			`!`,
@@ -82,7 +83,7 @@ pub fn html_to_text(source string) string {
 	}
 	mut text := tidy(out.str())
 	if links.len > 0 {
-		text += '\n\nLiens :'
+		text += '\n\n' + i18n.tr('Links:')
 		for n, link in links {
 			text += '\n[${n + 1}] ${link}'
 		}
@@ -93,12 +94,12 @@ pub fn html_to_text(source string) string {
 fn clean_text(raw string) string {
 	flat := raw.replace_each(['\r', ' ', '\n', ' ', '\t', ' '])
 	text := if flat.contains('&') { html.unescape(flat, all: true) } else { flat }
-	// Espaces insécables et caractères invisibles de remplissage.
+	// Non-breaking spaces and invisible padding characters.
 	return text.replace_each(['\u00a0', ' ', '\u200b', '', '\u200c', '', '\u034f', '', '\u00ad',
 		'', '\ufeff', ''])
 }
 
-// tag_end trouve le `>` final, en ignorant ceux des attributs entre guillemets.
+// tag_end finds the final `>`, ignoring those in quoted attributes.
 fn tag_end(source string, start int) int {
 	mut quote := u8(0)
 	for i in start + 1 .. source.len {
@@ -125,13 +126,13 @@ fn tag_name(tag string) string {
 	return tag[start..end].to_lower()
 }
 
-// skip_element renvoie la position qui suit `</name>`.
+// skip_element returns the position after `</name>`.
 fn skip_element(source string, start int, name string) int {
 	_, after := find_close(source, start, name) or { return source.len }
 	return after
 }
 
-// find_close renvoie le début de `</name>` et la position qui le suit.
+// find_close returns the start of `</name>` and the position after it.
 fn find_close(source string, start int, name string) ?(int, int) {
 	mut i := start
 	for {
@@ -175,7 +176,7 @@ fn attribute(tag string, name string) string {
 	return ''
 }
 
-// tidy réduit les espaces et garde au plus une ligne vide.
+// tidy collapses spaces and keeps at most one blank line.
 fn tidy(text string) string {
 	mut lines := []string{}
 	for raw in text.split('\n') {

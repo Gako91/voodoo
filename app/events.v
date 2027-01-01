@@ -1,14 +1,15 @@
 module app
 
+import i18n
 import domain
 import storage
 
-// handle applique un événement de l'interface puis relit les données affichées.
-// Toute erreur devient un message pour l'utilisateur.
+// handle applies an event from the interface, then reads the displayed data again.
+// Any error becomes a message for the user.
 pub fn (mut a App) handle(event string) {
 	a.dispatch(event) or { a.state.set_error(err.msg()) }
 	a.save_draft() or { a.state.set_error(err.msg()) }
-	a.reload_view() or { a.state.set_error('Lecture des données impossible : ${err}') }
+	a.reload_view() or { a.state.set_error(i18n.tr('Cannot read the data: {0}', err.str())) }
 }
 
 fn (mut a App) dispatch(event string) ! {
@@ -18,7 +19,7 @@ fn (mut a App) dispatch(event string) ! {
 		}
 		'btn_compose' { a.open_compose() }
 		'btn_send_mail' { a.queue_send()! }
-		'sender_changed' {} // le champ « De » est déjà pris en compte
+		'sender_changed' {} // the "From" field is already taken into account
 		'btn_discard_draft' { a.discard_draft() }
 		'btn_add_account' {
 			a.close_account_form()
@@ -69,7 +70,7 @@ fn (mut a App) dispatch(event string) ! {
 		'notify_off' { a.set_notifies(false)! }
 		'mail_changed' { a.request_sync() }
 		'tour_end' {
-			// La visite a pu retenir une réception.
+			// The tour may have held back a sync.
 			a.request_sync()
 			a.request_calendar_sync()
 		}
@@ -84,7 +85,7 @@ fn (mut a App) dispatch(event string) ! {
 	}
 }
 
-// dispatch_item traite les événements qui portent un identifiant.
+// dispatch_item handles the events that carry an identifier.
 fn (mut a App) dispatch_item(event string) ! {
 	if event.starts_with('detach_') {
 		a.detach_file(event.all_after('detach_').int())
@@ -119,9 +120,14 @@ fn (mut a App) dispatch_item(event string) ! {
 		a.check_contact_form()!
 		a.state.selected_contact_id = event.all_after('contact_')
 		a.state.editing_contact = false
+	} else if event.starts_with('language_') {
+		code := event.all_after('language_')
+		a.state.language = if code == 'system' { '' } else { code }
+		i18n.use(a.state.language)
+		a.db.set_setting('language', a.state.language)!
 	} else if event.starts_with('theme_') {
 		name := event.all_after('theme_')
-		a.state.theme = Theme.from_string(name) or { return error('Thème inconnu') }
+		a.state.theme = Theme.from_string(name) or { return error(i18n.tr('Unknown theme')) }
 		a.db.set_setting('theme', name)!
 	}
 }

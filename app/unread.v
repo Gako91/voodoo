@@ -2,7 +2,7 @@ module app
 
 import domain
 
-// unread_account est le compte dont la liste des messages non lus est affichée.
+// unread_account is the account whose list of unread messages is shown.
 pub fn (s AppState) unread_account() ?domain.Account {
 	if !s.unread_only {
 		return none
@@ -11,13 +11,13 @@ pub fn (s AppState) unread_account() ?domain.Account {
 	return s.account(folder.account_id)
 }
 
-// shows_unread : une recherche passe devant cette liste sans la fermer.
+// shows_unread: a search takes precedence over this list without closing it.
 pub fn (s AppState) shows_unread() bool {
 	return s.unread_only && !s.is_searching()
 }
 
-// open_unread liste les messages non lus du compte affiché. Voodoo n'a reçu
-// qu'une partie du courrier : les autres sont demandés au serveur.
+// open_unread lists the unread messages of the account shown. Voodoo has only
+// received part of the mail: the server is asked for the others.
 fn (mut a App) open_unread() {
 	if a.state.selected_folder() == none {
 		return
@@ -35,7 +35,7 @@ fn (mut a App) leave_unread() {
 	a.state.kept_unread = []
 }
 
-// refresh_unread interroge à nouveau le serveur, et retire ce qui a été lu.
+// refresh_unread queries the server again, and removes what has been read.
 fn (mut a App) refresh_unread() {
 	if !a.state.shows_unread() {
 		return

@@ -1,18 +1,18 @@
 module netimap
 
-const people = '(("Un" NIL "un" "exemple.fr") ("Deux" NIL "deux" "exemple.fr") ("Trois" NIL "trois" "exemple.fr"))'
-const envelope = '("Sat, 26 Dec 2026 08:00:00 +0000" "Sujet" ${people} NIL NIL ${people} NIL NIL NIL "<a@b>")'
+const people = '(("One" NIL "one" "example.com") ("Two" NIL "two" "example.com") ("Three" NIL "three" "example.com"))'
+const envelope = '("Sat, 26 Dec 2026 08:00:00 +0000" "Subject" ${people} NIL NIL ${people} NIL NIL NIL "<a@b>")'
 
 fn test_exchange_separates_addresses_with_spaces() {
 	mut d := decoder_over('(UID 7 ENVELOPE ${envelope} BODYSTRUCTURE (("text" "plain" ("charset" NIL) NIL NIL NIL 12 1)("message" "rfc822" NIL NIL NIL "7bit" 900 ${envelope} ("text" "plain" NIL NIL NIL "7bit" 5 1) 20) "mixed"))')
 	message := read_msg_att(mut d, 1)!
 	assert message.uid == 7
-	received := message.envelope or { panic('enveloppe attendue') }
-	assert received.to.map(it.addr()) == ['un@exemple.fr', 'deux@exemple.fr', 'trois@exemple.fr']
+	received := message.envelope or { panic('envelope expected') }
+	assert received.to.map(it.addr()) == ['one@example.com', 'two@example.com', 'three@example.com']
 	assert received.message_id == '<a@b>'
-	structure := message.structure or { panic('structure attendue') }
+	structure := message.structure or { panic('structure expected') }
 	assert structure.parts.len == 2
-	joined := structure.parts[1].message_envelope or { panic('message joint attendu') }
+	joined := structure.parts[1].message_envelope or { panic('attached message expected') }
 	assert joined.to.len == 3
 }
 

@@ -3,8 +3,8 @@ module mime
 import encoding.html
 import strings
 
-// Tout ce qui n'est pas dans ces listes est retiré : un nouvel élément HTML est
-// donc refusé tant qu'il n'a pas été examiné.
+// Anything not in these lists is removed: a new HTML element is therefore refused
+// until it has been reviewed.
 const safe_tags = ['a', 'abbr', 'address', 'article', 'aside', 'b', 'bdi', 'bdo', 'big', 'blockquote',
 	'body', 'br', 'caption', 'center', 'cite', 'code', 'col', 'colgroup', 'dd', 'del', 'dfn', 'div',
 	'dl', 'dt', 'em', 'figcaption', 'figure', 'font', 'footer', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
@@ -15,17 +15,17 @@ const safe_attributes = ['abbr', 'align', 'alt', 'bgcolor', 'border', 'cellpaddi
 	'class', 'color', 'cols', 'colspan', 'dir', 'face', 'height', 'id', 'lang', 'noshade', 'nowrap',
 	'reversed', 'rowspan', 'size', 'span', 'start', 'style', 'title', 'type', 'valign', 'value',
 	'width']
-// Leur contenu n'est pas du texte à lire.
+// Their content is not text to read.
 const dropped_elements = ['script', 'title', 'template', 'svg', 'math', 'iframe', 'object', 'audio',
 	'video', 'select', 'textarea', 'noembed', 'noframes', 'xmp']
 const inline_images = ['data:image/png;base64,', 'data:image/jpeg;base64,', 'data:image/jpg;base64,',
 	'data:image/gif;base64,', 'data:image/webp;base64,', 'data:image/bmp;base64,']
 
-// SafeHtml est un message réécrit sans rien d'actif.
+// SafeHtml is a message rewritten with nothing active in it.
 pub struct SafeHtml {
 pub:
 	html    string
-	blocked int // images distantes retirées
+	blocked int // remote images removed
 }
 
 struct Attribute {
@@ -33,9 +33,9 @@ struct Attribute {
 	value string
 }
 
-// sanitize_html réécrit un message en ne gardant que sa mise en page. Les images
-// distantes, qui signalent la lecture à l'expéditeur, exigent `remote_images` ;
-// celles d'un pixel ne servent qu'à cela et sont toujours retirées.
+// sanitize_html rewrites a message, keeping only its layout. Remote images, which
+// tell the sender that the message was read, require `remote_images`; one-pixel
+// images have no other purpose and are always removed.
 pub fn sanitize_html(source string, remote_images bool) SafeHtml {
 	mut out := strings.new_builder(source.len + 1024)
 	mut blocked := 0
@@ -85,8 +85,8 @@ pub fn sanitize_html(source string, remote_images bool) SafeHtml {
 				} else if name == 'script' {
 					break
 				} else {
-					// Un élément jamais fermé ne doit pas emporter le reste du message,
-					// ni être recherché à chaque fois.
+					// An element that is never closed must not take the rest of the
+					// message with it, nor be searched for every time.
 					unclosed[name] = true
 				}
 			}
@@ -102,7 +102,7 @@ pub fn sanitize_html(source string, remote_images bool) SafeHtml {
 	}
 }
 
-// write_tag écrit une balise permise et renvoie le nombre d'images retirées.
+// write_tag writes an allowed tag and returns the number of images removed.
 fn write_tag(mut out strings.Builder, name string, attributes []Attribute, remote_images bool) int {
 	mut blocked := 0
 	is_tracker := name == 'img' && attributes.any(it.name in ['width', 'height']
@@ -145,7 +145,7 @@ fn write_tag(mut out strings.Builder, name string, attributes []Attribute, remot
 	}
 	if link != '' {
 		out.write_string(' href="${escape_value(link)}" target="_blank" rel="noreferrer"')
-		// L'adresse réelle, que le texte du lien peut cacher.
+		// The real address, which the link text may hide.
 		if !has_title {
 			out.write_string(' title="${escape_value(link)}"')
 		}
@@ -155,14 +155,14 @@ fn write_tag(mut out strings.Builder, name string, attributes []Attribute, remot
 }
 
 fn escape_value(value string) string {
-	// Une image incluse pèse des Mo : elle n'est recopiée que s'il le faut.
+	// An embedded image weighs megabytes: it is only copied when necessary.
 	if !value.contains_any('&"<>') {
 		return value
 	}
 	return value.replace_each(['&', '&amp;', '"', '&quot;', '<', '&lt;', '>', '&gt;'])
 }
 
-// parse_attributes lit les attributs d'une balise ; le premier de chaque nom compte.
+// parse_attributes reads the attributes of a tag; the first of each name counts.
 fn parse_attributes(tag string) []Attribute {
 	mut found := []Attribute{}
 	mut names := map[string]bool{}
@@ -208,8 +208,8 @@ fn parse_attributes(tag string) []Attribute {
 	return found
 }
 
-// compact_url retire ce que les navigateurs ignorent dans une adresse, et qui
-// pourrait cacher « javascript: ».
+// compact_url removes what browsers ignore in an address, and which could hide
+// "javascript:".
 fn compact_url(value string) string {
 	mut clean := true
 	for c in value {
@@ -244,7 +244,8 @@ fn safe_link(value string) string {
 	}
 }
 
-// image_source renvoie une image incluse, une adresse toujours chiffrée, ou rien.
+// image_source returns an embedded image, an address that is always encrypted, or
+// nothing.
 fn image_source(value string) string {
 	url := compact_url(value)
 	lower := url[..int_min(url.len, 40)].to_lower()
@@ -257,8 +258,8 @@ fn image_source(value string) string {
 	return if inline_images.any(lower.starts_with(it)) { url } else { '' }
 }
 
-// safe_css compte les images d'une feuille de style. La politique du cadre les
-// bloque ; ici, elles ne sont neutralisées que par prudence.
+// safe_css counts the images in a style sheet. The frame's policy blocks them;
+// here, they are only neutralized as a precaution.
 fn safe_css(css string, remote_images bool) (string, int) {
 	clean := css.replace_each(['<!--', '', '-->', '', '<', ''])
 	if remote_images {

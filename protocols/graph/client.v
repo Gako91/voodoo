@@ -1,18 +1,19 @@
-// Module graph : agendas et contacts Outlook, par Microsoft Graph.
+// Module graph: Outlook calendars and contacts, through Microsoft Graph.
 module graph
 
 import domain
+import i18n
 import json2
 import net.http
 import net.urllib
 import protocols.wire
 import time
 
-// Au-delà, le serveur renvoie sans doute toujours la même page.
+// Beyond that, the server is probably returning the same page over and over.
 const max_pages = 200
 
 pub struct Client {
-	base  string // adresse de l'utilisateur, comme https://graph.microsoft.com/v1.0/me
+	base  string // the user's address, such as https://graph.microsoft.com/v1.0/me
 	token string
 }
 
@@ -47,33 +48,35 @@ struct Page[T] {
 	next  string @[json: '@odata.nextLink']
 }
 
-// list lit une collection, page après page.
+// list reads a collection, page after page.
 fn (c Client) list[T](path string) ![]T {
 	mut items := []T{}
 	mut url := c.base + path
 	for _ in 0 .. max_pages {
 		body := c.request(.get, url, '')!
-		page := json2.decode[Page[T]](body) or { return error('réponse d’Outlook incomprise') }
+		page := json2.decode[Page[T]](body) or {
+			return error(i18n.tr('response from Outlook not understood'))
+		}
 		items << page.value
 		if page.next == '' {
 			return items
 		}
 		url = page.next
 	}
-	return error('liste d’Outlook trop longue')
+	return error(i18n.tr('list from Outlook too long'))
 }
 
-// check_destination réserve le jeton à Microsoft Graph, même si une réponse
-// donne une autre adresse.
+// check_destination reserves the token for Microsoft Graph, even if a response
+// gives another address.
 fn (c Client) check_destination(url string) ! {
 	domain.check_caldav_url(url)!
 	base, target := urllib.parse(c.base)!, urllib.parse(url)!
 	if target.host != base.host || target.scheme != base.scheme {
-		return error('réponse d’Outlook refusée : elle renvoie vers une autre adresse')
+		return error(i18n.tr('response from Outlook refused: it points to another address'))
 	}
 }
 
-// request n'essaie qu'une fois : répétée, une création ferait un doublon.
+// request only tries once: a repeated creation would make a duplicate.
 fn (c Client) request(method http.Method, url string, body string) !string {
 	c.check_destination(url)!
 	mut header := http.new_header()
@@ -82,7 +85,7 @@ fn (c Client) request(method http.Method, url string, body string) !string {
 	if body != '' {
 		header.add(.content_type, 'application/json')
 	}
-	// Texte seul, et dates en temps universel.
+	// Plain text only, and dates in universal time.
 	header.add_custom('Prefer', 'outlook.timezone="UTC", outlook.body-content-type="text"')!
 	request := http.Request{
 		method:         method
@@ -95,7 +98,7 @@ fn (c Client) request(method http.Method, url string, body string) !string {
 		read_timeout:   60 * time.second
 	}
 	response := request.do() or {
-		return error('Outlook est injoignable, vérifiez la connexion à Internet')
+		return error(i18n.tr('Outlook is unreachable, check the Internet connection'))
 	}
 	if response.status_code in [200, 201, 204] {
 		return response.body
@@ -110,19 +113,20 @@ fn (c Client) request(method http.Method, url string, body string) !string {
 		status: response.status_code
 		text:   match response.status_code {
 			403 {
-				'accès refusé par Outlook (${failure.error.code}), reconnectez le compte dans les paramètres'
+				i18n.tr('access refused by Outlook ({0}), reconnect the account in the settings',
+					failure.error.code)
 			}
 			429, 503, 504 {
-				'Outlook est occupé, réessayez dans quelques minutes'
+				i18n.tr('Outlook is busy, try again in a few minutes')
 			}
 			else {
-				'Outlook a répondu ${response.status_code} : ${failure.error.message}'.trim_right(' :')
+				i18n.tr('Outlook answered {0}: {1}', response.status_code.str(), failure.error.message).trim_right(' :')
 			}
 		}
 	}
 }
 
-// remove supprime un élément ; s'il n'existe déjà plus, c'est fait.
+// remove deletes an item; if it no longer exists, the job is done.
 fn (c Client) remove(path string) ! {
 	c.request(.delete, c.base + path, '') or {
 		if err is HttpError && err.status in [404, 410] {
@@ -136,8 +140,8 @@ fn segment(id string) string {
 	return urllib.path_escape(domain.remote_id(id))
 }
 
-// line et text écrivent les valeurs comme un formulaire les rendrait : sinon,
-// un champ intact passerait pour modifié.
+// line and text write values the way a form would return them: otherwise, an
+// untouched field would look modified.
 fn line(raw string) string {
 	return text(raw).replace('\n', ' ').trim_space()
 }

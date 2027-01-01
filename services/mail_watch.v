@@ -5,19 +5,19 @@ import protocols.imap
 import sync
 import time
 
-// Une connexion perdue plus tôt que cela n'est pas reprise aussitôt.
+// A connection lost sooner than this is not resumed at once.
 const steady_after = time.minute
 const pause_after_failure = 4 * time.minute
 
 struct WatchState {
 	is_active bool
-	// Pas de nouvel essai avant cette heure.
+	// No new attempt before this time.
 	retry_at   time.Time
-	is_useless bool // le serveur ne sait pas prévenir
+	is_useless bool // the server cannot notify
 }
 
-// MailWatch garde une connexion par compte et appelle `changed` dès que le
-// serveur annonce un message. Elle ne reçoit rien elle-même.
+// MailWatch keeps one connection per account and calls `changed` as soon as the
+// server announces a message. It does not receive anything itself.
 @[heap]
 pub struct MailWatch {
 	changed fn () @[required]
@@ -35,8 +35,8 @@ pub fn new_mail_watch(access &Access, changed fn ()) &MailWatch {
 	}
 }
 
-// follow surveille un compte, si ce n'est déjà fait. À appeler après une
-// réception réussie : le trousseau est ouvert et les identifiants sont bons.
+// follow watches an account, unless it already does. Call it after a successful
+// sync: the keyring is open and the credentials are right.
 pub fn (mut w MailWatch) follow(account domain.Account) {
 	w.mu.lock()
 	defer {
@@ -52,7 +52,7 @@ pub fn (mut w MailWatch) follow(account domain.Account) {
 	spawn w.run(account, w.generation)
 }
 
-// reset oublie tous les comptes ; les connexions ouvertes se ferment peu après.
+// reset forgets all accounts; open connections close shortly after.
 pub fn (mut w MailWatch) reset() {
 	w.mu.lock()
 	w.generation++
@@ -83,7 +83,7 @@ fn (mut w MailWatch) run(account domain.Account, generation int) {
 	}
 	w.mu.unlock()
 	if is_current && was_steady {
-		// Une réception réussie relancera la surveillance.
+		// A successful sync will start watching again.
 		w.changed()
 	}
 }
@@ -102,7 +102,7 @@ fn (mut w MailWatch) watch(account domain.Account, generation int) ! {
 		return !w.is_current(generation)
 	}
 	if !stopped() {
-		// Un message a pu arriver depuis la dernière réception.
+		// A message may have arrived since the last sync.
 		w.changed()
 	}
 	for watcher.wait(stopped)! {

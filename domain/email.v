@@ -31,12 +31,12 @@ pub mut:
 	content_type string
 	size_bytes   i64
 	local_path   string
-	from_email   string // message transféré qui contient ce fichier
+	from_email   string // forwarded message that contains this file
 	content_id   string
 	is_inline    bool
 }
 
-// is_remote : le fichier d'un message transféré n'est lu qu'à l'envoi.
+// is_remote: a forwarded message's file is only read on sending.
 pub fn (a Attachment) is_remote() bool {
 	return a.local_path == '' && a.from_email != ''
 }
@@ -51,13 +51,13 @@ pub mut:
 	unread_cnt  int
 	total_cnt   int
 	remote_path string
-	// uid_validity change quand le serveur renumérote le dossier.
+	// uid_validity changes when the server renumbers the folder.
 	uid_validity u32
 	is_synced    bool
-	// has_older : le serveur garde des messages plus anciens que la copie locale.
+	// has_older: the server holds messages older than the local copy.
 	has_older bool
-	// Dossiers virtuels, comme ceux de Gmail : l'un contient aussi les messages de
-	// tous les autres, les autres n'en montrent qu'un choix.
+	// Virtual folders, like Gmail's: one also contains the messages of all the
+	// others, the others only show a selection of them.
 	holds_all bool
 	is_view   bool
 }
@@ -77,8 +77,8 @@ pub mut:
 	reply_to    []EmailAddress
 	body_text   string
 	body_html   string
-	has_html    bool // une mise en page est dans la base, lue à part
-	html_known  bool // le serveur a déjà été interrogé à ce sujet
+	has_html    bool // the database has a formatted version, read separately
+	html_known  bool // the server has already been asked about it
 	attachments []Attachment
 	date        time.Time
 	is_read     bool
@@ -88,6 +88,6 @@ pub mut:
 	in_reply_to string
 	references  []string
 	created_at  time.Time
-	// is_apart : lu par une recherche, hors de la suite continue des messages reçus.
+	// is_apart: read by a search, outside the unbroken run of received messages.
 	is_apart bool
 }

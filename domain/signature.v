@@ -1,15 +1,15 @@
 module domain
 
-// tidy_signature garde les espaces en début de ligne, mais pas les lignes vides autour.
+// tidy_signature keeps leading spaces on a line, but not the blank lines around.
 fn tidy_signature(raw string) string {
 	return raw.replace('\r\n', '\n').trim_right(' \t\n').trim_left('\n')
 }
 
-// sign écrit la signature dans le message, avant la citation s'il y en a une, ou
-// y remplace celle du compte précédent. Une signature retouchée ou retirée par
-// l'utilisateur n'est plus reconnue : le texte reste alors tel quel.
+// sign writes the signature in the message, before the quote if there is one, or
+// replaces the previous account's. A signature that the user edited or removed is
+// no longer recognized: the text is then left as is.
 pub fn (mut d Draft) sign(text string) {
-	// Dans une réponse, « -- » ferait prendre la citation pour la signature.
+	// In a reply, "-- " would make the quote look like the signature.
 	block := if text == '' || d.quote_start != '' { text } else { '-- \n${text}' }
 	quote := d.quote_index()
 	if d.signature != '' {
@@ -27,8 +27,8 @@ pub fn (mut d Draft) sign(text string) {
 	d.signature = block
 }
 
-// quote_index est la fin du texte de l'utilisateur : le début de la citation, ou
-// la fin du message.
+// quote_index is the end of the user's text: the start of the quote, or the end
+// of the message.
 fn (d Draft) quote_index() int {
 	if d.quote_start == '' {
 		return d.body.len
@@ -36,8 +36,8 @@ fn (d Draft) quote_index() int {
 	return d.body.index(d.quote_start) or { d.body.len }
 }
 
-// line_index trouve le dernier passage de `text` formé de lignes entières : une
-// signature courte peut aussi apparaître dans une phrase.
+// line_index finds the last occurrence of `text` made of whole lines: a short
+// signature may also appear within a sentence.
 fn line_index(body string, text string) ?int {
 	mut end := body.len
 	for {

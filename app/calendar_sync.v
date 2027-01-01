@@ -1,6 +1,7 @@
 module app
 
 import domain
+import i18n
 import storage
 import sync_engine
 
@@ -8,7 +9,7 @@ pub fn (s AppState) reads_calendars() bool {
 	return s.accounts.any(it.caldav_url != '')
 }
 
-// reads_contacts indique qu'un compte au moins a ses contacts en ligne.
+// reads_contacts tells whether at least one account has its contacts online.
 pub fn (s AppState) reads_contacts() bool {
 	return s.accounts.any(it.contacts_url() != '')
 }
@@ -17,7 +18,7 @@ fn (s AppState) reads_online() bool {
 	return s.reads_calendars() || s.reads_contacts()
 }
 
-// request_calendar_sync demande la lecture des agendas et des contacts en ligne.
+// request_calendar_sync asks to read the online calendars and contacts.
 fn (mut a App) request_calendar_sync() {
 	if a.state.reads_online() {
 		a.state.calendar_pending = true
@@ -28,7 +29,7 @@ pub fn (s AppState) wants_calendar_sync() bool {
 	return s.calendar_pending && !s.calendar_syncing
 }
 
-// take_calendar_requests remet la lecture en attente, une seule à la fois.
+// take_calendar_requests hands over the pending reading, one at a time.
 pub fn (mut a App) take_calendar_requests() ![]sync_engine.CalendarRequest {
 	if !a.state.wants_calendar_sync() {
 		return []
@@ -53,11 +54,11 @@ pub fn (mut a App) take_calendar_requests() ![]sync_engine.CalendarRequest {
 	return requests
 }
 
-// finish_calendar_sync enregistre ce qui a été lu ; `errors` décrit les échecs.
+// finish_calendar_sync saves what was read; `errors` describes the failures.
 pub fn (mut a App) finish_calendar_sync(snapshots []domain.CalendarSnapshot, books []domain.BooksSnapshot, errors []string) {
 	a.state.calendar_syncing = false
 	if a.state.is_saving_online() || a.state.online_edits != a.state.edits_at_reading {
-		// Cette lecture effacerait ce qui vient d'être modifié : on recommence.
+		// This reading would erase what was just edited: start again.
 		a.request_calendar_sync()
 		return
 	}
@@ -66,7 +67,7 @@ pub fn (mut a App) finish_calendar_sync(snapshots []domain.CalendarSnapshot, boo
 	mut repo := storage.new_calendar_repository(&a.db)
 	mut contacts := storage.new_contact_repository(&a.db)
 	for snapshot in snapshots {
-		// Le compte a pu être supprimé, ou changer d'agenda, entre-temps.
+		// The account may have been deleted, or changed calendars, in the meantime.
 		account := a.state.account(snapshot.account_id) or { continue }
 		if account.caldav_url != snapshot.source_url
 			|| account.outgoing.username != snapshot.username {
@@ -92,6 +93,7 @@ pub fn (mut a App) finish_calendar_sync(snapshots []domain.CalendarSnapshot, boo
 	}
 	a.state.calendar_error = failures.join(' · ')
 	if skipped.len > 0 {
-		a.state.set_error('Répétition non prise en charge, seule la première date est affichée : ${skipped.join(', ')}')
+		a.state.set_error(i18n.tr('Unsupported recurrence, only the first date is shown: {0}',
+			skipped.join(', ')))
 	}
 }

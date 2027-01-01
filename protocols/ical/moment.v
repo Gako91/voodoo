@@ -4,11 +4,11 @@ import time
 
 const day_seconds = 24 * 3600
 
-// Moment est une date et une heure telles qu'écrites, sans fuseau. Les
-// répétitions se calculent ainsi : « 9 h » reste 9 h après un changement d'heure.
+// Moment is a date and time as written, without a zone. Recurrences are computed
+// this way: "9:00" stays 9:00 after a clock change.
 struct Moment {
-	days    int // depuis le 1er janvier 1970
-	seconds int // depuis minuit
+	days    int // since January 1, 1970
+	seconds int // since midnight
 }
 
 fn moment(year int, month int, day int, seconds int) Moment {
@@ -23,7 +23,7 @@ fn (m Moment) date() (int, int, int) {
 	return t.year, t.month, t.day
 }
 
-// weekday vaut 0 le lundi.
+// weekday is 0 on Monday.
 fn (m Moment) weekday() int {
 	return ((m.days + 3) % 7 + 7) % 7
 }
@@ -54,7 +54,7 @@ fn (m Moment) time() time.Time {
 	)
 }
 
-// parse_moment lit `AAAAMMJJ` ou `AAAAMMJJTHHMMSS`, avec un Z facultatif.
+// parse_moment reads `YYYYMMDD` or `YYYYMMDDTHHMMSS`, with an optional Z.
 fn parse_moment(raw string) ?Moment {
 	text := raw.trim_space().trim_right('Zz')
 	date := text.all_before('T')
@@ -84,7 +84,7 @@ fn month_length(year int, month int) int {
 	return time.days_in_month(month, year) or { 31 }
 }
 
-// parse_duration lit une durée comme `P1DT2H30M`, en secondes.
+// parse_duration reads a duration such as `P1DT2H30M`, in seconds.
 fn parse_duration(raw string) ?int {
 	text := raw.trim_space().trim_left('+')
 	if !text.starts_with('P') {

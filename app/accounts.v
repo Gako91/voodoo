@@ -1,6 +1,7 @@
 module app
 
 import domain
+import i18n
 import storage
 
 pub fn (mut a App) reload_accounts() ! {
@@ -23,11 +24,11 @@ fn (mut a App) edit_account(id string) {
 	a.state.adding_account = true
 }
 
-// save_account crée ou remplace le compte, puis demande la réception.
+// save_account creates or replaces the account, then asks to receive its mail.
 pub fn (mut a App) save_account(account domain.Account) ! {
 	if old := a.state.account(account.id) {
 		if !old.incoming.same_mailbox(account.incoming) {
-			// Autre boîte : la copie locale n'a plus de sens.
+			// Another mailbox: the local copy no longer makes sense.
 			mut folders := storage.new_folder_repository(&a.db)
 			folders.delete_account_mail(account.id)!
 		}
@@ -49,7 +50,7 @@ pub fn (mut a App) save_account(account domain.Account) ! {
 	a.close_account_form()
 	a.request_sync()
 	a.request_calendar_sync()
-	a.state.set_success('Compte enregistré : ${account.email_address}')
+	a.state.set_success(i18n.tr('Account saved: {0}', account.email_address))
 }
 
 pub fn (mut a App) remove_account(id string) ! {
@@ -73,7 +74,7 @@ pub fn (mut a App) remove_account(id string) ! {
 	if !a.state.reads_online() {
 		a.state.calendar_error = ''
 	}
-	a.state.set_success('Compte supprimé')
+	a.state.set_success(i18n.tr('Account deleted'))
 }
 
 pub fn (mut a App) close_account_form() {

@@ -1,6 +1,8 @@
 module ical
 
-// Une règle sans fin ni résultat s'arrête quand même.
+import i18n
+
+// A rule with neither an end nor a result still stops.
 const max_periods = 40_000
 
 enum Frequency {
@@ -11,8 +13,8 @@ enum Frequency {
 }
 
 struct WeekDay {
-	day     int // 0 le lundi
-	ordinal int // 2 : le deuxième, -1 : le dernier, 0 : tous
+	day     int // 0 on Monday
+	ordinal int // 2: the second, -1: the last, 0: all
 }
 
 struct Rule {
@@ -30,8 +32,8 @@ mut:
 
 const day_names = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU']
 
-// parse_rule lit une règle RRULE, et refuse ce qu'elle ne saurait pas calculer :
-// mieux vaut le dire qu'afficher de mauvaises dates.
+// parse_rule reads an RRULE, and refuses what it could not compute: better to say
+// so than to show wrong dates.
 fn parse_rule(raw string) !Rule {
 	mut rule := Rule{}
 	mut has_frequency := false
@@ -41,7 +43,7 @@ fn parse_rule(raw string) !Rule {
 		match part.all_before('=') {
 			'FREQ' {
 				rule.frequency = Frequency.from_string(value.to_lower()) or {
-					return error('répétition ${value} non prise en charge')
+					return error(i18n.tr('recurrence {0} is not supported', value))
 				}
 				has_frequency = true
 			}
@@ -73,12 +75,12 @@ fn parse_rule(raw string) !Rule {
 			}
 			'' {}
 			else {
-				return error('répétition ${part} non prise en charge')
+				return error(i18n.tr('recurrence {0} is not supported', part))
 			}
 		}
 	}
 	if !has_frequency {
-		return error('répétition illisible')
+		return error(i18n.tr('unreadable recurrence'))
 	}
 	return rule
 }
@@ -86,17 +88,17 @@ fn parse_rule(raw string) !Rule {
 fn parse_week_day(raw string) !WeekDay {
 	name := raw.trim_space()
 	if name.len < 2 {
-		return error('jour illisible')
+		return error(i18n.tr('unreadable day'))
 	}
 	day := day_names.index(name[name.len - 2..])
 	if day < 0 {
-		return error('jour illisible')
+		return error(i18n.tr('unreadable day'))
 	}
 	return WeekDay{day, name[..name.len - 2].trim_left('+').int()}
 }
 
-// expand renvoie les débuts successifs, `start` compris, jusqu'au jour `last`.
-// `after_until` dit si un début dépasse la fin de la règle.
+// expand returns the successive starts, including `start`, up to the day `last`.
+// `after_until` tells whether a start is past the end of the rule.
 fn (r Rule) expand(start Moment, last int, after_until fn (Moment) bool) []Moment {
 	mut out := [start]
 	for period in 0 .. max_periods {
@@ -130,7 +132,7 @@ fn (r Rule) expand(start Moment, last int, after_until fn (Moment) bool) []Momen
 	return out
 }
 
-// period_days renvoie le premier jour de la période et les jours retenus.
+// period_days returns the first day of the period and the selected days.
 fn (r Rule) period_days(start Moment, offset int) (int, []int) {
 	year, month, day := start.date()
 	match r.frequency {
@@ -173,7 +175,7 @@ fn (r Rule) period_days(start Moment, offset int) (int, []int) {
 			current := year + offset
 			first := moment(current, 1, 1, 0).days
 			if r.week_days.len > 0 && r.months.len == 0 {
-				// Sans mois, « le 2e mardi » se compte dans l'année.
+				// Without a month, "the 2nd Tuesday" is counted within the year.
 				length := moment(current + 1, 1, 1, 0).days - first
 				return first, matching_days(first, length, r.week_days).filter(fn [r] (value int) bool {
 					candidate := Moment{value, 0}
@@ -211,7 +213,7 @@ fn (r Rule) allows_month_day(m Moment, day int) bool {
 	return day in r.month_days || day - month_length(year, month) - 1 in r.month_days
 }
 
-// month renvoie les jours retenus d'un mois ; un 31 absent est sauté.
+// month returns the selected days of a month; a missing 31st is skipped.
 fn (r Rule) month(year int, month int, default_day int) []int {
 	first := moment(year, month, 1, 0).days
 	length := month_length(year, month)
@@ -229,8 +231,8 @@ fn (r Rule) month(year int, month int, default_day int) []int {
 	return days
 }
 
-// matching_days cherche des jours de semaine, comme « le 2e mardi », parmi
-// `length` jours.
+// matching_days looks for weekdays, such as "the 2nd Tuesday", among `length`
+// days.
 fn matching_days(first int, length int, wanted []WeekDay) []int {
 	mut days := []int{}
 	for w in wanted {

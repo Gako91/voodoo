@@ -1,6 +1,7 @@
 module smtp
 
 import encoding.base64
+import i18n
 import os
 import protocols.mime
 import rand
@@ -9,11 +10,11 @@ import domain
 
 const base64_line = 76
 
-// compose produit le message transmis au serveur. Les destinataires en Cci n'y
-// figurent pas : sent_copy les ajoute à la copie gardée par l'expéditeur.
+// compose produces the message transmitted to the server. Bcc recipients are not
+// in it: sent_copy adds them to the copy kept by the sender.
 pub fn compose(email domain.Email) ![]u8 {
 	if email.body_html != '' {
-		return error('l’envoi de messages HTML n’est pas pris en charge')
+		return error(i18n.tr('sending HTML messages is not supported'))
 	}
 	mut out := strings.new_builder(4096)
 	out.write_string('From: ${header_mailboxes([email.from])!}\r\n')
@@ -51,7 +52,7 @@ pub fn compose(email domain.Email) ![]u8 {
 	for attachment in email.attachments {
 		name := header_text(attachment.filename).replace('\\', '\\\\').replace('"', '\\"')
 		bytes := os.read_bytes(attachment.local_path) or {
-			return error('pièce jointe illisible "${attachment.filename}" : ${err}')
+			return error(i18n.tr('unreadable attachment "{0}": {1}', attachment.filename, err.str()))
 		}
 		out.write_string('--${boundary}\r\n')
 		write_part(mut out, 'Content-Type: application/octet-stream;\r\n name="${name}"\r\nContent-Disposition: attachment;\r\n filename="${name}"',
@@ -61,7 +62,7 @@ pub fn compose(email domain.Email) ![]u8 {
 	return out
 }
 
-// sent_copy est le message parti, complété des destinataires en Cci.
+// sent_copy is the message that was sent, plus the Bcc recipients.
 pub fn sent_copy(email domain.Email, message []u8) ![]u8 {
 	if email.bcc.len == 0 {
 		return message
@@ -84,7 +85,7 @@ fn write_part(mut out strings.Builder, headers string, content []u8) {
 fn header_mailboxes(list []domain.EmailAddress) !string {
 	mut out := []string{cap: list.len}
 	for mailbox in list {
-		// Un nom accentué est encodé, donc sans guillemets.
+		// A name with accents is encoded, hence without quotes.
 		out << if mailbox.name.is_ascii() {
 			format_mailbox(domain.EmailAddress{ ...mailbox, name: header_text(mailbox.name) })!
 		} else {
@@ -96,22 +97,22 @@ fn header_mailboxes(list []domain.EmailAddress) !string {
 	return out.join(',\r\n ')
 }
 
-// header_text encode un texte sur des lignes courtes ; un saut de ligne saisi
-// ne doit pas pouvoir ajouter un en-tête.
+// header_text encodes a text on short lines; a typed line break must not be able
+// to add a header.
 fn header_text(text string) string {
 	flat := text.replace_each(['\r', ' ', '\n', ' '])
 	return if flat.is_ascii() { flat } else { mime.encode_header(flat).replace(' ', '\r\n ') }
 }
 
-// address_of valide une adresse, qui ne doit pas pouvoir en introduire une autre.
+// address_of validates an address, which must not be able to smuggle in another.
 fn address_of(mailbox domain.EmailAddress) !string {
 	address := mailbox.address.trim_space()
 	if !address.contains('@') || address.contains_any(' ;,<>()"')
 		|| address.bytes().any(it < 32 || it == 127) {
-		return error('adresse invalide « ${address} »')
+		return error(i18n.tr('invalid address "{0}"', address))
 	}
 	if address.bytes().any(it >= 128) {
-		return error('adresse accentuée non prise en charge « ${address} »')
+		return error(i18n.tr('address with accents not supported "{0}"', address))
 	}
 	return address
 }

@@ -1,10 +1,11 @@
 module sync_engine
 
 import domain
+import i18n
 import protocols.graph
 import time
 
-// fetch_outlook lit les agendas et les contacts d'un compte Microsoft.
+// fetch_outlook reads the calendars and contacts of a Microsoft account.
 pub fn fetch_outlook(request CalendarRequest, token string, mut errors []string) !domain.CalendarSnapshot {
 	account := request.account
 	client := graph.new_client(account.caldav_url, token)
@@ -17,7 +18,7 @@ pub fn fetch_outlook(request CalendarRequest, token string, mut errors []string)
 			if err is graph.Unreadable {
 				continue
 			}
-			errors << '${calendar.name} : ${err}'
+			errors << i18n.tr('{0}: {1}', calendar.name, err.str())
 			calendars << calendar
 			continue
 		}
@@ -38,7 +39,7 @@ pub fn fetch_outlook(request CalendarRequest, token string, mut errors []string)
 	if found := client.fetch_contacts(account.id) {
 		contacts = found
 	} else {
-		errors << 'Contacts : ${err}'
+		errors << i18n.tr('Contacts: {0}', err.str())
 	}
 	return domain.CalendarSnapshot{
 		account_id: account.id
@@ -50,7 +51,7 @@ pub fn fetch_outlook(request CalendarRequest, token string, mut errors []string)
 	}
 }
 
-// save_outlook applique une modification chez Outlook.
+// save_outlook applies a change in Outlook.
 pub fn save_outlook(edit domain.OnlineEdit, token string) !domain.OnlineResult {
 	client := graph.new_client(edit.account.caldav_url, token)
 	match edit.action {

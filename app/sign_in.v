@@ -1,18 +1,19 @@
 module app
 
 import domain
+import i18n
 
-// SignIn suit la connexion d'un compte dans le navigateur.
+// SignIn follows the sign-in of an account in the browser.
 pub struct SignIn {
 pub mut:
 	provider   domain.OAuthProvider
-	account_id string // compte à reconnecter, vide pour un nouveau
+	account_id string // account to reconnect, empty for a new one
 	login_hint string
-	client_id  string // identifiant de Voodoo chez le fournisseur
-	is_waiting bool   // la page du fournisseur est ouverte, ou va l'être
+	client_id  string // Voodoo's identifier at the provider
+	is_waiting bool   // the provider's page is open, or about to be
 }
 
-// SignInJob est une connexion à mener ; `number` la distingue d'une plus récente.
+// SignInJob is a sign-in to carry out; `number` tells it apart from a more recent one.
 pub struct SignInJob {
 pub:
 	number     int
@@ -31,7 +32,7 @@ fn client_setting(provider domain.OAuthProvider) string {
 	return 'oauth_client_${provider}'
 }
 
-// open_sign_in commence aussitôt si Voodoo est déjà déclaré chez le fournisseur.
+// open_sign_in starts at once if Voodoo is already registered with the provider.
 fn (mut a App) open_sign_in(provider domain.OAuthProvider, account domain.Account) ! {
 	client_id := a.db.get_setting(client_setting(provider))!
 	a.state.set_view(.settings)
@@ -47,12 +48,12 @@ fn (mut a App) open_sign_in(provider domain.OAuthProvider, account domain.Accoun
 	a.state.sign_in_number++
 }
 
-// start_sign_in retient l'identifiant saisi et demande l'ouverture du navigateur.
+// start_sign_in stores the identifier typed and asks to open the browser.
 fn (mut a App) start_sign_in() ! {
 	mut sign_in := a.state.sign_in or { return }
 	sign_in.client_id = sign_in.client_id.trim_space()
 	if sign_in.client_id == '' {
-		return error('Indiquez l’identifiant client')
+		return error(i18n.tr('Enter the client ID'))
 	}
 	a.db.set_setting(client_setting(sign_in.provider), sign_in.client_id)!
 	sign_in.is_waiting = true
@@ -75,19 +76,21 @@ pub fn (mut a App) take_sign_in() ?SignInJob {
 	}
 }
 
-// expects_sign_in dit si cette connexion est toujours voulue.
+// expects_sign_in tells whether this sign-in is still wanted.
 pub fn (s AppState) expects_sign_in(number int) bool {
 	sign_in := s.sign_in or { return false }
 	return sign_in.is_waiting && s.sign_in_number == number
 }
 
-// signed_in_account trouve le compte que cette connexion concerne : celui à
-// reconnecter, ou un compte à mot de passe de même adresse. Sans identifiant, il est à créer.
+// signed_in_account finds the account this sign-in is about: the one to reconnect,
+// or a password account with the same address. Without an id, it is to be created.
 pub fn (s AppState) signed_in_account(job SignInJob, email string, username string) !domain.Account {
 	if job.account_id != '' {
-		account := s.account(job.account_id) or { return error('ce compte n’existe plus') }
+		account := s.account(job.account_id) or {
+			return error(i18n.tr('this account no longer exists'))
+		}
 		if account.outgoing.username.to_lower() != username.to_lower() {
-			return error('vous avez choisi ${email}, pas ${account.email_address}')
+			return error(i18n.tr('you chose {0}, not {1}', email, account.email_address))
 		}
 		return account
 	}
@@ -99,7 +102,7 @@ pub fn (s AppState) signed_in_account(job SignInJob, email string, username stri
 	return domain.Account{}
 }
 
-// finish_sign_in clôt la tâche ; après un échec, les réglages restent à corriger.
+// finish_sign_in closes the job; after a failure, the settings remain to be fixed.
 pub fn (mut a App) finish_sign_in(number int, failure string) {
 	a.state.is_signing_in = false
 	if failure == '' || !a.state.expects_sign_in(number) {
@@ -109,5 +112,5 @@ pub fn (mut a App) finish_sign_in(number int, failure string) {
 		sign_in.is_waiting = false
 		a.state.sign_in = sign_in
 	}
-	a.state.set_error('Connexion impossible : ${failure}')
+	a.state.set_error(i18n.tr('Sign-in failed: {0}', failure))
 }

@@ -10,7 +10,7 @@ fn message(uid int, subject string, body string) domain.Email {
 		folder_id:  'f'
 		subject:    subject
 		from:       domain.EmailAddress{'Zoé Martin', 'zoe@example.com'}
-		to:         [domain.EmailAddress{'Équipe "Nord"', 'nord@example.com'}]
+		to:         [domain.EmailAddress{'Équipe "North"', 'north@example.com'}]
 		body_text:  body
 		date:       time.unix(1_700_000_000 + uid)
 		created_at: time.now()
@@ -22,7 +22,7 @@ fn found(mut r MailRepository, text string) ![]u32 {
 }
 
 fn check_index(mut db Database) ! {
-	// Échoue si l'index contient des restes d'anciens messages.
+	// Fails if the index contains leftovers of old messages.
 	total := db.db.exec("SELECT count(*) FROM mail_search WHERE mail_search MATCH 'zoe';")!
 	mails := db.db.exec('SELECT count(*) FROM emails;')!
 	assert total[0].vals == mails[0].vals
@@ -36,19 +36,19 @@ fn test_search_finds_words_anywhere() {
 	}
 	mut mails := new_mail_repository(&db)
 	mails.save_email(message(1, "Réunion d'été", 'a '.repeat(1000) + 'budget'))!
-	mails.save_email(message(2, 'Facture', 'Montant : 12,50 €'))!
+	mails.save_email(message(2, 'Invoice', 'Amount: 12,50 €'))!
 
 	assert found(mut mails, 'REUNION ete')! == [u32(1)]
-	assert found(mut mails, 'réun')! == [u32(1)], "le début d'un mot suffit"
-	assert found(mut mails, 'budget')! == [u32(1)], "au-delà de l'aperçu"
-	assert found(mut mails, 'budget facture')! == []u32{}, 'tous les mots sont exigés'
-	assert found(mut mails, 'zoe@example.com')! == [u32(2), 1], 'du plus récent au plus ancien'
-	assert found(mut mails, 'équipe "nord"')! == [u32(2), 1]
-	assert found(mut mails, 'address')! == []u32{}, 'clé JSON'
+	assert found(mut mails, 'réun')! == [u32(1)], 'the beginning of a word is enough'
+	assert found(mut mails, 'budget')! == [u32(1)], 'beyond the preview'
+	assert found(mut mails, 'budget invoice')! == []u32{}, 'all words are required'
+	assert found(mut mails, 'zoe@example.com')! == [u32(2), 1], 'from newest to oldest'
+	assert found(mut mails, 'équipe "north"')! == [u32(2), 1]
+	assert found(mut mails, 'address')! == []u32{}, 'JSON key'
 	assert found(mut mails, '12,50 €')! == [u32(2)]
 	assert mails.search_emails('zoe', [], 1)!.len == 1
 
-	// Rien de ce qui est saisi n'est compris comme une syntaxe FTS5.
+	// Nothing that is typed is understood as FTS5 syntax.
 	for text in ['', '"', '*', '-', 'subject:', 'a AND', 'NOT', '(', '"*"', "';", '^x', 'x\0y',
 		'€', '🎉', 'NEAR(a b)', '{subject}:x'] {
 		found(mut mails, text)!
@@ -61,21 +61,21 @@ fn test_index_follows_every_write() {
 		db.close()
 	}
 	mut mails := new_mail_repository(&db)
-	mails.save_email(message(1, 'Ancien', 'un'))!
-	mails.save_email(message(2, 'Autre', 'deux'))!
-	mails.save_email(message(1, 'Nouveau', 'trois'))!
-	assert found(mut mails, 'ancien')! == []u32{}
-	assert found(mut mails, 'nouveau')! == [u32(1)]
+	mails.save_email(message(1, 'Old', 'one'))!
+	mails.save_email(message(2, 'Other', 'two'))!
+	mails.save_email(message(1, 'New', 'three'))!
+	assert found(mut mails, 'old')! == []u32{}
+	assert found(mut mails, 'new')! == [u32(1)]
 	check_index(mut db)!
 
 	mails.mark_read('f#1')!
 	check_index(mut db)!
 	db.db.exec("DELETE FROM emails WHERE folder_id = 'f' AND uid = 1;")!
-	assert found(mut mails, 'nouveau')! == []u32{}
+	assert found(mut mails, 'new')! == []u32{}
 	check_index(mut db)!
-	mails.save_email(message(3, 'Remplaçant', 'x'))!
-	assert found(mut mails, 'nouveau')! == []u32{}
-	assert found(mut mails, 'remplacant')! == [u32(3)]
+	mails.save_email(message(3, 'Façade', 'x'))!
+	assert found(mut mails, 'new')! == []u32{}
+	assert found(mut mails, 'facade')! == [u32(3)]
 	check_index(mut db)!
 }
 
@@ -89,12 +89,12 @@ fn test_older_databases_are_indexed_once() {
 	}
 	db.db.exec('DROP TABLE mail_search;')!
 	mut mails := new_mail_repository(&db)
-	mails.save_email(message(1, 'Ancienne base', 'x'))!
-	// Colonnes vides ou absentes des toutes premières versions.
-	db.db.exec("INSERT INTO emails (id, folder_id, from_name) VALUES ('vieux', 'f', 'Zoé');")!
+	mails.save_email(message(1, 'Old database', 'x'))!
+	// Columns empty or missing in the very first versions.
+	db.db.exec("INSERT INTO emails (id, folder_id, from_name) VALUES ('old', 'f', 'Zoé');")!
 	create_mail_search(db.db)!
 	create_mail_search(db.db)!
-	assert found(mut mails, 'ancienne')! == [u32(1)]
+	assert found(mut mails, 'old')! == [u32(1)]
 	check_index(mut db)!
 	db.db.exec('DELETE FROM emails;')!
 	check_index(mut db)!

@@ -2,15 +2,15 @@ module ical
 
 import domain
 
-// read_contact lit une fiche vCard (RFC 6350, et 3.0). Les groupes de contacts
-// sont ignorés, comme les photos.
+// read_contact reads a vCard (RFC 6350, and 3.0). Contact groups are ignored, and
+// so are photos.
 pub fn read_contact(source string) ?domain.Contact {
 	card := parse(source).children.filter(it.name == 'VCARD')[0] or { return none }
 	mut contact := domain.Contact{}
 	mut full_name := ''
 	mut notes := []string{}
 	for p in card.properties {
-		// « item1.EMAIL » : le préfixe relie la propriété à son libellé.
+		// "item1.EMAIL": the prefix links the property to its label.
 		group := group_of(p)
 		value := unescape(p.value).trim_space()
 		if value == '' {
@@ -76,12 +76,12 @@ pub fn read_contact(source string) ?domain.Contact {
 	return contact
 }
 
-// detail_value lit une adresse ou un numéro, parfois écrit comme un lien.
+// detail_value reads an address or a number, sometimes written as a link.
 fn detail_value(p Property) string {
 	return unescape(p.value).trim_space().trim_string_left('mailto:').trim_string_left('tel:')
 }
 
-// split_value sépare les champs d'une valeur et retire les protections.
+// split_value separates the fields of a value and removes the escaping.
 fn split_value(value string) []string {
 	return raw_fields(value).map(unescape(it))
 }
@@ -107,18 +107,18 @@ fn part(fields []string, index int) string {
 
 const label_kinds = ['fax', 'cell', 'mobile', 'iphone', 'work', 'home', 'other']
 
-// label traduit la catégorie d'une coordonnée ; un libellé libre est gardé.
+// label translates the category of a contact detail; a custom label is kept.
 fn (card Component) label(p Property, group string) string {
 	if group != '' {
 		custom := card.text('${group}.X-ABLABEL')
 		if custom != '' {
-			// Apple écrit ses propres catégories « _$!<Work>!$_ ».
+			// Apple writes its own categories as "_$!<Work>!$_".
 			name := custom.trim_string_left('_\$!<').trim_string_right('>!\$_')
 			known := known_label([name.to_lower()])
 			return if known == '' { name } else { known }
 		}
 	}
-	// vCard 2.1 écrit « TEL;WORK », sans « TYPE= ».
+	// vCard 2.1 writes "TEL;WORK", without "TYPE=".
 	mut kinds := p.params['TYPE'].to_lower().split(',').map(it.trim_space())
 	for name, _ in p.params {
 		kinds << name.to_lower()
@@ -128,13 +128,13 @@ fn (card Component) label(p Property, group string) string {
 
 fn known_label(kinds []string) string {
 	for kind, label in {
-		'fax':    'Fax'
+		'fax':    domain.label_fax
 		'cell':   domain.phone_mobile
 		'mobile': domain.phone_mobile
 		'iphone': domain.phone_mobile
 		'work':   domain.phone_work
 		'home':   domain.phone_home
-		'other':  'Autre'
+		'other':  domain.label_other
 	} {
 		if kind in kinds {
 			return label

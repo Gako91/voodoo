@@ -7,26 +7,26 @@ pub enum OnlineAction {
 	delete_contact
 }
 
-// OnlineEdit est une modification à faire sur le serveur du compte. Seul ce qui diffère
-// entre `event` et `event_before` (ou les contacts) est envoyé.
+// OnlineEdit is a change to make on the account's server. Only what differs
+// between `event` and `event_before` (or the contacts) is sent.
 pub struct OnlineEdit {
 pub:
 	account        Account
 	action         OnlineAction
-	event_before   Event // sans identifiant : création
+	event_before   Event // without an id: creation
 	event          Event
 	contact_before Contact
 	contact        Contact
 }
 
-// OnlineResult est l'élément tel que le serveur l'a enregistré.
+// OnlineResult is the item as the server saved it.
 pub struct OnlineResult {
 pub:
 	event   Event
 	contact Contact
 }
 
-// remote_id retire d'un identifiant local (`compte|identifiant`) celui du compte.
+// remote_id removes the account's part from a local identifier (`account|id`).
 pub fn remote_id(id string) string {
 	return id.all_after_first('|')
 }

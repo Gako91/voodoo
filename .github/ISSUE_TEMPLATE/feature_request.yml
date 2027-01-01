@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest something new or a change
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The [roadmap](https://github.com/Gako91/voodoo/blob/main/ROADMAP.md) lists what is
+        already planned.
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: The need, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Voodoo to do?
+    validations:
+      required: true
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to work on it myself
